@@ -1,5 +1,14 @@
 {
   "place": "none",
   "title": "Worktree Launcher",
-  "overlay": { "kind": "window", "width": 700, "height": 860 }
+  "overlay": { "kind": "window", "width": 700, "height": 860 },
+  "palette": [
+    {
+      "title": "Worktree Launcher: Launch Panel…",
+      "group": "Worktree Launcher",
+      "command": "mod.open",
+      "args": { "name": "worktree-launcher" },
+      "words": "git worktree project branch checkout"
+    }
+  ]
 }
