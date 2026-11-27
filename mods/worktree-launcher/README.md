@@ -29,7 +29,7 @@ Avoid editing project roots or keybindings during installation. Existing-file co
 
 The installer adds **⌘⇧G** (Command+Shift+G) unless it already has another action. To preserve a conflicting shortcut, add `--no-shortcut`.
 
-Open with **⌘⇧G**, or run:
+Open with **⌘⇧G**, choose **Worktree Launcher: Launch Panel…** in Herdr's command palette (**⌘⇧P**), or run:
 
 ```sh
 herdr-app do mod.open --name worktree-launcher

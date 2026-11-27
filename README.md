@@ -68,7 +68,7 @@ Avoid editing project roots or keybindings while the installer runs. It checks f
 
 For prebuilt CLI archives and checksum instructions, see [Install a package](docs/packages.md). A prebuilt CLI needs no Go installation.
 
-If that shortcut is already assigned, use `pnpm run install:herdr --no-shortcut`. You can open the launcher from your terminal:
+Open Herdr's command palette with **⌘⇧P** and choose **Worktree Launcher: Launch Panel…**. If **⌘⇧G** is already assigned, install with `pnpm run install:herdr --no-shortcut` to keep that binding. You can also open the launcher from your terminal:
 
 ```sh
 herdr-app do mod.open --name worktree-launcher
