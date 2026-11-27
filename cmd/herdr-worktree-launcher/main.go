@@ -174,22 +174,28 @@ type Program struct {
 	Installed bool     `json:"installed"`
 	Run       []string `json:"run"`
 }
+type launcherConfig struct {
+	ProjectRoot  string `json:"project_root"`
+	WorktreeRoot string `json:"worktree_root"`
+}
+
 type input struct {
-	Operation string `json:"operation"`
-	Config    struct {
-		ProjectRoot string `json:"project_root"`
-	} `json:"config"`
-	Path     string    `json:"path"`
-	Paths    []string  `json:"paths"`
-	Project  Project   `json:"project"`
-	Action   string    `json:"action"`
-	Ref      string    `json:"ref"`
-	Name     string    `json:"name"`
-	Checkout *string   `json:"checkout"`
-	Remote   string    `json:"remote"`
-	Request  Request   `json:"request"`
-	Recover  bool      `json:"recover"`
-	Agents   []Program `json:"agents"`
+	Operation string           `json:"operation"`
+	Config    launcherConfig   `json:"config"`
+	Path      string           `json:"path"`
+	Paths     []string         `json:"paths"`
+	Project   Project          `json:"project"`
+	Action    string           `json:"action"`
+	Ref       string           `json:"ref"`
+	Name      string           `json:"name"`
+	Checkout  *string          `json:"checkout"`
+	Remote    string           `json:"remote"`
+	Request   Request          `json:"request"`
+	Launch    Launch           `json:"launch"`
+	Explicit  bool             `json:"explicit"`
+	Recover   bool             `json:"recover"`
+	Agents    []Program        `json:"agents"`
+	Panel     *rexPanelOptions `json:"panel,omitempty"`
 }
 
 func identity(path string) (Identity, error) {
@@ -765,10 +771,14 @@ func worktreeRoot() (string, error) {
 	if root == "" {
 		return filepath.Join(home, ".herdr", "worktrees"), nil
 	}
+	return configuredWorktreeRoot(root)
+}
+
+func configuredWorktreeRoot(root string) (string, error) {
 	if !clean(root) || !filepath.IsAbs(root) {
 		return "", errors.New("worktree_root must be an absolute path to an existing directory.")
 	}
-	root, err = real(root)
+	root, err := real(root)
 	if err != nil {
 		return "", fmt.Errorf("Cannot use worktree_root; create its directory first: %w", err)
 	}
@@ -783,18 +793,24 @@ func worktreeRoot() (string, error) {
 }
 
 func destination(p Project, name string) (string, error) {
+	return worktreeDestination(p, name, worktreeRoot)
+}
+
+type worktreeRootFunc func() (string, error)
+
+func worktreeDestination(p Project, name string, resolveRoot worktreeRootFunc) (string, error) {
 	slug := strings.Trim(slugPattern.ReplaceAllString(name, "-"), "-")
 	if slug == "" || slug == "." || slug == ".." || !clean(p.Basename) || p.Basename == "." || p.Basename == ".." || strings.ContainsAny(p.Basename, "/\\") {
 		return "", errors.New("Branch has no safe destination slug.")
 	}
-	root, err := worktreeRoot()
+	root, err := resolveRoot()
 	if err != nil {
 		return "", err
 	}
 	return filepath.Join(root, p.Basename, slug), nil
 }
-func validateDestination(path string) error {
-	root, err := worktreeRoot()
+func validateDestination(path string, resolveRoot worktreeRootFunc) error {
+	root, err := resolveRoot()
 	if err != nil {
 		return err
 	}
@@ -862,6 +878,10 @@ func runningCoreID() (string, error) {
 	return status.Core.ID, nil
 }
 func prepare(in input) (Request, error) {
+	return prepareWorktree(in, worktreeRoot)
+}
+
+func prepareWorktree(in input, resolveRoot worktreeRootFunc) (Request, error) {
 	if in.Action != "new" && in.Action != "existing" {
 		return Request{}, errors.New("Select Existing branch or New branch.")
 	}
@@ -869,16 +889,16 @@ func prepare(in input) (Request, error) {
 	if err != nil {
 		return Request{}, err
 	}
-	var selected *Ref
-	for i := range refs {
-		if refs[i].Ref == in.Ref {
-			selected = &refs[i]
-			break
+	for _, selected := range refs {
+		if selected.Ref == in.Ref {
+			return planWorktree(in, selected, refs, resolveRoot)
 		}
 	}
-	if selected == nil {
-		return Request{}, errors.New("Selected branch/ref is stale; Refresh and choose again.")
-	}
+	return Request{}, errors.New("Selected branch/ref is stale; Refresh and choose again.")
+}
+
+func planWorktree(in input, selected Ref, refs []Ref, resolveRoot worktreeRootFunc) (Request, error) {
+	var err error
 	name := in.Name
 	if in.Action == "existing" {
 		if selected.Reason != "" {
@@ -906,15 +926,15 @@ func prepare(in input) (Request, error) {
 	if reuse {
 		path = *selected.Checkout
 	} else {
-		path, err = destination(in.Project, name)
+		path, err = worktreeDestination(in.Project, name, resolveRoot)
 		if err != nil {
 			return Request{}, err
 		}
-		if err = validateDestination(path); err != nil {
+		if err = validateDestination(path, resolveRoot); err != nil {
 			return Request{}, err
 		}
 	}
-	commit, err := git(in.Project.Path, "rev-parse", "--verify", in.Ref+"^{commit}")
+	commit, err := git(in.Project.Path, "rev-parse", "--verify", selected.Ref+"^{commit}")
 	if err != nil {
 		return Request{}, err
 	}
@@ -922,10 +942,10 @@ func prepare(in input) (Request, error) {
 	if in.Action == "existing" {
 		upstream = selected.Upstream
 		if selected.Kind == "remote" {
-			upstream = in.Ref
+			upstream = selected.Ref
 		}
 	}
-	r := Request{Project: in.Project, Action: in.Action, Ref: in.Ref, Name: name, Path: path, Commit: commit, Upstream: upstream, Remote: selected.Kind == "remote", Reuse: reuse, Launch: Launch{Key: "shell", Label: "Shell"}}
+	r := Request{Project: in.Project, Action: in.Action, Ref: selected.Ref, Name: name, Path: path, Commit: commit, Upstream: upstream, Remote: selected.Kind == "remote", Reuse: reuse, Launch: Launch{Key: "shell", Label: "Shell"}}
 	if reuse {
 		result := inspect(r, false)
 		if result.Kind != "created" {
@@ -1010,23 +1030,27 @@ func create(r Request) (Result, error) {
 	if _, err := core("terminal.list", map[string]any{}); err != nil {
 		return Result{}, fail("core_unavailable", err.Error(), "No worktree operation was started.")
 	}
+	return createWorktree(r, worktreeRoot, 5*time.Minute)
+}
+
+func createWorktree(r Request, resolveRoot worktreeRootFunc, timeout time.Duration) (Result, error) {
 	if r.Reuse {
 		return inspect(r, false), nil
 	}
-	fresh, err := prepare(input{Project: r.Project, Action: r.Action, Ref: r.Ref, Name: r.Name})
+	fresh, err := prepareWorktree(input{Project: r.Project, Action: r.Action, Ref: r.Ref, Name: r.Name}, resolveRoot)
 	if err != nil {
 		return inspectWithError(r, err), nil
 	}
 	if fresh.Path != r.Path || fresh.Name != r.Name || fresh.Reuse || fresh.Commit != r.Commit || fresh.Upstream != r.Upstream || fresh.Remote != r.Remote {
 		return inspectWithError(r, errors.New("Prepared operation changed; Refresh and prepare again.")), nil
 	}
-	if err = validateDestination(r.Path); err != nil {
+	if err = validateDestination(r.Path, resolveRoot); err != nil {
 		return inspectWithError(r, err), nil
 	}
 	if err = os.MkdirAll(filepath.Dir(r.Path), 0755); err != nil {
 		return inspectWithError(r, err), nil
 	}
-	if err = validateDestination(r.Path); err != nil {
+	if err = validateDestination(r.Path, resolveRoot); err != nil {
 		return inspectWithError(r, err), nil
 	}
 	args := []string{"switch", "--no-cd", "--no-hooks", "--format=json", "--path", r.Path}
@@ -1037,7 +1061,7 @@ func create(r Request) (Result, error) {
 	} else {
 		args = append(args, r.Name)
 	}
-	out, runErr := commandTimeout(5*time.Minute, r.Project.Path, "wt", args...)
+	out, runErr := commandTimeout(timeout, r.Project.Path, "wt", args...)
 	// Worktrunk may emit its successful checkout before a later failure. Parse that
 	// output even on nonzero exit; Git identity remains the authority for recovery.
 	var wtResult map[string]any
@@ -1347,10 +1371,14 @@ func validateRemote(p Project, remote string) error {
 	return nil
 }
 func fetch(p Project, remote string) ([]Ref, error) {
+	return fetchRefs(p, remote, 5*time.Minute)
+}
+
+func fetchRefs(p Project, remote string, timeout time.Duration) ([]Ref, error) {
 	if err := validateRemote(p, remote); err != nil {
 		return nil, err
 	}
-	if _, err := commandTimeout(5*time.Minute, p.Path, "git", "--no-optional-locks", "fetch", "--no-tags", "--no-recurse-submodules", "--", remote); err != nil {
+	if _, err := commandTimeout(timeout, p.Path, "git", "--no-optional-locks", "fetch", "--no-tags", "--no-recurse-submodules", "--", remote); err != nil {
 		return nil, err
 	}
 	return choices(p)
@@ -1528,6 +1556,24 @@ func run(args []string) (any, bool, error) {
 	if flags["version"] {
 		fmt.Printf("herdr-worktree-launcher %s\n", launcher.Version())
 		return nil, false, nil
+	}
+	if len(positionals) == 1 && positionals[0] == "rex-panel" && len(values) == 1 && len(flags) == 0 {
+		var options rexPanelOptions
+		if err := json.Unmarshal([]byte(values["request"]), &options); err != nil {
+			return nil, false, fmt.Errorf("Invalid Rex panel options: %w", err)
+		}
+		return nil, false, rexPanelRenderer(options)
+	}
+	if len(positionals) > 0 && positionals[0] == "rex-api" {
+		if len(positionals) != 1 || len(values) != 1 || values["request"] != "-" || len(flags) != 0 {
+			return nil, true, errors.New("Usage: herdr-worktree-launcher rex-api --request -")
+		}
+		var in input
+		if err := json.NewDecoder(io.LimitReader(os.Stdin, 1<<20)).Decode(&in); err != nil {
+			return nil, true, err
+		}
+		result, err := rexAPI(in)
+		return result, true, err
 	}
 	isAPI := len(positionals) > 0 && positionals[0] == "api"
 	if isAPI {

@@ -35,6 +35,7 @@ tar -xzf "$packages/$name.tar.gz" -C "$scratch"
 pnpm --dir "$scratch/$name" run install:cli --prefix "$scratch/install"
 PATH="$scratch/empty" "$scratch/install/bin/herdr-worktree-launcher" --help >/dev/null
 tar -xzf "$packages/worktree-launcher-mod.tar.gz" -C "$scratch"
+pnpm --dir "$scratch/worktree-launcher-mod" run install:herdr --help
 pnpm --dir "$scratch/worktree-launcher-mod" run install:mod --help
 expected_version=$(node -p 'JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")).version' "$root/package.json")
 reported_version=$(PATH="$scratch/empty" "$scratch/install/bin/herdr-worktree-launcher" --version)

@@ -30,17 +30,17 @@ package_manifest() {
   node -e '
 const fs = require("node:fs");
 const source = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
-const script = process.argv[3];
-const manifest = { name: source.name, version: source.version, private: true, type: "module", packageManager: source.packageManager, engines: source.engines, scripts: { [script]: source.scripts[script] } };
+const scripts = Object.fromEntries(process.argv.slice(3).map(script => [script, source.scripts[script]]));
+const manifest = { name: source.name, version: source.version, private: true, type: "module", packageManager: source.packageManager, engines: source.engines, scripts };
 fs.writeFileSync(process.argv[2], JSON.stringify(manifest, null, 2) + "\n");
-' "$root/package.json" "$1/package.json" "$2"
+' "$root/package.json" "$@"
 }
 for target in darwin/amd64 darwin/arm64 linux/amd64 linux/arm64; do
   name="herdr-worktree-launcher-${target%/*}-${target#*/}"
   mkdir -p "$staging/$name/scripts"
   GOOS="${target%/*}" GOARCH="${target#*/}" "$root/scripts/build-cli.sh" --output "$staging/$name/herdr-worktree-launcher"
   cp "$root/scripts/install-cli.sh" "$staging/$name/scripts/"
-  package_manifest "$staging/$name" install:cli
+  package_manifest "$staging/$name/package.json" install:cli
   cp "$root/docs/packages.md" "$staging/$name/README.md"
   cp "$root/cmd/herdr-worktree-launcher/help.txt" "$staging/$name/USAGE.txt"
   cp "$root/LICENSE" "$staging/$name/"
@@ -54,7 +54,7 @@ for file in main.js model.js cli.js config.js journal.js mod.json config.example
   cp "$root/mods/worktree-launcher/$file" "$staging/$name/mods/worktree-launcher/"
 done
 cp "$root/scripts/install-mod.mjs" "$staging/$name/scripts/"
-package_manifest "$staging/$name" install:mod
+package_manifest "$staging/$name/package.json" install:herdr install:mod
 cp "$root/docs/packages.md" "$staging/$name/README.md"
 cp "$root/LICENSE" "$staging/$name/"
 archive="$name.tar.gz"

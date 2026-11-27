@@ -6,6 +6,14 @@ Choose a project, select a branch, and open a shell or coding agent. Your primar
 
 Start with the [desktop installation](#install-the-desktop-launcher) and [first-worktree guide](#create-your-first-worktree), or use the [standalone CLI](#use-the-terminal-cli).
 
+For Rex, see [Worktree Launcher for Rex](docs/rex-worktree-launcher.md).
+
+| Install | Command |
+| --- | --- |
+| Herdr desktop launcher | `pnpm run install:herdr` |
+| Rex launcher | `pnpm run install:rex` |
+| Standalone CLI | `pnpm run install:cli` |
+
 For agents that install the gallery mod, the [recipe](RECIPE.md) describes the interface, required CLI, shortcut, and acceptance checks.
 
 ## Features
@@ -41,7 +49,7 @@ Download or clone this repository. In your terminal, change into its directory, 
 mise trust
 mise install
 pnpm run install:cli
-pnpm run install:mod
+pnpm run install:herdr
 ```
 
 `mise install` installs the declared tools, including the tested build, installer, and validation tools. With mise activated, run pnpm commands directly. No npm dependency installation is required.
@@ -60,7 +68,7 @@ Avoid editing project roots or keybindings while the installer runs. It checks f
 
 For prebuilt CLI archives and checksum instructions, see [Install a package](docs/packages.md). A prebuilt CLI needs no Go installation.
 
-If that shortcut is already assigned, use `pnpm run install:mod --no-shortcut`. You can open the launcher from your terminal:
+If that shortcut is already assigned, use `pnpm run install:herdr --no-shortcut`. You can open the launcher from your terminal:
 
 ```sh
 herdr-app do mod.open --name worktree-launcher
@@ -90,10 +98,10 @@ Herdr applies keybinding changes immediately. No restart is necessary. If you se
 
 Key names use `cmd`, `ctrl`, `alt` (Option), and `shift`, joined with hyphens. Bindings in `terminal` or `layout:<name>` override the same combination in `global`.
 
-To install without the default shortcut, use `pnpm run install:mod --no-shortcut`. For later updates, use:
+To install without the default shortcut, use `pnpm run install:herdr --no-shortcut`. For later updates, use:
 
 ```sh
-pnpm run install:mod --no-shortcut
+pnpm run install:herdr --no-shortcut
 ```
 
 This preserves your custom binding and prevents the installer from adding **⌘⇧G** again.
@@ -399,7 +407,7 @@ From an updated copy of this repository, run:
 
 ```sh
 pnpm run install:cli
-pnpm run install:mod
+pnpm run install:herdr
 ```
 
 If you use a custom shortcut, add `--no-shortcut` to preserve it without restoring the default binding.

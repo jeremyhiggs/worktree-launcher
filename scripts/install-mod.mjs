@@ -62,7 +62,7 @@ async function install() {
   });
   if (values.help) {
     console.log(
-      'Usage: pnpm run install:mod [--project-root /absolute/projects] [--no-shortcut]\nRun again to update. Project roots can be configured in the launcher. Existing configuration is preserved unless a new local root is supplied.',
+      'Usage: pnpm run install:herdr [--project-root /absolute/projects] [--no-shortcut]\nRun again to update. Project roots can be configured in the launcher. Existing configuration is preserved unless a new local root is supplied.',
     );
     return;
   }

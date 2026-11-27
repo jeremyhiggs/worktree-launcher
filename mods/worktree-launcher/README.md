@@ -10,7 +10,7 @@ From the source repository, run:
 mise trust
 mise install
 pnpm run install:cli
-pnpm run install:mod
+pnpm run install:herdr
 ```
 
 With mise activated, these pnpm commands use the declared Go, Node, pnpm, and Worktrunk tools. Herdr.app and your existing Herdr Core installation remain separate. Git is already available on macOS. For launches outside this checkout, `wt` and `hc` must also be on PATH there. Global defaults are optional if those commands already work.
@@ -18,7 +18,7 @@ With mise activated, these pnpm commands use the declared Go, Node, pnpm, and Wo
 For an existing installation, run:
 
 ```sh
-pnpm run install:mod
+pnpm run install:herdr
 ```
 
 The installer requires Node 24 or newer, pnpm 11.x, and `herdr-app` in your terminal. The installed mod needs no Node process or additional mod.

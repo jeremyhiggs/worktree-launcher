@@ -30,7 +30,7 @@ Paths in the settings file must be absolute. The launcher does not expand `~` or
 To set the local root during installation, run:
 
 ```sh
-pnpm run install:mod --project-root /work/projects
+pnpm run install:herdr --project-root /work/projects
 ```
 
 An update preserves roots unless you supply `--project-root` again.

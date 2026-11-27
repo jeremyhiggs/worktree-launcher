@@ -42,7 +42,7 @@ Install the CLI and its dependencies on each target machine first. Extract `work
 With Node 24 or newer, pnpm 11.x, and `herdr-app` on PATH, run:
 
 ```sh
-pnpm run install:mod
+pnpm run install:herdr
 ```
 
 To obtain the installer tools through mise, run `mise use --global node@24 pnpm@11` first. These version prefixes allow newer patches within Node 24 and pnpm 11. The prebuilt mod needs no Go installation or validation tools.
