@@ -16,3 +16,11 @@ shfmt = "3.14.1"
 biome = "2.6.5"
 gitleaks = "8.30.1"
 "go:golang.org/x/vuln/cmd/govulncheck" = "1.9.0"
+
+[tasks."smoke:rex"]
+description = "Check worktree creation and reopening on an isolated Rex server"
+run = "node scripts/smoke-rex.mjs"
+
+[tasks."smoke:herdr"]
+description = "Check the launcher panel and worktree reopening in an isolated Herdr app"
+run = "node scripts/test-app.mjs --smoke"

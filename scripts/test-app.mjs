@@ -1,8 +1,10 @@
-import { access, copyFile, lstat, mkdir, mkdtemp, open, readFile, realpath, writeFile } from 'node:fs/promises';
+import assert from 'node:assert/strict';
+import { access, copyFile, lstat, mkdir, mkdtemp, open, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFile, spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { promisify } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
 import { clearGitEnvironment, pinSampleCLI } from './sample-cli.mjs';
@@ -37,12 +39,12 @@ const environment = (root) => {
 };
 const run = async (root, binary, args, timeout = 30000) =>
   (await execute(binary, args, { env: environment(root), cwd: root, timeout, maxBuffer: 8 * 1024 * 1024 })).stdout;
-async function waitForStatus(root, app, ready, message) {
+async function waitForApp(root, app, command, ready, message) {
   const deadline = Date.now() + 30000;
   while (Date.now() < deadline) {
     let status;
     try {
-      status = JSON.parse(await run(root, app, ['status'], 1000));
+      status = JSON.parse(await run(root, app, [command], 1000));
     } catch {
       await delay(100);
       continue;
@@ -72,13 +74,13 @@ async function binary(name) {
   await access(path, constants.X_OK);
   return path;
 }
-async function start() {
+async function start(smoke = false) {
   const binaries = { app: await binary('herdr-app'), core: await binary('hc') };
   // A short path leaves room for macOS's Unix socket limit.
   const root = await realpath(await mkdtemp('/tmp/hw-'));
   console.log(`Test directory: ${root}`);
   await writeFile(join(root, marker), JSON.stringify({ kind: 'worktree-launcher-test', ...binaries }));
-  let launched = false;
+  let child;
   try {
     const mod = join(root, 'app/mods/worktree-launcher');
     await Promise.all(
@@ -87,14 +89,14 @@ async function start() {
       ),
     );
     const quote = (value) => `'${value.replaceAll("'", "'\\''")}'`;
-    const restore = ['HOME', 'ZDOTDIR', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_STATE_HOME', 'XDG_RUNTIME_DIR'].map(
-      (key) => (process.env[key] === undefined ? `unset ${key}` : `export ${key}=${quote(process.env[key])}`),
-    );
-    const startup = join(process.env.ZDOTDIR ?? process.env.HOME, '.zshenv');
-    restore.push(
-      `if [[ -r ${quote(startup)} ]]; then source ${quote(startup)}; fi`,
-      `export HC_SOCKET=${quote(join(root, 'run/herdr-core/hw.sock'))}`,
-    );
+    const restore = [];
+    if (!smoke) {
+      for (const key of ['HOME', 'ZDOTDIR', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_STATE_HOME', 'XDG_RUNTIME_DIR'])
+        restore.push(process.env[key] === undefined ? `unset ${key}` : `export ${key}=${quote(process.env[key])}`);
+      const startup = join(process.env.ZDOTDIR ?? process.env.HOME, '.zshenv');
+      restore.push(`if [[ -r ${quote(startup)} ]]; then source ${quote(startup)}; fi`);
+    }
+    restore.push(`export HC_SOCKET=${quote(join(root, 'run/herdr-core/hw.sock'))}`);
     await writeFile(join(root, 'shell/.zshenv'), `${restore.join('\n')}\n`, { mode: 0o600 });
     for (const name of [
       'main.js',
@@ -108,7 +110,9 @@ async function start() {
       'README.md',
     ])
       await copyFile(join(repository, 'mods/worktree-launcher', name), join(mod, name));
-    await pinSampleCLI(mod, join(repository, 'dist/worktree-launcher'));
+    const cli = smoke ? join(root, 'worktree-launcher') : join(repository, 'dist/worktree-launcher');
+    if (smoke) await run(root, join(repository, 'scripts/build-cli.sh'), ['--output', cli], 60000);
+    await pinSampleCLI(mod, cli);
     await copyFile(join(mod, 'keys.json'), join(root, 'app/keys.json'));
     await writeFile(join(root, 'app/settings.json'), JSON.stringify({ core: binaries.core, telemetry: false }));
     await writeFile(join(root, 'app/shared.json'), JSON.stringify({ 'frame.welcomed': 'skipped' }));
@@ -130,24 +134,21 @@ async function start() {
     await run(root, binaries.app, ['check', mod]);
     const log = await open(join(root, 'app.log'), 'a');
     try {
-      const child = spawn(binaries.app, [], {
+      child = spawn(binaries.app, [], {
         env: environment(root),
         cwd: root,
         detached: true,
         stdio: ['ignore', log.fd, log.fd],
       });
-      await new Promise((resolve, reject) => {
-        child.once('spawn', resolve);
-        child.once('error', reject);
-      });
-      child.unref();
-      launched = true;
+      await once(child, 'spawn');
+      if (!smoke) child.unref();
     } finally {
       await log.close();
     }
-    await waitForStatus(
+    await waitForApp(
       root,
       binaries.app,
+      'status',
       (status) => Array.isArray(status.errors),
       'The isolated window did not become ready within 30 seconds.',
     );
@@ -156,12 +157,46 @@ async function start() {
     if (spaces.spaces?.length !== 0 || terminals.terminals?.length !== 0)
       throw new Error('Expected an empty isolated app and core.');
     await run(root, binaries.app, ['do', 'mod.open', '--name', 'worktree-launcher']);
-    await waitForStatus(
+    await waitForApp(
       root,
       binaries.app,
+      'status',
       (status) => status.overlays?.includes('worktree-launcher'),
       'The Worktree Launcher overlay did not open within 30 seconds.',
     );
+    if (smoke) {
+      const project = join(root, 'projects/demo');
+      const branch = 'smoke/launcher';
+      const gitRef = async (folder) => (await run(root, 'git', ['-C', folder, 'symbolic-ref', 'HEAD'])).trim();
+      const base = await gitRef(project);
+      const launch = async (action) =>
+        JSON.parse(await run(root, cli, [action, branch, '--checkout', project, '--execute', 'shell', '--json']));
+      const created = await launch('new');
+      assert.equal(created.path, join(root, 'home/.herdr/worktrees/seed/smoke-launcher'));
+      assert.equal(await gitRef(created.path), `refs/heads/${branch}`);
+      assert.equal(await gitRef(project), base);
+      const reopened = await launch('open');
+      assert.equal(reopened.path, created.path);
+      assert.equal(reopened.space, created.space);
+      assert.notEqual(reopened.tab, created.tab);
+      assert.notEqual(reopened.terminal, created.terminal);
+      await waitForApp(
+        root,
+        binaries.app,
+        'ls',
+        ({ spaces }) =>
+          [created, reopened].every(({ space, tab }) =>
+            spaces.some((item) => item.id === space && item.tabs.some(({ id }) => id === tab)),
+          ),
+        'Herdr did not adopt both worktree tabs.',
+      );
+      await stop(root, binaries);
+      if (child.exitCode === null && child.signalCode === null)
+        await once(child, 'exit', { signal: AbortSignal.timeout(5000) });
+      await rm(root, { recursive: true, force: true });
+      console.log('Herdr smoke passed: launcher panel, worktree creation, and space reuse with a fresh tab.');
+      return;
+    }
     console.log(`Repository discovery root: ${join(root, 'projects')}`);
     console.log(`Configuration: ${join(root, 'app/data/worktree-launcher-config.json')}`);
     console.log(
@@ -172,11 +207,12 @@ async function start() {
     console.log(`Stop: pnpm run test:app stop ${root}`);
     console.log(`Log: ${join(root, 'app.log')}`);
   } catch (error) {
-    if (launched) {
+    if (child?.pid) {
       try {
         await stop(root, binaries);
       } catch (cleanup) {
         console.error(`Test shutdown: ${cleanup.message}`);
+        if (smoke) child.kill();
       }
     }
     throw new Error(`${error.message}\nTest files preserved. Log: ${join(root, 'app.log')}`);
@@ -186,6 +222,7 @@ async function start() {
 try {
   const args = process.argv.slice(2);
   if (args.length === 0) await start();
+  else if (args.length === 1 && args[0] === '--smoke') await start(true);
   else if (args.length === 2 && args[0] === 'stop') {
     const root = resolve(args[1]);
     let metadata;
@@ -206,7 +243,7 @@ try {
     }
     await stop(root, metadata);
     console.log(`Stopped isolated test app/core. Test files preserved at ${root}`);
-  } else throw new Error('Usage: pnpm run test:app [stop TEST_DIRECTORY]');
+  } else throw new Error('Usage: pnpm run test:app [--smoke | stop TEST_DIRECTORY]');
 } catch (error) {
   console.error(error.message);
   process.exitCode = 1;

@@ -79,6 +79,18 @@ herdr-app check mods/worktree-launcher
 
 That check validates initial loading, not the full interactive workflow. Biome checks JavaScript and TypeScript syntax and lint rules. There are no handwritten TypeScript sources or a separate type checker. Generated declaration files are excluded from formatting and linting.
 
+## Run native smoke tests
+
+```sh
+mise run smoke:rex
+mise run smoke:herdr
+```
+
+Both tasks build the current CLI and use disposable Git checkouts. They verify worktree creation and reopening in a fresh tab in the same session or space.
+
+- **Rex** requires the Rex CLI or the macOS app with its server installed. It checks the launcher actions on a temporary Rex server and stops that server when it finishes.
+- **Herdr** requires `herdr-app` and `hc` on PATH. It opens the launcher panel in an isolated desktop window and verifies that Herdr adopts both tabs. It closes the test app and core afterward, and keeps the test directory and log if a check fails.
+
 ## Open an isolated test app
 
 ```sh
