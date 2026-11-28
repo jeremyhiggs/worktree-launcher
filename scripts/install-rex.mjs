@@ -260,7 +260,7 @@ async function main() {
   const configDir = dirname(configPath);
   await mkdir(configDir, { recursive: true, mode: 0o700 });
   const { modulePath, helperPath, panelApp } = await buildBundle(configDir, values.binary);
-  const luaOptions = { ...options, helper: helperPath, panel_app: panelApp, rex: rexBinary, panel: 'graphical' };
+  const luaOptions = { ...options, helper: helperPath, panel_app: panelApp, rex: rexBinary };
   const install = [
     firstLine,
     `-- Settings: ${JSON.stringify(options)}`,

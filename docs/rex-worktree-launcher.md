@@ -43,7 +43,7 @@ To remove the actions, remove the managed Worktree Launcher block from `init.lua
 | **Worktree Launcher: New Tab in Current Checkout…** | Start a shell or agent in the focused terminal's Git checkout and Rex session. |
 | **Worktree Launcher: Open Branch…** | Open a local or remote-tracking branch. Reuse its Git worktree if it already exists. |
 
-While discovery runs in the background, the picker lets you choose **Browse projects…**, use the focused checkout, or enter a path. If you choose **Browse projects…** before discovery finishes, Rex shows **Scanning projects…** and then opens the results automatically. Press Escape to cancel the scan.
+**Launch…** offers **Use current checkout** when the focused terminal is in a Git checkout on the Rex server. Choose **Enter checkout path…** to type a path, or choose **Load projects…** to scan the configured project root. **Loading projects…** appears briefly during the scan, and the results open automatically.
 
 In the graphical panel, click a field or use Tab and Shift+Tab to move. Type to filter the project or branch choices. Choose **Use existing branch** or **Create new branch**, then review the destination.
 

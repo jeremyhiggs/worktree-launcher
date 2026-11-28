@@ -1585,7 +1585,7 @@ func run(args []string) (any, bool, error) {
 		if err := json.Unmarshal([]byte(values["request"]), &options); err != nil {
 			return nil, false, fmt.Errorf("Invalid Rex panel options: %w", err)
 		}
-		return nil, false, rexPanelRenderer(options)
+		return nil, false, runRexPanel(options)
 	}
 	if len(positionals) > 0 && positionals[0] == "rex-api" {
 		if len(positionals) != 1 || len(values) != 1 || values["request"] != "-" || len(flags) != 0 {

@@ -2,7 +2,7 @@
 
 ## 0.2.0
 
-- Launch worktrees from Rex with keyboard-driven palette commands or a graphical panel. If project discovery is still running after you choose **Browse projects…**, the picker shows **Scanning projects…** until the results are ready. The macOS panel uses SwiftUI and follows Rex's appearance.
+- Launch worktrees from Rex with keyboard-driven palette commands or a graphical panel. The palette offers the current checkout, manual path entry, and project discovery. The macOS panel uses SwiftUI and follows Rex's appearance.
 - Open a new worktree with Google Antigravity (`agy`) in either launcher or from the CLI.
 - Open the existing Herdr panel from the **Worktree Launcher: Launch Panel…** command palette entry.
 - Get a notification when a worktree is created. Herdr shows an in-app toast. Rex sends a desktop notification on the server host.

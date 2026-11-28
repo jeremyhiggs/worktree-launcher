@@ -64,29 +64,3 @@ func TestRexWorktreeBackendWithoutHerdr(t *testing.T) {
 		t.Fatal("Rex route exposed the Herdr open operation")
 	}
 }
-
-func TestPanelInputTreatsSplitPasteAsText(t *testing.T) {
-	var in panelInput
-	if keys := in.read([]byte("\x1b[20"), false); len(keys) != 0 {
-		t.Fatalf("partial paste marker produced keys: %+v", keys)
-	}
-	if keys := in.read([]byte("0~line\r\t\x03\x1b[20"), false); len(keys) != 0 {
-		t.Fatalf("paste produced navigation keys: %+v", keys)
-	}
-	keys := in.read([]byte("1~\x1b[Z"), false)
-	if len(keys) != 2 || keys[0].kind != "text" || keys[1].kind != "backtab" {
-		t.Fatalf("unexpected paste or Shift+Tab events: %+v", keys)
-	}
-	if got := editPanelText("", keys[0]); got != "line   " {
-		t.Fatalf("pasted controls were not sanitized: %q", got)
-	}
-}
-
-func TestPanelBranchChangeRequiresExplicitIntent(t *testing.T) {
-	first := Ref{Ref: "refs/heads/main", Label: "main"}
-	p := rexPanel{selected: &first, intent: "new", chooser: "branch", refs: []Ref{{Ref: "refs/heads/next", Label: "next"}}}
-	p.handle(panelKey{kind: "enter"})
-	if p.selected.Ref != "refs/heads/next" || p.intent != "" {
-		t.Fatalf("branch change kept the previous launch intent: %+v", p)
-	}
-}

@@ -4,6 +4,7 @@ package main
 
 import (
 	"encoding/hex"
+	"errors"
 	"image/color"
 	"math"
 	"path/filepath"
@@ -23,9 +24,7 @@ const (
 	createBranch      = "Create branch"
 )
 
-func init() { rexPanelRenderer = runFynePanel }
-
-func runFynePanel(options rexPanelOptions) error {
+func runRexPanel(options rexPanelOptions) error {
 	if err := options.setup(); err != nil {
 		return err
 	}
@@ -550,6 +549,25 @@ func (f *fyneLauncher) fetchRefs() {
 			f.status.SetText("Fetched " + remote + ".")
 		}, err
 	})
+}
+
+func panelDestination(project Project, selected *Ref, intent, name, root string) (string, error) {
+	if selected == nil || intent == "" {
+		return "", errors.New("Choose a project, branch, and action.")
+	}
+	if intent == "existing" {
+		if selected.Reason != "" {
+			return "", errors.New(selected.Reason)
+		}
+		if selected.Checkout != nil {
+			return *selected.Checkout, nil
+		}
+		name = selected.Name
+	}
+	if name == "" {
+		return "", errors.New("Enter a new branch name.")
+	}
+	return worktreeDestination(project, name, rexWorktreeRoot(root))
 }
 
 func (f *fyneLauncher) open() {

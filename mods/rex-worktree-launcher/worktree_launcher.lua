@@ -97,7 +97,7 @@ end
 
 return function(config)
   config = config or {}
-  for _, field in ipairs({ "helper", "panel_app", "panel_helper", "project_root", "worktree_root" }) do
+  for _, field in ipairs({ "helper", "panel_app", "project_root", "worktree_root" }) do
     local value = config[field]
     if value ~= nil and (type(value) ~= "string" or value:sub(1, 1) ~= "/") then
       error("Worktree Launcher: " .. field .. " must be an absolute path.", 0)
@@ -138,11 +138,20 @@ return function(config)
   end
 
   local function current_directory(ctx, host_id)
-    if not ctx.session_id or not ctx.block_id then return nil end
+    if not ctx.session_id then return nil end
     local view = rex.session.view{ session_id = ctx.session_id }
     if not view then return nil end
+    local focused = ctx.block_id
+    if not focused then
+      for _, window in ipairs(view.windows or {}) do
+        if window.window_id == view.active_window_id then
+          focused = window.focused_block_id
+          break
+        end
+      end
+    end
     for _, block_id in ipairs(local_terminals(view, host_id)) do
-      if block_id == ctx.block_id then
+      if block_id == focused then
         local path = terminal_directory(ctx.session_id, block_id)
         -- A newly opened tab may not have a foreground process yet.
         for _ = 1, 5 do
@@ -181,64 +190,51 @@ return function(config)
   end
 
   local function pick_project(ctx, host_id)
-    local projects, discovery_error, current
+    local current = current_selection(ctx, host_id)
     local path_item = { id = "path", title = "Enter checkout path…", icon = "folder" }
-    if config.project_root then
-      local argv, opts = request_command("discover")
-      local payload = opts.stdin
-      opts.stdin = true
-      local scan, err = rex.exec.start(argv, opts)
-      if scan then
-        local written
-        written, err = scan:write(payload)
-        scan:close_stdin()
-        if written then
-          if scan:running() then
-            local loading_items = {
-              { id = "browse", title = "Browse projects…", icon = "folder" },
-              path_item,
-            }
-            if ctx.block_id then
-              table.insert(loading_items, 2, { id = "current", title = "Use focused checkout", icon = "folder" })
-            end
-            local id, reason, detail = rex.ui.pick{
-              title = launcher_title .. ": Choose project source",
-              placeholder = "Project discovery runs in the background",
-              items = loading_items,
-            }
-            if id == nil or id == "path" then
-              if scan:running() then scan:kill() end
-              if id == "path" then return enter_checkout() end
-              return answer(id, reason, detail)
-            end
-            if id == "current" then
-              current = current_selection(ctx, host_id)
-              if current then
-                if scan:running() then scan:kill() end
-                return current.project, current.ref
-              end
-            end
-            while scan:running() do
-              local _, loading_reason, loading_detail = next_project_picker{
-                title = launcher_title .. ": Scanning projects…",
-                placeholder = "Press Esc to cancel",
-                items = {},
-                timeout = 1,
-              }
-              if loading_reason ~= "timeout" then
-                if scan:running() then scan:kill() end
-                return answer(nil, loading_reason, loading_detail)
-              end
-            end
-          end
-          projects, err = response(scan:wait())
-        elseif scan:running() then
-          scan:kill()
-        end
-      end
-      if not projects then discovery_error = err end
+    local sources = {}
+    if current then
+      sources[#sources + 1] = { id = "current", title = "Use current checkout", subtitle = current.checkout, icon = "folder" }
     end
-    current = current or current_selection(ctx, host_id)
+    if config.project_root then
+      sources[#sources + 1] = { id = "browse", title = "Load projects…", icon = "folder" }
+    end
+    sources[#sources + 1] = path_item
+    local source = answer(next_project_picker{ title = launcher_title .. ": Choose checkout", items = sources })
+    if source == nil then return nil end
+    if source == "current" then return current.project, current.ref end
+    if source == "path" then return enter_checkout() end
+
+    local argv, opts = request_command("discover")
+    local payload = opts.stdin
+    opts.stdin = true
+    local scan, err = rex.exec.start(argv, opts)
+    local projects
+    if scan then
+      local written
+      written, err = scan:write(payload)
+      scan:close_stdin()
+      if written then
+        -- Show feedback once. Reopening a timed picker repeatedly toggles the iOS keyboard.
+        if scan:running() then
+          local id, reason, detail = next_project_picker{
+            title = launcher_title,
+            placeholder = "Press Esc to cancel",
+            items = {
+              { id = "loading", title = "Loading projects…", subtitle = "Project list opens automatically", icon = "clock" },
+            },
+            timeout = 1,
+          }
+          if id == nil and reason ~= "timeout" then
+            if scan:running() then scan:kill() end
+            return answer(nil, reason, detail)
+          end
+        end
+        projects, err = response(scan:wait())
+      elseif scan:running() then
+        scan:kill()
+      end
+    end
     local items, by_id = {}, {}
     if current then
       local project = current.project
@@ -252,7 +248,7 @@ return function(config)
         by_id[project.id] = project
       end
     end
-    path_item.subtitle = discovery_error
+    path_item.subtitle = not projects and err or nil
     items[#items + 1] = path_item
     local id = answer(next_project_picker{ title = launcher_title .. ": Choose project", placeholder = "Filter projects", items = items })
     if id == nil then return nil end
@@ -507,62 +503,33 @@ return function(config)
   register("launch", "Launch…", "Choose a project, branch, and terminal or agent.", nil, function(ctx, host_id)
     return interactive(ctx, host_id)
   end)
-  local panel_description = config.panel == "graphical"
-    and "Open the graphical form on the Rex server's local desktop." or "Open the floating worktree form."
-  register("launch_panel", "Launch Panel…", panel_description, nil, function(ctx, host_id, _, server)
-    if config.panel == "graphical" and not can_open_desktop_panel(ctx) then
+  register("launch_panel", "Launch Panel…", "Open the graphical form on the Rex server's local desktop.", nil, function(ctx, host_id, _, server)
+    if not can_open_desktop_panel(ctx) then
       error("Launch Panel is available on the Rex server's local desktop. Use Worktree Launcher: Launch… on this device.", 0)
     end
     if not ctx.session_id then error("Open a Rex session first.", 0) end
-    local function panel_args(cwd, palette)
-      return checked(rex.json.encode{
-        project_root = config.project_root, worktree_root = config.worktree_root, path = config.path,
-        current = cwd, rex = config.rex, instance_id = server.instance_id,
-        session_id = ctx.session_id, client_id = ctx.client_id, palette = palette,
-      })
-    end
-    if config.panel == "graphical" then
-      local args = panel_args(current_directory(ctx, host_id), terminal_palette(ctx))
-      if config.panel_app then
-        -- Launch Services activates the bundle. A detached executable can ask
-        -- for activation, but macOS can leave the existing app in front.
-        local result = checked(rex.exec({
-          "/usr/bin/open", "-n", "-a", config.panel_app, "--args", "rex-panel", "--request", args,
-        }, { timeout = 10 }))
-        if not result.ok then
-          error(result.stderr ~= "" and result.stderr or "The Worktree Launcher window could not open.", 0)
-        end
-        return { opened = true }
-      end
-      local command = { config.panel_helper or helper, "rex-panel", "--request", args }
-      local process = checked(rex.exec.start(command, { detach = true }))
-      local result = process:wait(0.3)
-      if result and not result.ok then
+    local args = checked(rex.json.encode{
+      project_root = config.project_root, worktree_root = config.worktree_root, path = config.path,
+      current = current_directory(ctx, host_id), rex = config.rex, instance_id = server.instance_id,
+      session_id = ctx.session_id, client_id = ctx.client_id, palette = terminal_palette(ctx),
+    })
+    if config.panel_app then
+      -- Launch Services activates the bundle. A detached executable can ask
+      -- for activation, but macOS can leave the existing app in front.
+      local result = checked(rex.exec({
+        "/usr/bin/open", "-n", "-a", config.panel_app, "--args", "rex-panel", "--request", args,
+      }, { timeout = 10 }))
+      if not result.ok then
         error(result.stderr ~= "" and result.stderr or "The Worktree Launcher window could not open.", 0)
       end
-      return { pid = process.pid }
+      return { opened = true }
     end
-    local view = checked(rex.session.view{ session_id = ctx.session_id })
-    local window_id
-    for _, window in ipairs(view.windows or {}) do
-      for _, layer in ipairs(window.layers or {}) do
-        for _, block in ipairs(layer.blocks or {}) do
-          if block.block_id == ctx.block_id then window_id = window.window_id end
-          if layer.kind == "floating" and window.window_id == view.active_window_id
-            and block.host_id == host_id and block.creator_name == terminal and block.label == launcher_title then
-            return checked(rex.session.focus_block{ session_id = ctx.session_id, block_id = block.block_id })
-          end
-        end
-      end
+    local process = checked(rex.exec.start({ helper, "rex-panel", "--request", args }, { detach = true }))
+    local result = process:wait(0.3)
+    if result and not result.ok then
+      error(result.stderr ~= "" and result.stderr or "The Worktree Launcher window could not open.", 0)
     end
-    local cwd = current_directory(ctx, host_id)
-    return checked(rex.session.new_layer{
-      session_id = ctx.session_id, window_id = window_id, bounds = { 0.07, 0.07, 0.86, 0.86 }, focus = true,
-      layout = rex.layout.block{
-        flavor = shell, label = launcher_title,
-        options = { cwd = cwd, shell = "none", command = { helper, "rex-panel", "--request", panel_args(cwd) } },
-      },
-    })
+    return { pid = process.pid }
   end)
   register("new_tab", "New Tab in Current Checkout…", "Open a fresh terminal or agent in the focused checkout.",
     { execute = "string?", prompt = "string?" }, function(ctx, host_id, args)
