@@ -1,4 +1,4 @@
-module herdr-worktree-launcher
+module worktree-launcher
 
 go 1.27.3
 

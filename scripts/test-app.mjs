@@ -108,7 +108,7 @@ async function start() {
       'README.md',
     ])
       await copyFile(join(repository, 'mods/worktree-launcher', name), join(mod, name));
-    await pinSampleCLI(mod, join(repository, 'dist/herdr-worktree-launcher'));
+    await pinSampleCLI(mod, join(repository, 'dist/worktree-launcher'));
     await copyFile(join(mod, 'keys.json'), join(root, 'app/keys.json'));
     await writeFile(join(root, 'app/settings.json'), JSON.stringify({ core: binaries.core, telemetry: false }));
     await writeFile(join(root, 'app/shared.json'), JSON.stringify({ 'frame.welcomed': 'skipped' }));

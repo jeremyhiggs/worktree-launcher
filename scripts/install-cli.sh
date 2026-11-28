@@ -36,7 +36,8 @@ done
   echo '--prefix requires a nonempty directory' >&2
   exit 1
 }
-destination="$prefix/bin/herdr-worktree-launcher"
+destination="$prefix/bin/worktree-launcher"
+legacy="$prefix/bin/herdr-worktree-launcher"
 if [ -d "$destination" ]; then
   echo "Refusing to replace a directory: $destination" >&2
   exit 1
@@ -44,7 +45,7 @@ fi
 if [ -e "$destination" ] || [ -L "$destination" ]; then
   version=$("$destination" --version 2>/dev/null) || version=
   case "$version" in
-  'herdr-worktree-launcher '*) ;;
+  'worktree-launcher '* | 'herdr-worktree-launcher '*) ;;
   *)
     echo "Refusing to replace an unrelated command: $destination" >&2
     exit 1
@@ -52,11 +53,11 @@ if [ -e "$destination" ] || [ -L "$destination" ]; then
   esac
 fi
 if [ -z "$binary" ]; then
-  if [ -f "$root/herdr-worktree-launcher" ] && [ -x "$root/herdr-worktree-launcher" ]; then
-    binary="$root/herdr-worktree-launcher"
+  if [ -f "$root/worktree-launcher" ] && [ -x "$root/worktree-launcher" ]; then
+    binary="$root/worktree-launcher"
   else
     "$root/scripts/build-cli.sh"
-    binary="$root/dist/herdr-worktree-launcher"
+    binary="$root/dist/worktree-launcher"
   fi
 fi
 [ -f "$binary" ] && [ -x "$binary" ] || {
@@ -69,5 +70,14 @@ trap 'rm -f "$temporary"' EXIT HUP INT TERM
 cp "$binary" "$temporary"
 chmod 755 "$temporary"
 mv -f "$temporary" "$destination"
+if [ ! -e "$legacy" ] && [ ! -L "$legacy" ]; then
+  ln -s worktree-launcher "$legacy"
+elif [ ! -d "$legacy" ]; then
+  legacy_version=$("$legacy" --version 2>/dev/null) || legacy_version=
+  case "$legacy_version" in
+  'herdr-worktree-launcher '* | 'worktree-launcher '*) ln -sfn worktree-launcher "$legacy" ;;
+  *) echo "Preserved an unrelated command at $legacy." ;;
+  esac
+fi
 echo "Installed $destination"
-echo "Ensure $prefix/bin is on PATH. Run herdr-worktree-launcher --help"
+echo "Ensure $prefix/bin is on PATH. Run worktree-launcher --help"

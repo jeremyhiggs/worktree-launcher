@@ -267,6 +267,7 @@ test('launch choices include Shell and only supported agents installed on the se
       return [
         { key: 'pi', name: 'Pi', installed: machine === 'devbox', run: ['pi'] },
         { key: 'codex', name: 'Codex', installed: machine === null, run: ['custom-codex', '--fixture'] },
+        { key: 'agy', name: 'Antigravity', installed: machine === null, run: ['agy'] },
         { key: 'unrelated', name: 'Unrelated', installed: true, run: ['unrelated'] },
       ];
     },
@@ -275,7 +276,7 @@ test('launch choices include Shell and only supported agents installed on the se
   await f.model.refresh();
   assert.deepEqual(
     f.model.launches.map((item) => item.key),
-    ['shell', 'codex'],
+    ['shell', 'codex', 'agy'],
   );
   assert.equal(f.model.launch.key, 'shell');
   f.model.selectLaunch(f.model.launches[1]);

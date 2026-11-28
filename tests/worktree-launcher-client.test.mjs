@@ -36,7 +36,7 @@ test('UI routes JSON arguments to the selected machine and retains machine prove
   assert.equal(result.request.machine, 'devbox');
   assert.equal(result.request.project.machine, 'devbox');
   for (const call of calls) {
-    assert.equal(call.command, 'herdr-worktree-launcher');
+    assert.equal(call.command, 'worktree-launcher');
     assert.equal(call.options.on, 'devbox');
     assert.equal(call.args.length, 3);
   }
@@ -106,12 +106,29 @@ test('UI preserves CLI dependency/context errors and rejects incompatible or mis
   );
   await assert.rejects(
     connectCLI(async () => ({ code: 127, stdout: '', stderr: '' })),
-    /Install herdr-worktree-launcher/,
+    /Install worktree-launcher/,
   );
   await assert.rejects(
     connectCLI(async () => ({ code: 0, stdout: '{"protocol":2}' })),
     /unsupported API version/,
   );
+});
+
+test('UI connects to a machine that still has the old CLI name', async () => {
+  const calls = [];
+  const cli = await connectCLI(async (command, args, options) => {
+    const { operation } = JSON.parse(args[2]);
+    calls.push([command, operation, options.on]);
+    if (command === 'worktree-launcher') return { code: 127, stdout: '', stderr: '' };
+    const result = operation === 'context' ? { protocol: 1, core_id: 'core' } : [];
+    return { code: 0, stdout: JSON.stringify(result) };
+  }, 'remote');
+  assert.deepEqual(await cli.discover({}), []);
+  assert.deepEqual(calls, [
+    ['worktree-launcher', 'context', 'remote'],
+    ['herdr-worktree-launcher', 'context', 'remote'],
+    ['herdr-worktree-launcher', 'discover', 'remote'],
+  ]);
 });
 
 test('UI retries share an outstanding CLI open; a changed program waits for it to settle', async () => {

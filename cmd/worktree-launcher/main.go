@@ -24,7 +24,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	launcher "herdr-worktree-launcher"
+	launcher "worktree-launcher"
 )
 
 //go:embed help.txt
@@ -754,8 +754,10 @@ func worktreeRoot() (string, error) {
 		if !filepath.IsAbs(configHome) {
 			return "", errors.New("XDG_CONFIG_HOME must be an absolute directory.")
 		}
-		path := filepath.Join(configHome, "herdr-worktree-launcher", "config.json")
-		data, readErr := os.ReadFile(path)
+		data, readErr := os.ReadFile(filepath.Join(configHome, "worktree-launcher", "config.json"))
+		if errors.Is(readErr, os.ErrNotExist) {
+			data, readErr = os.ReadFile(filepath.Join(configHome, "herdr-worktree-launcher", "config.json"))
+		}
 		if readErr != nil && !errors.Is(readErr, os.ErrNotExist) {
 			return "", fmt.Errorf("Cannot read Worktree Launcher config: %w", readErr)
 		}
@@ -1097,7 +1099,14 @@ func inspectWithError(r Request, err error) Result {
 }
 
 func programs(overrides []Program) []Program {
-	stock := []Program{{Key: "shell", Name: "Shell", Run: []string{}}, {Key: "claude", Name: "Claude", Run: []string{"claude"}}, {Key: "pi", Name: "Pi", Run: []string{"pi"}}, {Key: "opencode", Name: "OpenCode", Run: []string{"opencode"}}, {Key: "codex", Name: "Codex", Run: []string{"codex", "--no-daemon"}}}
+	stock := []Program{
+		{Key: "shell", Name: "Shell", Run: []string{}},
+		{Key: "claude", Name: "Claude", Run: []string{"claude"}},
+		{Key: "pi", Name: "Pi", Run: []string{"pi"}},
+		{Key: "opencode", Name: "OpenCode", Run: []string{"opencode"}},
+		{Key: "codex", Name: "Codex", Run: []string{"codex", "--no-daemon"}},
+		{Key: "agy", Name: "Antigravity", Run: []string{"agy"}},
+	}
 	for i := range stock {
 		p := &stock[i]
 		if p.Key == "shell" {
@@ -1167,9 +1176,12 @@ func launchProgram(launch Launch) (string, []string, error) {
 			resolved := append([]string{path}, argv[1:]...)
 			if launch.Prompt != "" {
 				prompt := launch.Prompt
-				if key == "opencode" {
+				switch key {
+				case "agy":
+					resolved = append(resolved, "--prompt-interactive="+prompt)
+				case "opencode":
 					resolved = append(resolved, "--prompt="+prompt)
-				} else {
+				default:
 					// Pi treats @arguments as files even after --. Keep this a message.
 					if key == "pi" && strings.HasPrefix(prompt, "@") {
 						prompt = " " + prompt
@@ -1561,7 +1573,11 @@ func run(args []string) (any, bool, error) {
 		return nil, false, nil
 	}
 	if flags["version"] {
-		fmt.Printf("herdr-worktree-launcher %s\n", launcher.Version())
+		name := "worktree-launcher"
+		if filepath.Base(os.Args[0]) == "herdr-worktree-launcher" {
+			name = "herdr-worktree-launcher"
+		}
+		fmt.Printf("%s %s\n", name, launcher.Version())
 		return nil, false, nil
 	}
 	if len(positionals) == 1 && positionals[0] == "rex-panel" && len(values) == 1 && len(flags) == 0 {
@@ -1573,7 +1589,7 @@ func run(args []string) (any, bool, error) {
 	}
 	if len(positionals) > 0 && positionals[0] == "rex-api" {
 		if len(positionals) != 1 || len(values) != 1 || values["request"] != "-" || len(flags) != 0 {
-			return nil, true, errors.New("Usage: herdr-worktree-launcher rex-api --request -")
+			return nil, true, errors.New("Usage: worktree-launcher rex-api --request -")
 		}
 		var in input
 		if err := json.NewDecoder(io.LimitReader(os.Stdin, 1<<20)).Decode(&in); err != nil {
@@ -1594,7 +1610,7 @@ func run(args []string) (any, bool, error) {
 			return nil, true, errors.New("For API requests, use the fetch operation before prepare/create.")
 		}
 		if len(positionals) != 1 || values["request"] == "" {
-			return nil, true, errors.New("Usage: herdr-worktree-launcher api --request '<JSON>'")
+			return nil, true, errors.New("Usage: worktree-launcher api --request '<JSON>'")
 		}
 		var in input
 		if err := json.Unmarshal([]byte(values["request"]), &in); err != nil {

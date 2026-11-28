@@ -36,13 +36,13 @@ fs.writeFileSync(process.argv[2], JSON.stringify(manifest, null, 2) + "\n");
 ' "$root/package.json" "$@"
 }
 for target in darwin/amd64 darwin/arm64 linux/amd64 linux/arm64; do
-  name="herdr-worktree-launcher-${target%/*}-${target#*/}"
+  name="worktree-launcher-${target%/*}-${target#*/}"
   mkdir -p "$staging/$name/scripts"
-  GOOS="${target%/*}" GOARCH="${target#*/}" "$root/scripts/build-cli.sh" --output "$staging/$name/herdr-worktree-launcher"
+  GOOS="${target%/*}" GOARCH="${target#*/}" "$root/scripts/build-cli.sh" --output "$staging/$name/worktree-launcher"
   cp "$root/scripts/install-cli.sh" "$staging/$name/scripts/"
   package_manifest "$staging/$name/package.json" install:cli
   cp "$root/docs/packages.md" "$staging/$name/README.md"
-  cp "$root/cmd/herdr-worktree-launcher/help.txt" "$staging/$name/USAGE.txt"
+  cp "$root/cmd/worktree-launcher/help.txt" "$staging/$name/USAGE.txt"
   cp "$root/LICENSE" "$staging/$name/"
   archive="$name.tar.gz"
   tar -czf "$output/$archive" -C "$staging" "$name"

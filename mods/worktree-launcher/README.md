@@ -55,7 +55,7 @@ During startup, **Loading current checkout…** appears and the form stays disab
 
 The launcher saves a separate project root for each machine. Remote browsing lists folders on the selected machine. Install the CLI, Worktrunk (`wt`), Git, and `hc` on each target. No remote mod or Node installation is necessary.
 
-The UI delegates repository and session operations to `herdr-worktree-launcher`. It obtains the running core's ID through `hc` and supplies that ID explicitly for creation and opening. The CLI rejects a changed core connection before mutation. No manual `HC_SOCKET` or `HC_SESSION` export is required for the UI. Standalone commands still require one of those variables. The launcher never starts a core.
+The UI delegates repository and session operations to `worktree-launcher`. It obtains the running core's ID through `hc` and supplies that ID explicitly for creation and opening. The CLI rejects a changed core connection before mutation. No manual `HC_SOCKET` or `HC_SESSION` export is required for the UI. Standalone commands still require one of those variables. The launcher never starts a core.
 
 ## Branches and programs
 
@@ -75,7 +75,7 @@ Checked-out branches also remain available as bases for **New branch**.
 
 An existing remote branch creates a local branch that tracks that remote. A new branch has no upstream.
 
-**Open with** defaults to **Shell**. Claude Code, Pi, OpenCode, and Codex appear when Herdr detects them on the selected machine. The UI passes Herdr launch settings to the CLI, which checks the executable on the target machine.
+**Open with** defaults to **Shell**. Claude Code, Pi, OpenCode, Codex, and Antigravity appear when the launcher detects them on the selected machine. The UI passes available Herdr launch settings to the CLI, which checks the executable on the target machine.
 
 Custom agent commands retain their configured options. The stock Codex command uses `codex --no-daemon`; a custom Codex command is not given that flag automatically.
 
@@ -102,7 +102,7 @@ The CLI reuses a space for the exact checkout, or assigns a new space to its ter
 
 Worktrees go to `~/.herdr/worktrees/<repository-name>/<branch-slug>` on the selected machine. The repository name comes from `origin`.
 
-To change the worktree root, create `~/.config/herdr-worktree-launcher/config.json` on that machine with `{"worktree_root":"/absolute/worktrees"}`. If `XDG_CONFIG_HOME` is set, use its `herdr-worktree-launcher/config.json` instead. The custom root must be an existing directory. `HERDR_WORKTREE_ROOT` overrides the file. Existing checkouts keep their folders.
+To change the worktree root, create `~/.config/worktree-launcher/config.json` on that machine with `{"worktree_root":"/absolute/worktrees"}`. If `XDG_CONFIG_HOME` is set, use its `worktree-launcher/config.json` instead. If the new path is absent, the launcher still reads an existing `herdr-worktree-launcher/config.json`. The custom root must be an existing directory. `HERDR_WORKTREE_ROOT` overrides the file. Existing checkouts keep their folders.
 
 Without an origin, the launcher checks the selected project's root `package.json` name, then `pyproject.toml` names under `[project]` or `[tool.poetry]`. An npm scope is removed. Missing or unusable names fall back to the selected project folder.
 

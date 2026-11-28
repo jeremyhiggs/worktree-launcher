@@ -29,17 +29,17 @@ x86_64) architecture=amd64 ;;
   exit 1
   ;;
 esac
-name="herdr-worktree-launcher-$platform-$architecture"
+name="worktree-launcher-$platform-$architecture"
 tar -xzf "$packages/$name.tar.gz" -C "$scratch"
 "$scratch/$name/scripts/install-cli.sh" --prefix "$scratch/install"
 pnpm --dir "$scratch/$name" run install:cli --prefix "$scratch/install"
-PATH="$scratch/empty" "$scratch/install/bin/herdr-worktree-launcher" --help >/dev/null
+PATH="$scratch/empty" "$scratch/install/bin/worktree-launcher" --help >/dev/null
 tar -xzf "$packages/worktree-launcher-mod.tar.gz" -C "$scratch"
 pnpm --dir "$scratch/worktree-launcher-mod" run install:herdr --help
 pnpm --dir "$scratch/worktree-launcher-mod" run install:mod --help
 expected_version=$(node -p 'JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")).version' "$root/package.json")
-reported_version=$(PATH="$scratch/empty" "$scratch/install/bin/herdr-worktree-launcher" --version)
-[ "$reported_version" = "herdr-worktree-launcher $expected_version" ] || {
+reported_version=$(PATH="$scratch/empty" "$scratch/install/bin/worktree-launcher" --version)
+[ "$reported_version" = "worktree-launcher $expected_version" ] || {
   echo 'Packaged CLI version does not match package.json.' >&2
   exit 1
 }

@@ -106,7 +106,7 @@ return function(config)
   if config.path ~= nil and (type(config.path) ~= "string" or config.path == "") then
     error("Worktree Launcher: path must be a nonempty list of tool directories.", 0)
   end
-  local helper = config.helper or "herdr-worktree-launcher"
+  local helper = config.helper or "worktree-launcher"
   local opening = {}
 
   local function request_command(operation, args)
@@ -170,6 +170,16 @@ return function(config)
     return selected.project, selected.ref
   end
 
+  local function next_project_picker(options)
+    local id, reason, detail = rex.ui.pick(options)
+    if reason == "busy" then
+      -- After a timeout Rex may still be dismissing the previous picker.
+      rex.exec({ "/bin/sleep", "0.15" }, { timeout = 1 })
+      return rex.ui.pick(options)
+    end
+    return id, reason, detail
+  end
+
   local function pick_project(ctx, host_id)
     local projects, discovery_error, current
     local path_item = { id = "path", title = "Enter checkout path…", icon = "folder" }
@@ -191,8 +201,6 @@ return function(config)
             if ctx.block_id then
               table.insert(loading_items, 2, { id = "current", title = "Use focused checkout", icon = "folder" })
             end
-            -- Keep one picker open until the user answers. Replacing a picker
-            -- after a timer can race with Rex dismissing it on the client.
             local id, reason, detail = rex.ui.pick{
               title = launcher_title .. ": Choose project source",
               placeholder = "Project discovery runs in the background",
@@ -208,6 +216,18 @@ return function(config)
               if current then
                 if scan:running() then scan:kill() end
                 return current.project, current.ref
+              end
+            end
+            while scan:running() do
+              local _, loading_reason, loading_detail = next_project_picker{
+                title = launcher_title .. ": Scanning projects…",
+                placeholder = "Press Esc to cancel",
+                items = {},
+                timeout = 1,
+              }
+              if loading_reason ~= "timeout" then
+                if scan:running() then scan:kill() end
+                return answer(nil, loading_reason, loading_detail)
               end
             end
           end
@@ -234,7 +254,7 @@ return function(config)
     end
     path_item.subtitle = discovery_error
     items[#items + 1] = path_item
-    local id = answer(rex.ui.pick{ title = launcher_title .. ": Choose project", placeholder = "Filter projects", items = items })
+    local id = answer(next_project_picker{ title = launcher_title .. ": Choose project", placeholder = "Filter projects", items = items })
     if id == nil then return nil end
     if id == "path" then return enter_checkout() end
     return by_id[id], current and current.project.id == id and current.ref or nil

@@ -91,7 +91,7 @@ async function installBundle(configDir, module, helper, panel, metadata) {
   const appBundle = join(bundle, 'Worktree Launcher.app');
   const contents = join(appBundle, 'Contents');
   const executableDir = metadata ? join(contents, 'MacOS') : bundle;
-  const helperPath = join(executableDir, 'herdr-worktree-launcher');
+  const helperPath = join(executableDir, 'worktree-launcher');
   const panelPath = panel ? join(executableDir, 'WorktreeLauncherPanel') : undefined;
   const directories = metadata ? [storage, bundle, appBundle, contents, executableDir] : [storage, bundle];
   for (const directory of directories) {
@@ -122,7 +122,7 @@ async function buildBundle(configDir, prebuilt) {
   const mac = process.platform === 'darwin';
   const build = await mkdtemp(join(tmpdir(), 'worktree-launcher-rex-'));
   try {
-    const binary = prebuilt ? resolve(prebuilt) : join(build, 'herdr-worktree-launcher');
+    const binary = prebuilt ? resolve(prebuilt) : join(build, 'worktree-launcher');
     if (!prebuilt) {
       const args = mac ? [] : ['--rex-graphical'];
       await execute(join(root, 'scripts/build-cli.sh'), [...args, '--output', binary], { cwd: root });

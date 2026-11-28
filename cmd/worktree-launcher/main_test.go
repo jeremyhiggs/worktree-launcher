@@ -328,20 +328,30 @@ func TestMissingContextAndWorktrunkRefuseBeforeCreation(t *testing.T) {
 func TestInitialPromptArguments(t *testing.T) {
 	f := setup(t)
 	prompt := "--review 'quoted' \"text\"; $(touch nope)\nnext line"
-	for _, key := range []string{"claude", "pi", "opencode", "codex"} {
+	for _, key := range []string{"claude", "pi", "opencode", "codex", "agy"} {
 		_, argv, err := launchProgram(Launch{Key: key, Argv: []string{"git", "--fixture"}, Prompt: prompt})
 		if err != nil {
 			t.Fatal(err)
 		}
 		want := []string{filepath.Join(f.bin, "git"), "--fixture"}
-		if key == "opencode" {
+		switch key {
+		case "agy":
+			want = append(want, "--prompt-interactive="+prompt)
+		case "opencode":
 			want = append(want, "--prompt="+prompt)
-		} else {
+		default:
 			want = append(want, "--", prompt)
 		}
 		if !slices.Equal(argv, want) {
 			t.Fatalf("%s: got %q, want %q", key, argv, want)
 		}
+	}
+	if err := os.Symlink(filepath.Join(f.bin, "git"), filepath.Join(f.bin, "agy")); err != nil {
+		t.Fatal(err)
+	}
+	_, agy, err := launchProgram(Launch{Key: "agy"})
+	if err != nil || !slices.Equal(agy, []string{filepath.Join(f.bin, "agy")}) {
+		t.Fatalf("Antigravity executable: %q %v", agy, err)
 	}
 	if err := os.Symlink(filepath.Join(f.bin, "git"), filepath.Join(f.bin, "codex")); err != nil {
 		t.Fatal(err)

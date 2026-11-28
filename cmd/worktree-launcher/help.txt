@@ -1,4 +1,4 @@
-Usage: herdr-worktree-launcher new|open BRANCH [--checkout PATH] [options]
+Usage: worktree-launcher new|open BRANCH [--checkout PATH] [options]
 
   new feature/name --checkout /code/project --base main
   open origin/feature/name --checkout /code/project --fetch origin --execute codex
@@ -7,7 +7,7 @@ Usage: herdr-worktree-launcher new|open BRANCH [--checkout PATH] [options]
   --checkout PATH   Override the checkout inferred from the current directory
   --base REF        Base branch for new (default: selected checkout's branch)
   --fetch REMOTE    Fetch one configured remote before branch selection and wt
-  --execute NAME    shell, claude, pi, opencode or codex (default: shell)
+  --execute NAME    shell, claude, pi, opencode, codex or agy (default: shell)
   --prompt TEXT     Initial message for the selected agent (requires --execute)
   --dry-run         Validate and print the plan without changing Git or sessions
   --json            Print session information as JSON
@@ -24,7 +24,7 @@ The current directory selects the checkout unless --checkout overrides it.
 New branches default to that checkout's branch, including linked worktrees.
 For a detached checkout, supply --base. Worktrees are placed under
 ~/.herdr/worktrees/<repository>/<branch-slug>; existing checkouts keep their path.
-Set worktree_root in ~/.config/herdr-worktree-launcher/config.json to change
+Set worktree_root in ~/.config/worktree-launcher/config.json to change
 that root for UI and CLI operations. XDG_CONFIG_HOME changes the config directory.
 HERDR_WORKTREE_ROOT overrides the file. A custom root must already exist.
 Worktrunk owns creation. Backend calls use --no-hooks to skip Worktrunk project
@@ -40,5 +40,5 @@ current local refs; fetched branches and commits can differ in a real run.
 Use --dry-run --json for a machine-readable plan. Invalid plans exit nonzero.
 The dry-run flag applies to new/open commands, not API operations.
 
-JSON API: herdr-worktree-launcher api --request '{"operation":"context"}'
+JSON API: worktree-launcher api --request '{"operation":"context"}'
 Successful API responses are raw JSON; failures are {"error":{"kind","message","hint"}}.

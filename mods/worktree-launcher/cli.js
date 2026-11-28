@@ -1,12 +1,8 @@
 // Execution stays on the selected machine. The executable never routes between hosts.
-async function call(exec, machine, operation, args = {}) {
+async function call(exec, machine, command, operation, args = {}) {
   const options = { on: machine };
   if (operation === 'fetch' || operation === 'create') options.timeout = 600000;
-  const result = await exec(
-    'herdr-worktree-launcher',
-    ['api', '--request', JSON.stringify({ operation, ...args })],
-    options,
-  );
+  const result = await exec(command, ['api', '--request', JSON.stringify({ operation, ...args })], options);
   let value;
   try {
     value = JSON.parse(result.stdout);
@@ -14,7 +10,7 @@ async function call(exec, machine, operation, args = {}) {
     throw new Error(
       [
         result.stderr?.trim(),
-        'Worktree Launcher CLI is unavailable. Install herdr-worktree-launcher on the selected machine and ensure it is on PATH.',
+        'Worktree Launcher CLI is unavailable. Install worktree-launcher on the selected machine and ensure it is on PATH.',
       ]
         .filter(Boolean)
         .join(' '),
@@ -29,10 +25,25 @@ async function call(exec, machine, operation, args = {}) {
   return value;
 }
 
-export const listCLIPrograms = (exec, machine, agents) => call(exec, machine, 'programs', { agents });
+async function withAvailableCLI(probe) {
+  try {
+    return await probe('worktree-launcher');
+  } catch (error) {
+    if (error.kind) throw error;
+    return probe('herdr-worktree-launcher').catch(() => {
+      throw error;
+    });
+  }
+}
+
+export const listCLIPrograms = (exec, machine, agents) =>
+  withAvailableCLI((command) => call(exec, machine, command, 'programs', { agents }));
 
 export async function connectCLI(exec, machine = null) {
-  const invoke = (operation, args) => call(exec, machine, operation, args);
+  const { context, invoke } = await withAvailableCLI(async (command) => {
+    const invoke = (operation, args) => call(exec, machine, command, operation, args);
+    return { context: await invoke('context'), invoke };
+  });
   const opening = new Map();
   function open(request) {
     if (!request.attempt) return invoke('open', { request });
@@ -49,13 +60,12 @@ export async function connectCLI(exec, machine = null) {
     opening.set(request.attempt, { program, promise });
     return promise;
   }
-  const context = await invoke('context');
   if (context.protocol !== 1)
-    throw new Error('Update herdr-worktree-launcher on the selected machine: unsupported API version.');
+    throw new Error('Update worktree-launcher on the selected machine: unsupported API version.');
   const project = (value) => ({ ...value, machine });
   const request = (value) => {
     if (value.launch?.prompt && !context.initial_prompt)
-      throw Object.assign(new Error('Update herdr-worktree-launcher on the selected machine to use initial prompts.'), {
+      throw Object.assign(new Error('Update worktree-launcher on the selected machine to use initial prompts.'), {
         kind: 'launch_invalid',
       });
     return { ...value, core_id: context.core_id, machine, project: project(value.project) };

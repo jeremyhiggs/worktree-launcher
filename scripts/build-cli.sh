@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
-output="$root/dist/herdr-worktree-launcher"
+output="$root/dist/worktree-launcher"
 graphic=false
 while [ "$#" -gt 0 ]; do
   case "$1" in
@@ -35,7 +35,7 @@ mkdir -p "$(dirname -- "$output")"
 case "$output" in /*) ;; *) output="$PWD/$output" ;; esac
 cd "$root"
 if [ "$graphic" = true ]; then
-  CGO_ENABLED=1 go build -tags rex_gui -trimpath -ldflags='-s -w' -o "$output" ./cmd/herdr-worktree-launcher
+  CGO_ENABLED=1 go build -tags rex_gui -trimpath -ldflags='-s -w' -o "$output" ./cmd/worktree-launcher
 else
-  CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o "$output" ./cmd/herdr-worktree-launcher
+  CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o "$output" ./cmd/worktree-launcher
 fi

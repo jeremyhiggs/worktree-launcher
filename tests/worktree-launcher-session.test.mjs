@@ -77,7 +77,7 @@ test('isolated launcher configures disposable discovery, fixtures, shortcut and 
   });
   assert.deepEqual(
     calls,
-    [resolve('dist/herdr-worktree-launcher')],
+    [resolve('dist/worktree-launcher')],
     'Sample operations must use the built CLI, regardless of shell PATH',
   );
   const keys = JSON.parse(await readFile(join(root, 'app/keys.json'), 'utf8'));

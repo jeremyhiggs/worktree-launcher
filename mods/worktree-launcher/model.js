@@ -2,7 +2,7 @@ import { randomUUID } from 'crypto';
 import { operationsConflict } from './journal.js';
 
 const shellLaunch = { key: 'shell', label: 'Shell', argv: null };
-const agentKeys = ['claude', 'pi', 'opencode', 'codex'];
+const agentKeys = ['claude', 'pi', 'opencode', 'codex', 'agy'];
 function launchChoices(programs) {
   return [
     shellLaunch,

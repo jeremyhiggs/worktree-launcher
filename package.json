@@ -1,10 +1,10 @@
 {
   "name": "worktree-launcher",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "bin": {
-    "herdr-worktree-launcher": "dist/herdr-worktree-launcher"
+    "worktree-launcher": "dist/worktree-launcher"
   },
   "packageManager": "pnpm@11.28.6",
   "engines": {

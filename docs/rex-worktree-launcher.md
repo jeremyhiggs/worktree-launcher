@@ -27,6 +27,8 @@ Rerun `pnpm run install:rex` to update the module and helper. It retains its pre
 
 On macOS, the panel reads Rex’s appearance and built-in theme colors each time it opens. The unified toolbar holds the launch action and remote fetch menu. On macOS 26 and later, the primary action uses Liquid Glass. If the selected theme is unavailable from the Rex app bundle, the panel uses the focused pane’s ANSI accent when available. The Fyne panel combines the pane’s palette with the system appearance.
 
+![Rex macOS panel showing project, branch, action, and launch program for a sample repository](screenshots/rex-launcher.png)
+
 The shared helper uses the Go version pinned in `mise.toml`. On macOS, install Xcode or Command Line Tools with the macOS 26 SDK or later to build the SwiftUI window. It runs on macOS 15 and later. Fyne builds use the version pinned in `go.mod` and need a platform C compiler and graphics SDK. See the [Fyne build requirements](https://docs.fyne.io/started/quick/) for the Fyne panel.
 
 To remove the actions, remove the managed Worktree Launcher block from `init.lua` and reload Rex. Your worktrees and Rex sessions remain available.
@@ -41,9 +43,11 @@ To remove the actions, remove the managed Worktree Launcher block from `init.lua
 | **Worktree Launcher: New Tab in Current Checkout…** | Start a shell or agent in the focused terminal's Git checkout and Rex session. |
 | **Worktree Launcher: Open Branch…** | Open a local or remote-tracking branch. Reuse its Git worktree if it already exists. |
 
-While discovery runs in the background, the picker lets you choose **Browse projects…**, use the focused checkout, or enter a path. **Browse projects…** shows the search results when they are ready. Escape cancels the picker and stops its scan.
+While discovery runs in the background, the picker lets you choose **Browse projects…**, use the focused checkout, or enter a path. If you choose **Browse projects…** before discovery finishes, Rex shows **Scanning projects…** and then opens the results automatically. Press Escape to cancel the scan.
 
 In the graphical panel, click a field or use Tab and Shift+Tab to move. Type to filter the project or branch choices. Choose **Use existing branch** or **Create new branch**, then review the destination.
+
+A new worktree sends a desktop notification on the Rex server host. A phone can start the picker flow while the host receives the notification.
 
 Use **Fetch remote branches…** to refresh one configured remote before launching. Choose Shell or an installed agent, optionally enter an initial prompt, and confirm the destination. A fetch you already selected can update remote refs before launch confirmation.
 
@@ -60,6 +64,6 @@ rex do worktrees_open --json checkout=/projects/api branch=refs/heads/feature/se
 rex do worktrees_new_tab --json execute=shell
 ```
 
-From a Rex Git terminal, you can omit `checkout`. A new branch defaults to the selected checkout’s current branch when you omit `base`. `execute` defaults to `shell`. Agent keys are `codex`, `claude`, `pi`, and `opencode`. `fetch=origin` refreshes that remote before an actual launch. A dry run uses current refs and reports the planned destination without fetching, creating a worktree, or opening a Rex tab.
+From a Rex Git terminal, you can omit `checkout`. A new branch defaults to the selected checkout’s current branch when you omit `base`. `execute` defaults to `shell`. Agent keys are `codex`, `claude`, `pi`, `opencode`, and `agy` (Antigravity). `fetch=origin` refreshes that remote before an actual launch. A dry run uses current refs and reports the planned destination without fetching, creating a worktree, or opening a Rex tab.
 
 If creation succeeds and Rex reports an opening error, use **Worktree Launcher: Open Branch…** or `worktrees_open` to open the preserved checkout. If a fetch takes more than 15 seconds, fetch from a terminal and reopen the branch picker. A worktree creation that times out can leave Git artifacts. Check `git worktree list` and the reported path before retrying.

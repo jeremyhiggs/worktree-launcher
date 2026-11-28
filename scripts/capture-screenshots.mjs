@@ -91,7 +91,7 @@ try {
   const version = (await app(['--version'])).trim().split(' ').at(-1);
   await writeFile(join(root, 'app/update-notes.json'), JSON.stringify({ last_run: version, presented: [version] }));
   const mod = join(root, 'app/mods/worktree-launcher');
-  await pinSampleCLI(mod, join(repository, 'dist/herdr-worktree-launcher'));
+  await pinSampleCLI(mod, join(repository, 'dist/worktree-launcher'));
   await copyFile(join(mod, 'main.js'), join(mod, 'launcher.js'));
   await copyFile(join(repository, 'scripts/fixtures/screenshot-launcher.js'), join(mod, 'main.js'));
   await app(['check', mod]);

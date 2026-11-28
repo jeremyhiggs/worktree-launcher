@@ -1,6 +1,6 @@
-# Settings and troubleshooting
+# Herdr settings and troubleshooting
 
-For installation and your first worktree, start with the [README](../README.md).
+For installation and your first worktree, start with the [Herdr guide](herdr-worktree-launcher.md).
 
 ## Project roots
 
@@ -71,7 +71,7 @@ The destination is `~/.herdr/worktrees/<repository-name>/<branch-slug>` on the s
 
 ### Configure the worktree root
 
-The UI and CLI read the same target-machine setting. Create `~/.config/herdr-worktree-launcher/config.json` on the machine where worktrees will be created:
+The UI and CLI read the same target-machine setting. Create `~/.config/worktree-launcher/config.json` on the machine where worktrees will be created:
 
 ```json
 {
@@ -81,7 +81,9 @@ The UI and CLI read the same target-machine setting. Create `~/.config/herdr-wor
 
 Choose an existing absolute directory. It can be outside your home directory. New destinations use `<worktree_root>/<repository-name>/<branch-slug>`.
 
-If `XDG_CONFIG_HOME` is set, the file belongs at `$XDG_CONFIG_HOME/herdr-worktree-launcher/config.json` instead.
+If `XDG_CONFIG_HOME` is set, the file belongs at `$XDG_CONFIG_HOME/worktree-launcher/config.json` instead.
+
+The launcher still reads an existing `herdr-worktree-launcher/config.json` when the new path is absent.
 
 The `HERDR_WORKTREE_ROOT` environment variable overrides the file. Without either setting, the default remains `~/.herdr/worktrees`. Invalid settings stop new creation before Git changes. Existing worktrees keep their actual paths, including after a root change.
 
@@ -113,9 +115,9 @@ The launcher rejects symlinks in existing worktree-store ancestors. The home dir
 
 The initial machine follows the active Herdr space. Changing machines clears the project and branch choices and displays that machine's saved root.
 
-All Git commands stay on the selected machine. A disconnected machine never falls back to local execution. Each target needs `herdr-worktree-launcher`, Git, Worktrunk (`wt`), and `hc` on PATH. The desktop routes calls to the selected machine; the CLI itself has no cross-machine execution.
+All Git commands stay on the selected machine. A disconnected machine never falls back to local execution. Each target needs `worktree-launcher`, Git, Worktrunk (`wt`), and `hc` on PATH. The desktop routes calls to the selected machine; the CLI itself has no cross-machine execution.
 
-**Open with** uses Herdr's detected programs and their launch settings. Only available Claude Code, Pi, OpenCode, and Codex programs appear. **Shell** remains available if detection fails.
+**Open with** offers installed Claude Code, Pi, OpenCode, Codex, and Antigravity programs and uses Herdr's launch settings when available. **Shell** remains available if detection fails.
 
 Selecting an agent shows **Initial prompt (optional)**. The CLI equivalent is `--execute codex --prompt 'Describe the task here.'`; API callers set `request.launch.prompt`. The message starts the interactive agent in the target checkout. Shell rejects initial prompts.
 
@@ -155,7 +157,7 @@ Preserve other entries. If that key already has another action, assign a differe
 
 ### The CLI or Worktrunk is unavailable
 
-Install `herdr-worktree-launcher` and `wt` on the selected machine. Ensure Herdr's execution environment can find them on PATH. A successful native module check does not verify runtime dependencies.
+Install `worktree-launcher` and `wt` on the selected machine. Ensure Herdr's execution environment can find them on PATH. A successful native module check does not verify runtime dependencies.
 
 ### Herdr context is missing or the core is unavailable
 

@@ -1,6 +1,17 @@
-# Herdr worktree launcher
+# Worktree Launcher
 
-Use the standalone `herdr-worktree-launcher` binary locally. It requires only
+Worktree Launcher supports Herdr and Rex. Use `worktree-launcher new` and
+`worktree-launcher open` for Herdr sessions. For Rex, install the launcher on
+the server host and run its named actions with the Rex CLI, for example:
+
+```sh
+rex do worktrees_create --json checkout=/code/project branch=feature/example base=main
+rex do worktrees_open --json checkout=/code/project branch=refs/heads/feature/example
+```
+
+## Herdr CLI and API
+
+Use the standalone `worktree-launcher` binary locally. It requires only
 `git`, Worktrunk's `wt`, and `hc` at runtime. For standalone commands, set
 `HC_SOCKET` or `HC_SESSION` to an already running local core. The launcher never
 starts a core. Install Worktrunk if `wt` is missing.
@@ -32,7 +43,7 @@ with the selector; a permanent global export is unnecessary. For example, after
 verifying `default`:
 
 ```sh
-HC_SESSION=default herdr-worktree-launcher open fix/example --checkout /code/project --execute codex --json
+HC_SESSION=default worktree-launcher open fix/example --checkout /code/project --execute codex --json
 ```
 
 `--dry-run` reports `core_checked:false` and does not verify runtime core context.
@@ -40,11 +51,11 @@ HC_SESSION=default herdr-worktree-launcher open fix/example --checkout /code/pro
 ## Launch examples
 
 ```sh
-herdr-worktree-launcher new feature/example --checkout /code/project --base main --json
-herdr-worktree-launcher open origin/feature/example --checkout /code/project --fetch origin --execute codex --json
-herdr-worktree-launcher new fix/example --checkout /code/project --execute codex --prompt 'Fix the failing tests.' --json
-herdr-worktree-launcher api --request '{"operation":"context"}'
-herdr-worktree-launcher api --request '{"operation":"project","path":"/code/project"}'
+worktree-launcher new feature/example --checkout /code/project --base main --json
+worktree-launcher open origin/feature/example --checkout /code/project --fetch origin --execute codex --json
+worktree-launcher new fix/example --checkout /code/project --execute codex --prompt 'Fix the failing tests.' --json
+worktree-launcher api --request '{"operation":"context"}'
+worktree-launcher api --request '{"operation":"project","path":"/code/project"}'
 ```
 
 `--checkout PATH` overrides the Git checkout inferred from the current directory.
@@ -56,7 +67,7 @@ origin's repository name, root package.json name, pyproject project/Poetry name,
 then folder name. New paths use `~/.herdr/worktrees/<repository>/<branch-slug>`.
 Existing branches reuse their actual checkout path.
 
-Use `--prompt TEXT` with `--execute claude|pi|opencode|codex` to send an initial
+Use `--prompt TEXT` with `--execute claude|pi|opencode|codex|agy` to send an initial
 message and keep the agent interactive. It is rejected for Shell. The API uses
 `request.launch.prompt`; keep `launch.argv` as the agent command and its normal
 options, without appending the prompt yourself. Prompt text is passed as an
@@ -64,7 +75,7 @@ argument, never evaluated as shell code. Dry-run includes it in the planned argv
 The context response advertises `initial_prompt:true` when this feature is supported.
 
 Destination configuration is local to the target machine. Read `worktree_root`
-from `${XDG_CONFIG_HOME:-$HOME/.config}/herdr-worktree-launcher/config.json`.
+from `${XDG_CONFIG_HOME:-$HOME/.config}/worktree-launcher/config.json`.
 `HERDR_WORKTREE_ROOT` overrides that file; otherwise the default is
 `~/.herdr/worktrees`. A custom root must be an existing absolute directory.
 Malformed configuration fails before creation. Existing checkouts keep their paths.
@@ -91,8 +102,10 @@ identity (`path`), selection (`path`), identities (`paths`), choices/remotes (`p
 (`project,remote`), destination (`project,name`), prepare
 (`project,action,ref,name,checkout`), create/inspect/open (`request`), programs
 (`agents` optional). Pass `recover:true` to inspect interrupted operations.
-Prepare returns a request; create returns `{kind,path,request,error?}` with kind
-created, partial, or absent. Open returns `{path,terminal,space,tab,program}`.
+Prepare returns a request. Create returns `{kind,path,request,worktree_created,error?}`
+with kind created, partial, or absent. `worktree_created` is true when Worktrunk
+created the checkout and Git verification passed. Open returns
+`{path,terminal,space,tab,program}`.
 Errors use `{error:{kind,message,hint}}` with nonzero exit status.
 
 Selection returns `{project,ref}` for a checkout or subdirectory. The project identifies the primary checkout;
