@@ -42,7 +42,7 @@ func TestRexWorktreeBackendWithoutHerdr(t *testing.T) {
 		t.Fatalf("planning created the checkout: %v", err)
 	}
 	value, err = rexAPI(input{Operation: "create", Request: plan, Launch: Launch{Key: "shell"}})
-	if err != nil || value.(Result).Kind != "created" || value.(Result).Error != "" {
+	if err != nil || value.(Result).Kind != "created" || !value.(Result).WorktreeCreated || value.(Result).Error != "" {
 		t.Fatalf("Rex creation failed: %+v, %v", value, err)
 	}
 	if got := f.git(t, "status", "--porcelain"); got != before || f.git(t, "symbolic-ref", "HEAD") != "refs/heads/main" {
@@ -51,6 +51,10 @@ func TestRexWorktreeBackendWithoutHerdr(t *testing.T) {
 	value, err = rexAPI(input{Operation: "plan", Action: "existing", Path: f.repo, Ref: "feature/rex"})
 	if err != nil || !value.(Request).Reuse || value.(Request).Path != plan.Path {
 		t.Fatalf("existing Rex checkout was not reused: %+v, %v", value, err)
+	}
+	value, err = rexAPI(input{Operation: "create", Request: value.(Request), Launch: Launch{Key: "shell"}})
+	if err != nil || value.(Result).Kind != "created" || value.(Result).WorktreeCreated {
+		t.Fatalf("Rex reuse must not report a new worktree: %+v, %v", value, err)
 	}
 	value, err = rexAPI(input{Operation: "selection", Path: plan.Path, Explicit: true})
 	if err != nil || value.(map[string]any)["checkout"] != plan.Path {

@@ -163,10 +163,11 @@ type Request struct {
 	Launch   Launch  `json:"launch"`
 }
 type Result struct {
-	Kind    string  `json:"kind"`
-	Path    string  `json:"path"`
-	Request Request `json:"request"`
-	Error   string  `json:"error,omitempty"`
+	Kind            string  `json:"kind"`
+	Path            string  `json:"path"`
+	Request         Request `json:"request"`
+	WorktreeCreated bool    `json:"worktree_created"`
+	Error           string  `json:"error,omitempty"`
 }
 type Program struct {
 	Key       string   `json:"key"`
@@ -1064,11 +1065,17 @@ func createWorktree(r Request, resolveRoot worktreeRootFunc, timeout time.Durati
 	out, runErr := commandTimeout(timeout, r.Project.Path, "wt", args...)
 	// Worktrunk may emit its successful checkout before a later failure. Parse that
 	// output even on nonzero exit; Git identity remains the authority for recovery.
-	var wtResult map[string]any
-	if len(bytes.TrimSpace(out)) > 0 && json.Unmarshal(out, &wtResult) != nil && runErr == nil {
-		runErr = errors.New("Worktrunk returned invalid JSON; inspect the preserved checkout.")
+	var wtResult struct {
+		Action string `json:"action"`
+	}
+	if len(bytes.TrimSpace(out)) > 0 && json.Unmarshal(out, &wtResult) != nil {
+		wtResult.Action = ""
+		if runErr == nil {
+			runErr = errors.New("Worktrunk returned invalid JSON; inspect the preserved checkout.")
+		}
 	}
 	result := inspect(r, false)
+	result.WorktreeCreated = result.Kind == "created" && wtResult.Action == "created"
 	if runErr != nil {
 		result.Error = runErr.Error()
 		if result.Kind == "absent" && (errors.Is(runErr, context.DeadlineExceeded) || errors.Is(runErr, exec.ErrWaitDelay)) {

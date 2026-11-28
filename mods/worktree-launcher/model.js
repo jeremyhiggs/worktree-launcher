@@ -82,8 +82,8 @@ export async function openCheckout(request, backend, app) {
 }
 
 export class WorktreeModel {
-  constructor({ connect, config, saveRoot, journal, open, machine = null, listAgents = async () => [] }) {
-    Object.assign(this, { connect, config, saveRoot, journal, open, machine, listAgents });
+  constructor({ connect, config, saveRoot, journal, open, onCreated, machine = null, listAgents = async () => [] }) {
+    Object.assign(this, { connect, config, saveRoot, journal, open, onCreated, machine, listAgents });
     this.launches = [shellLaunch];
     this.launch = shellLaunch;
     this.prompt = '';
@@ -396,6 +396,13 @@ export class WorktreeModel {
       saved = true;
       this.result = await this.git.create(request);
       if (this.result.kind === 'created') {
+        if (this.result.worktree_created) {
+          try {
+            this.onCreated?.(this.result.request);
+          } catch {
+            // A notification failure must not delay opening the verified checkout.
+          }
+        }
         await this.openCreated(open);
         return;
       }

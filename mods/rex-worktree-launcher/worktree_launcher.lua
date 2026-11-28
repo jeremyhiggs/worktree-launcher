@@ -81,6 +81,20 @@ local function session_label(project, branch)
   return label:sub(1, last)
 end
 
+local function notify_worktree_created(request)
+  local title = "Worktree created"
+  local body = request.project.label .. " · " .. request.name
+  local opts = { detach = true, timeout = 3, stdout = false, stderr = false }
+  local process = rex.exec.start({
+    "/usr/bin/osascript", "-e",
+    "on run argv\ndisplay notification (item 1 of argv) with title (item 2 of argv)\nend run",
+    "--", body, title,
+  }, opts)
+  if not process and (os.getenv("DBUS_SESSION_BUS_ADDRESS") or os.getenv("DISPLAY") or os.getenv("WAYLAND_DISPLAY")) then
+    rex.exec.start({ "notify-send", "--app-name", launcher_title, "--", title, body }, opts)
+  end
+end
+
 return function(config)
   config = config or {}
   for _, field in ipairs({ "helper", "panel_app", "panel_helper", "project_root", "worktree_root" }) do
@@ -377,6 +391,7 @@ return function(config)
       end
     else
       result, err = request("create", { request = plan, launch = launch })
+      if result and result.worktree_created then notify_worktree_created(result.request) end
       if result and (result.kind ~= "created" or result.error) then err = result.error end
       if not result or result.kind ~= "created" or err then
         opening[plan.path] = nil

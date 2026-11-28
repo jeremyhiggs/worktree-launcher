@@ -39,9 +39,9 @@ function setup(overrides = {}) {
     remotes: async () => [],
     destination: () => request.path,
     prepare: async () => request,
-    create: async () => {
+    create: async (prepared) => {
       mutations++;
-      return { kind: 'created', path: request.path, request };
+      return { kind: 'created', path: prepared.path, worktree_created: !prepared.reuse, request: prepared };
     },
     inspect: async (r) => ({ kind: 'created', path: r.path, request: r }),
     ...overrides.git,
@@ -508,8 +508,11 @@ test('cancel before submit has no external effects', async () => {
 
 test('open failure retains created path and open-only retry never repeats Git', async () => {
   let opens = 0;
+  const created = [];
   const f = setup({
+    onCreated: (request) => created.push(request.name),
     open: async () => {
+      assert.deepEqual(created, ['feature']);
       if (++opens === 1) throw new Error('Opening unconfirmed');
     },
   });
@@ -523,6 +526,7 @@ test('open failure retains created path and open-only retry never repeats Git', 
   await f.model.openCreated();
   assert.equal(opens, 2);
   assert.equal(f.mutations, 1);
+  assert.deepEqual(created, ['feature']);
   assert.equal(f.saved, null);
 });
 

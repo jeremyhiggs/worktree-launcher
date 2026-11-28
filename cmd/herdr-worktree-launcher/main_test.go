@@ -867,7 +867,7 @@ func TestWorktrunkFailureRetainsCheckoutOrBranchArtifact(t *testing.T) {
 		if mode == "branch-only" {
 			expected = "partial"
 		}
-		if result.Kind != expected || result.Error == "" {
+		if result.Kind != expected || result.WorktreeCreated != (mode == "nonzero") || result.Error == "" {
 			t.Fatalf("%s: %+v", mode, result)
 		}
 		if f.git(t, "branch", "--list", mode) == "" {

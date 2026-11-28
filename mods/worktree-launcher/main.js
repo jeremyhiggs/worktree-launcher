@@ -28,6 +28,7 @@ import {
   theme,
   props,
   closeOverlay,
+  notify,
 } from 'herdr';
 import { connectCLI, listCLIPrograms } from './cli.js';
 import { createConfigStore } from './config.js';
@@ -144,6 +145,8 @@ export default class WorktreeLauncher extends View {
       config: (machine) => config.get(machine),
       saveRoot: (machine, root) => config.set(machine, root),
       journal: createJournalStore(readTextFile, writeTextFile, recordPath),
+      onCreated: ({ project, name }) =>
+        notify({ title: 'Worktree created', body: `${project.label} · ${name}`, level: 'success' }),
     });
     this.showChoice('machine', this.model.machine ?? 'Local');
     this.task(cx, async (_open, changed) => {
