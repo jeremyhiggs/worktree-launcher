@@ -39,7 +39,7 @@ Use the pnpm commands below. GitHub workflows call the same underlying scripts:
 
 Packaging supports `--output DIRECTORY`. It includes only distribution files; personal configuration, recovery records, generated API files, and screenshot fixtures are excluded.
 
-CI runs `scripts/validate.sh` on Linux and macOS for pushes, pull requests, and manual runs. Both runners check formatting, lint, secrets, dependencies, tests, and the CLI build. The Packages workflow cross-compiles four CLI targets and uploads CLI and mod archives with checksums. It does not publish a GitHub release.
+CI runs `scripts/validate.sh` on Linux and macOS for pushes, pull requests, and manual runs. Both runners check formatting, lint, secrets, dependencies, tests, and the CLI build. On the same events the Linux package job builds four CLI archives and the Herdr mod archive, verifies the extracted installers and checksums, and uploads them as a workflow artifact.
 
 CI uses full-history checkouts without retained credentials. The weekly validation starts on Monday at 00:00 UTC. All workflow actions use full commit SHA pins. Biome, shfmt, ShellCheck, actionlint, Gitleaks, and govulncheck have exact versions in `mise.toml`.
 
@@ -69,7 +69,7 @@ For the tested worktree cases and CI limits, see the [scenario matrix](validatio
 
 For package contents and installation, see [Install a package](packages.md).
 
-`package.json` is the version source. Go embeds it at build time, so `herdr-worktree-launcher --version` needs no source files or Node runtime. Generated CLI and mod package manifests copy the same version. To change the version, edit `package.json` and rebuild.
+`package.json` is the version source. Go embeds it at build time, so `worktree-launcher --version` needs no source files or Node runtime. Generated CLI and mod package manifests copy the same version. To change the version, edit `package.json` and rebuild.
 
 Tests use disposable Git repositories, real Worktrunk, and core/app protocol fixtures. They need no live Herdr instance. Native mod loading remains a separate macOS check:
 
@@ -147,7 +147,7 @@ Review every image before committing. Check the form, menu contents, sidebar, te
 | `mods/worktree-launcher/main.js` | Native overlay and keyboard controls |
 | `mods/worktree-launcher/model.js` | Form state, opening, and recovery |
 | `mods/worktree-launcher/cli.js` | JSON client; UI routing to the selected machine |
-| `cmd/herdr-worktree-launcher/` | Go CLI, discovery, worktrees, naming, and core sessions |
+| `cmd/worktree-launcher/` | Go CLI, discovery, worktrees, naming, and core sessions |
 | `scripts/build-cli.sh` | Build the standalone Go CLI |
 | `scripts/install-cli.sh` | Install the standalone binary, or build it with Go first |
 | `mods/worktree-launcher/config.js` | Saved project roots |
@@ -158,28 +158,26 @@ Review every image before committing. Check the form, menu contents, sidebar, te
 
 The installer distributes the mod's README with its code. Keep that guide self-contained. Repository-only images and guides belong in the root README.
 
-## Before release
+## Release
 
-1. Run the tests and native check.
-2. Follow the root README in a fresh sample installation.
-3. Exercise keyboard and mouse controls in both branch modes.
-4. Check a connected machine and each supported agent available to you.
-5. Capture and inspect current screenshots.
-6. Check documentation links and update the validation report.
-7. Review the diff and scan for private data before committing.
+1. Increase the stable version in `package.json`.
+2. Add a nonempty `## VERSION` section to [CHANGELOG.md](../CHANGELOG.md). GitHub uses that section as the release notes.
+3. Run validation and smoke-test the affected integration in a sample installation. Merge the version bump and notes to `main`.
 
-Keep installation, local commits, publishing, and release tagging as separate steps.
+CI compares the version with the commit immediately before the push to `main`. When the version increases and both validation runners and packaging pass, the release job tags the tested commit as `vVERSION` and publishes the matching changelog notes. Downloads use GitHub’s generated source archives for that tag. CI packages and checksums are workflow artifacts for verification.
+
+Rerun the version-bump workflow after a transient failure. The publisher can reuse a tag that points to the tested commit and finish a draft with no uploaded assets. It stops if the tag points elsewhere or the release has uploaded assets. GitHub can enforce release immutability under **Settings → General → Releases**.
 
 ## CLI builds
 
-The CLI uses the Go standard library and has no external Go modules. The desktop mod is a JSON client for this executable.
+The default CLI build uses the Go standard library. Herdr and Rex both call this executable. The optional Fyne panel build uses the version pinned in `go.mod`.
 
-Run `mise install` for the pinned toolchain, then `pnpm run build:cli`. The output is `dist/herdr-worktree-launcher`. It needs no Go or Node runtime. Runtime dependencies are `git`, `wt`, and `hc`.
+Run `mise install` for the pinned toolchain, then `pnpm run build:cli`. The output is `dist/worktree-launcher`. It needs no Go or Node runtime. Runtime dependencies are `git`, `wt`, and `hc`.
 
 For another platform, set Go's build variables:
 
 ```sh
-GOOS=linux GOARCH=amd64 pnpm run build:cli --output dist/herdr-worktree-launcher-linux-amd64
+GOOS=linux GOARCH=amd64 pnpm run build:cli --output dist/worktree-launcher-linux-amd64
 ```
 
 Build outputs are ignored. Node and pnpm remain development tools for the UI tests and mod installation. CLI tests build the actual Go executable and use real Git/Worktrunk with a core protocol fixture. Go tests cover Git safety and core session matching.
@@ -188,4 +186,4 @@ Standalone commands require `HC_SOCKET` or `HC_SESSION`. The UI reads `core_id` 
 
 The launcher never starts a core. Tests use isolated environments. Worktrunk project hooks are disabled for backend calls.
 
-Use `herdr-worktree-launcher --skill` for JSON operations and response shapes. API requests use one argument containing JSON, without shell interpolation. The UI only selects and focuses the returned terminal; it does not create sessions itself.
+Use `worktree-launcher --skill` for JSON operations and response shapes. API requests use one argument containing JSON, without shell interpolation. The UI only selects and focuses the returned terminal; it does not create sessions itself.

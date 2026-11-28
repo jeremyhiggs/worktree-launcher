@@ -1,6 +1,8 @@
-# Install a package
+# Build and test packages locally
 
-Packages contain standalone CLI executables or the desktop mod. Download `SHA256SUMS` with the archives. Check each downloaded archive against its checksum before extraction. With all five archives present, run `sha256sum -c SHA256SUMS` on Linux, or `shasum -a 256 -c SHA256SUMS` on macOS.
+Worktree Launcher releases contain source code. Start with the [installation commands](../README.md) for your integration.
+
+For local package testing, run `pnpm run package`. It builds four standalone CLI archives, a Herdr mod archive, and `SHA256SUMS` in `dist/packages/`. From that directory, run `sha256sum -c SHA256SUMS` on Linux, or `shasum -a 256 -c SHA256SUMS` on macOS, before extracting the archives.
 
 ## CLI
 
@@ -16,7 +18,7 @@ The installer detects the bundled executable. It needs no Go installation. It in
 
 No dependency installation is required. If you do not use pnpm, run `./scripts/install-cli.sh` instead; the shell installer works without Node or pnpm.
 
-The executable needs Git, Worktrunk (`wt`), and Herdr Core (`hc`) on PATH. It needs no Go or Node runtime.
+The installer adds `worktree-launcher` and keeps the older `herdr-worktree-launcher` command available for existing scripts. The executable needs no Go or Node runtime. It uses Git and Worktrunk (`wt`). Herdr session commands also need Herdr Core (`hc`) on PATH. The Rex installer bundles its own copy of the helper.
 
 If Worktrunk is not already on PATH, [mise](https://mise.jdx.dev/getting-started.html) can supply a personal default:
 
@@ -29,13 +31,13 @@ No global change is needed if `wt` already works. Activate mise in the shell use
 Run from an environment with `HC_SOCKET` or `HC_SESSION` identifying an already running core. Missing context or Worktrunk stops creation. The CLI never starts a default core.
 
 ```sh
-herdr-worktree-launcher --help
-herdr-worktree-launcher --skill
+worktree-launcher --help
+worktree-launcher --skill
 ```
 
 `new` and `open` infer the repository from your current directory. Use `--checkout PATH` to select a checkout explicitly or run from elsewhere. Add `--fetch origin` (or another configured remote) to refresh branches before creation or opening. Fetch failure stops the command. `USAGE.txt` lists commands and options.
 
-## Desktop mod
+## Herdr desktop mod
 
 Install the CLI and its dependencies on each target machine first. Extract `worktree-launcher-mod.tar.gz` and enter its directory.
 

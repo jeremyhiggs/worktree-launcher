@@ -49,7 +49,7 @@ Creation and reuse tests use real Git and Worktrunk. Failure tests can substitut
 
 | Scenario | Expected result | Test source |
 | --- | --- | --- |
-| Create a new branch from a selected base | Create the requested worktree and leave the canonical checkout on its original branch. | [Go](../../cmd/herdr-worktree-launcher/main_test.go): `TestRealWorktrunkCreationReuseAndRecovery`. [CLI](../../tests/worktree-launcher-cli.test.mjs): first test. |
+| Create a new branch from a selected base | Create the requested worktree and leave the canonical checkout on its original branch. | [Go](../../cmd/worktree-launcher/main_test.go): `TestRealWorktrunkCreationReuseAndRecovery`. [CLI](../../tests/worktree-launcher-cli.test.mjs): first test. |
 | Open an existing local branch without a checkout | Create a worktree for that branch. | Go: `TestRealWorktrunkCreationReuseAndRecovery`. |
 | Open a fetched remote branch | Create its local branch and set the upstream to the selected remote branch. | Go: `TestRemoteBranchTracksAndExistingExternalPathStays`. CLI: fetch tests. |
 | Open a branch that already has a worktree | Reuse its existing folder, including a custom folder outside the default destination. | Go: `TestRealWorktrunkCreationReuseAndRecovery`, `TestRemoteBranchTracksAndExistingExternalPathStays`. |
@@ -113,7 +113,8 @@ The model also tests duplicate-submit prevention, cancellation, changed checkout
 | [CI](../../.github/workflows/ci.yml): validate | Yes, on Linux and macOS | Run `scripts/validate.sh`: formatting, lint, secrets, dependency checks, Go race tests, every Node test, and the CLI build. This includes both recovery test files. |
 | CI: formatting and lint | Yes, on both runners | Biome for JavaScript/TypeScript and JSON, gofmt and Go vet, shfmt and ShellCheck, JavaScript syntax, and actionlint. |
 | CI: dependency and secret checks | Yes, on both runners | Gitleaks scans full committed history with redacted output. pnpm audit fails at moderate severity or higher; govulncheck checks reachable Go vulnerabilities for the runner's platform. Scanner failures fail validation. |
-| [Packages](../../.github/workflows/packages.yml) | Yes, on Linux | Cross-compile four CLI targets, package the mod, verify archive checksums and extracted installers, then upload artifacts. This does not run the native UI. |
+| CI: package | Yes, on Linux | Cross-compile four CLI targets, package the Herdr mod, verify archive checksums and extracted installers, then upload artifacts. |
+| CI: release | On a version increase pushed to `main` | Tag the tested commit and publish the matching changelog notes with GitHub's source archives. |
 | Native module loading | No | Separate macOS command: `herdr-app check mods/worktree-launcher`. |
 | Real desktop keyboard, focus, theme, and mouse interaction | No | Manual checks and the isolated sample installation. Mocked control tests also run in CI, but do not establish native event routing. |
 | Connected-machine creation and session opening | No | Manual test with the Go CLI and Worktrunk installed on the target machine. CI checks routing through fixtures. |
