@@ -390,6 +390,9 @@ struct LauncherPanel: View {
             operationError = error.localizedDescription
         }
         loadingBranches = false
+        #if WORKTREE_LAUNCHER_SCREENSHOTS
+        LauncherScreenshot.capture(project: source.project.label, branch: ref)
+        #endif
     }
 
     private func fetch(_ remote: String?) async {

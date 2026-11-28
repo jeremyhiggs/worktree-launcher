@@ -12,9 +12,9 @@ const execute = promisify(execFile);
 const { values } = parseArgs({ options: { output: { type: 'string' } } });
 const root = await realpath(await mkdtemp('/tmp/wld-'));
 const output = resolve(values.output ?? join(repository, 'docs/screenshots'));
+const cli = join(root, 'worktree-launcher');
 const env = {
   ...process.env,
-  PATH: `${join(repository, 'dist')}:${process.env.PATH}`,
   HOME: join(root, 'home'),
   HERDR_APP_HOME: join(root, 'app'),
   HC_SESSION: 'docs',
@@ -54,6 +54,7 @@ try {
     ),
   );
   await mkdir(output, { recursive: true });
+  await run(join(repository, 'scripts/build-cli.sh'), ['--output', cli], 120000);
   await writeFile(join(root, 'shell/.zshenv'), 'export PROMPT="%1~ %# "\nexport RPROMPT=""\n');
   await writeFile(join(root, 'shell/.zshrc'), 'PROMPT="%1~ %# "\nRPROMPT=""\n');
   const core = (await execute('/usr/bin/which', ['hc'])).stdout.trim();
@@ -91,7 +92,7 @@ try {
   const version = (await app(['--version'])).trim().split(' ').at(-1);
   await writeFile(join(root, 'app/update-notes.json'), JSON.stringify({ last_run: version, presented: [version] }));
   const mod = join(root, 'app/mods/worktree-launcher');
-  await pinSampleCLI(mod, join(repository, 'dist/worktree-launcher'));
+  await pinSampleCLI(mod, cli);
   await copyFile(join(mod, 'main.js'), join(mod, 'launcher.js'));
   await copyFile(join(repository, 'scripts/fixtures/screenshot-launcher.js'), join(mod, 'main.js'));
   await app(['check', mod]);

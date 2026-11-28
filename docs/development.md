@@ -116,19 +116,20 @@ This stops only the test app and core. It preserves files and logs for inspectio
 
 Install the CLI and Worktrunk on the connected machine. Use the desktop launcher's machine picker to exercise remote discovery, fetch, creation, and session opening with disposable projects. This native remote check is separate from CI's local fixtures.
 
-## Capture README screenshots
+## Capture launcher screenshots
 
-On macOS, with Herdr and its CLI tools installed, run:
+Run these tasks on macOS:
 
 ```sh
-pnpm run screenshots
+mise run screenshots:herdr
+mise run screenshots:rex
 ```
 
-This command creates a separate app/core profile and real sample repositories. It uses a clean shell profile for screenshots. Your normal Herdr settings and projects stay separate.
+The tasks build the CLI from this checkout and save the PNGs in `.artifacts/screenshots/herdr/` and `.artifacts/screenshots/rex/`. Pass `-- --output DIRECTORY` to select another destination.
 
-A sample-only driver selects fields in the real launcher. It captures new branches, remote fetch, existing branches, fresh tabs, available programs, and the resulting shell space.
+### Herdr
 
-Both sample launchers bind their copied JSON client to the built executable in `dist/`. Shell startup files cannot redirect these checks to an older installed CLI.
+Install `herdr-app` and `hc` before capturing. The task creates a separate app profile and Core server with sample repositories and a clean shell profile. A sample driver selects fields in the launcher and captures new branches, remote fetch, existing branches, fresh tabs, available programs, and the resulting shell space. It uses the CLI built for that run.
 
 A fetch scene discovers a branch that exists only in the sample bare remote. It exports `fetch-remote.png` for the README.
 
@@ -140,15 +141,17 @@ Reopening that checkout must add a fresh terminal tab to the same space. The cap
 
 After creation, the capture opens a tab for the new worktree inside the primary project's space. It reopens the launcher and verifies automatic project and base-branch selection before exporting `current-space.png`. This catches stale lookups of the space's starting folder.
 
-To verify the native flow without replacing README images, use a different output directory:
+The script stops its app and core and prints the sample directory for inspection. It activates the sample window and skips the welcome screen and release notes.
+
+The existing pnpm command writes directly to `docs/screenshots/`. Use it to refresh the Herdr README images:
 
 ```sh
-pnpm run screenshots --output /private/tmp/worktree-launcher-screenshots
+pnpm run screenshots
 ```
 
-Images replace the files in `docs/screenshots/`. The script stops its app and core and prints the retained sample directory for inspection.
+### Rex
 
-The capture activates the sample window on your desktop. Its sample profile skips the first-run welcome and release notes.
+The task requires the macOS 26 SDK or newer. It builds the SwiftUI launcher and opens it with a sample repository, first on `main` and then in a linked worktree on `feature/pagination`. The test build captures its own window after the project and branch appear. It saves `rex-launcher.png` and `current-checkout.png`, then closes the windows and removes the fixtures. This captures the standalone panel and its toolbar. Capturing Rex's command palette would require desktop Screen Recording and Accessibility access.
 
 Review every image before committing. Check the form, menu contents, sidebar, terminal, and visible paths. Screenshots demonstrate rendering and programmatic integration, not physical keyboard routing.
 
@@ -166,7 +169,8 @@ Review every image before committing. Check the form, menu contents, sidebar, te
 | `mods/worktree-launcher/journal.js` | Recovery records, conflict matching, and stale-write protection |
 | `scripts/install-mod.mjs` | Copy, native check, and shortcut merge |
 | `scripts/test-app.mjs` | Interactive sample app |
-| `scripts/capture-screenshots.mjs` | Disposable screenshot installation |
+| `scripts/capture-screenshots.mjs` | Herdr screenshots in a disposable app profile |
+| `scripts/capture-rex-screenshots.mjs` | Rex panel screenshots with sample Git checkouts |
 
 The installer distributes the mod's README with its code. Keep that guide self-contained. Repository-only images and guides belong in the root README.
 

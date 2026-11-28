@@ -24,3 +24,11 @@ run = "node scripts/smoke-rex.mjs"
 [tasks."smoke:herdr"]
 description = "Check the launcher panel and worktree reopening in an isolated Herdr app"
 run = "node scripts/test-app.mjs --smoke"
+
+[tasks."screenshots:herdr"]
+description = "Capture the Worktree Launcher in an isolated Herdr window"
+run = "node scripts/capture-screenshots.mjs --output .artifacts/screenshots/herdr"
+
+[tasks."screenshots:rex"]
+description = "Capture the macOS Rex launcher panel with sample checkouts"
+run = "node scripts/capture-rex-screenshots.mjs"
