@@ -1,7 +1,7 @@
 [tools]
 # Tested source-build and desktop-installer versions. `mise install` installs
 # these plus the development tools below. mise does not support >= ranges.
-go = "1.27.3"
+go = "1.27.4"
 node = "24.22.2"
 pnpm = "11.28.6"
 

@@ -89,7 +89,7 @@ pnpm run install:cli
 
 Go is a build tool only. The CLI uses the Go standard library without third-party Go modules. The installer places one executable at `~/.local/bin/worktree-launcher`. Add `~/.local/bin` to your `PATH` if necessary. No npm dependency installation is required.
 
-Without mise, install Go 1.27.3 or newer to build the CLI, plus Worktrunk and [Herdr Core](https://github.com/herdrdev/herdr-core#install). Keep `wt` and `hc` on the runtime `PATH`; the launcher reports an error if either is missing.
+Without mise, install Go 1.27.4 or newer to build the CLI, plus Worktrunk and [Herdr Core](https://github.com/herdrdev/herdr-core#install). Keep `wt` and `hc` on the runtime `PATH`; the launcher reports an error if either is missing.
 
 Standalone commands require **`HC_SOCKET` or `HC_SESSION`** to identify an already running local Herdr core. The desktop launcher obtains the running core's ID through `hc` and passes it explicitly to the CLI. The CLI checks that the connection still matches before creation or opening. You do not need to set these variables for the desktop launcher. Neither route starts a core.
 
