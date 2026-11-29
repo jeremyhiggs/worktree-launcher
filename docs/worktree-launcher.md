@@ -30,7 +30,7 @@ Paths in the settings file must be absolute. The launcher does not expand `~` or
 To set the local root during installation, run:
 
 ```sh
-pnpm run install:herdr --project-root /work/projects
+mise run install:herdr -- --project-root /work/projects
 ```
 
 An update preserves roots unless you supply `--project-root` again.
@@ -220,16 +220,16 @@ Closing the window does not roll back Git.
 
 ## Manual installation
 
-Install the standalone CLI first with `pnpm run install:cli`, or add `--binary FILE` for a prebuilt executable. For CLI installation without Node or pnpm, see the [package guide](packages.md). The mod copy needs no Node or pnpm. From the repository root, copy these files:
+Install the standalone CLI first with `mise run install:cli`, or add `--binary FILE` for a prebuilt executable. For CLI installation without Node or mise, see the [package guide](packages.md). The app loads the copied mod directly. From the repository root, copy these files:
 
 ```sh
 app_home="${HERDR_APP_HOME:-$HOME/.config/herdr-app}"
 mkdir -p "$app_home/mods/worktree-launcher"
-cp mods/worktree-launcher/main.js mods/worktree-launcher/model.js \
-  mods/worktree-launcher/cli.js \
-  mods/worktree-launcher/config.js mods/worktree-launcher/journal.js \
-  mods/worktree-launcher/mod.json mods/worktree-launcher/config.example.json \
-  mods/worktree-launcher/keys.json mods/worktree-launcher/README.md \
+cp apps/herdr/mod/main.js apps/herdr/mod/model.js \
+  apps/herdr/mod/cli.js \
+  apps/herdr/mod/config.js apps/herdr/mod/journal.js \
+  apps/herdr/mod/mod.json apps/herdr/mod/config.example.json \
+  apps/herdr/mod/keys.json apps/herdr/mod/README.md \
   "$app_home/mods/worktree-launcher/"
 herdr-app check "$app_home/mods/worktree-launcher"
 ```

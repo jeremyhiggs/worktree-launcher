@@ -6,9 +6,9 @@ Choose a project and a new or existing branch. You can refresh a Git remote, rev
 
 | Use it with | Install from source | Open |
 | --- | --- | --- |
-| [Herdr](docs/herdr-worktree-launcher.md) | `pnpm run install:cli` and `pnpm run install:herdr` | **⌘⇧P** → **Worktree Launcher: Launch Panel…**, or **⌘⇧G** |
-| [Rex](docs/rex-worktree-launcher.md) | `pnpm run install:rex` on the Rex server host | **⌘⇧P** → **Worktree Launcher: Launch…** or **Launch Panel…** |
-| [Terminal](docs/herdr-worktree-launcher.md#use-the-terminal-cli) | `pnpm run install:cli` | `worktree-launcher --help` for Herdr session commands. For Rex, use the [named Rex actions](docs/rex-worktree-launcher.md#automate-from-a-terminal). |
+| [Herdr](docs/herdr-worktree-launcher.md) | `mise run install:cli` and `mise run install:herdr` | **⌘⇧P** → **Worktree Launcher: Launch Panel…**, or **⌘⇧G** |
+| [Rex](docs/rex-worktree-launcher.md) | `mise run install:rex` on the Rex server host | **⌘⇧P** → **Worktree Launcher: Launch…** or **Launch Panel…** |
+| [Terminal](docs/herdr-worktree-launcher.md#use-the-terminal-cli) | `mise run install:cli` | `worktree-launcher --help` for Herdr session commands. For Rex, use the [named Rex actions](docs/rex-worktree-launcher.md#automate-from-a-terminal). |
 
 **GitHub releases are source-only to avoid code-signing issues with prebuilt macOS executables.** Download the release’s **Source code** archive or check out its Git tag. Run `mise trust` and `mise install` in the source directory, then run the installer for your integration. See the [changelog](CHANGELOG.md) for release notes.
 

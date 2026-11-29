@@ -50,7 +50,7 @@ try {
   await run('git', ['clone', '--quiet', '--no-hardlinks', repository, project]);
   const base = (await git(project, 'symbolic-ref', 'HEAD')).trim();
   const module = join(root, 'worktree_launcher.lua');
-  await copyFile(join(repository, 'mods/rex-worktree-launcher/worktree_launcher.lua'), module);
+  await copyFile(join(repository, 'apps/rex/worktree_launcher.lua'), module);
   await writeFile(
     config,
     `dofile(${JSON.stringify(module)}){helper=${JSON.stringify(helper)}, worktree_root=${JSON.stringify(worktrees)}}\n`,

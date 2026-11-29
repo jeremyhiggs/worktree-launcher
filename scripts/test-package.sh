@@ -32,11 +32,10 @@ esac
 name="worktree-launcher-$platform-$architecture"
 tar -xzf "$packages/$name.tar.gz" -C "$scratch"
 "$scratch/$name/scripts/install-cli.sh" --prefix "$scratch/install"
-pnpm --dir "$scratch/$name" run install:cli --prefix "$scratch/install"
+MISE_TRUSTED_CONFIG_PATHS="$scratch" mise -C "$scratch/$name" run install:cli -- --prefix "$scratch/install"
 PATH="$scratch/empty" "$scratch/install/bin/worktree-launcher" --help >/dev/null
 tar -xzf "$packages/worktree-launcher-mod.tar.gz" -C "$scratch"
-pnpm --dir "$scratch/worktree-launcher-mod" run install:herdr --help
-pnpm --dir "$scratch/worktree-launcher-mod" run install:mod --help
+MISE_TRUSTED_CONFIG_PATHS="$scratch" mise -C "$scratch/worktree-launcher-mod" run install:herdr -- --help
 expected_version=$(node -p 'JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")).version' "$root/package.json")
 reported_version=$(PATH="$scratch/empty" "$scratch/install/bin/worktree-launcher" --version)
 [ "$reported_version" = "worktree-launcher $expected_version" ] || {

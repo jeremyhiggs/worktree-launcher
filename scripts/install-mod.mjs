@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url';
 import { execFile } from 'node:child_process';
 import { parseArgs, promisify } from 'node:util';
 
-const source = resolve(dirname(fileURLToPath(import.meta.url)), '../mods/worktree-launcher');
+const source = resolve(dirname(fileURLToPath(import.meta.url)), '../apps/herdr/mod');
 const execute = promisify(execFile);
 const files = [
   'main.js',
@@ -62,7 +62,7 @@ async function install() {
   });
   if (values.help) {
     console.log(
-      'Usage: pnpm run install:herdr [--project-root /absolute/projects] [--no-shortcut]\nRun again to update. Project roots can be configured in the launcher. Existing configuration is preserved unless a new local root is supplied.',
+      'Usage: mise run install:herdr -- [--project-root /absolute/projects] [--no-shortcut]\nRun again to update. Project roots can be configured in the launcher. Existing configuration is preserved unless a new local root is supplied.',
     );
     return;
   }

@@ -6,6 +6,7 @@ import { homedir, tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs, promisify } from 'node:util';
+import { buildRex } from '../apps/rex/build.mjs';
 
 const execute = promisify(execFile);
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -118,43 +119,20 @@ async function installBundle(configDir, module, helper, panel, metadata) {
 }
 
 async function buildBundle(configDir, prebuilt) {
-  const source = join(root, 'mods/rex-worktree-launcher');
+  const source = join(root, 'apps/rex');
   const mac = process.platform === 'darwin';
   const build = await mkdtemp(join(tmpdir(), 'worktree-launcher-rex-'));
   try {
-    const binary = prebuilt ? resolve(prebuilt) : join(build, 'worktree-launcher');
+    let binary = prebuilt ? resolve(prebuilt) : join(build, 'worktree-launcher');
     if (!prebuilt) {
-      const args = mac ? [] : ['--rex-graphical'];
-      await execute(join(root, 'scripts/build-cli.sh'), [...args, '--output', binary], { cwd: root });
+      if (mac) await execute(join(root, 'scripts/build-cli.sh'), ['--output', binary], { cwd: root });
+      else binary = await buildRex(build);
     }
     await access(binary, constants.X_OK);
     let panel = null;
     let metadata = null;
     if (mac) {
-      const sdk = 'macosx';
-      const { stdout } = await execute('xcrun', ['--sdk', sdk, '--show-sdk-version']);
-      if (!(Number.parseInt(stdout, 10) >= 26))
-        throw new Error(
-          'Building the SwiftUI panel requires Xcode or Command Line Tools with the macOS 26 SDK or later.',
-        );
-      const arch = process.arch === 'x64' ? 'x86_64' : process.arch;
-      const executable = join(build, 'WorktreeLauncherPanel');
-      const files = ['WorktreeLauncherApp.swift', 'LauncherPanel.swift', 'RexBackend.swift'].map((file) =>
-        join(source, 'macos', file),
-      );
-      await execute('xcrun', [
-        '--sdk',
-        sdk,
-        'swiftc',
-        '-swift-version',
-        '6',
-        '-O',
-        '-target',
-        `${arch}-apple-macos15.0`,
-        '-o',
-        executable,
-        ...files,
-      ]);
+      const executable = await buildRex(build);
       [panel, metadata] = await Promise.all([readFile(executable), readFile(join(source, 'Info.plist'))]);
     }
     const [module, helper] = await Promise.all([readFile(join(source, 'worktree_launcher.lua')), readFile(binary)]);
@@ -228,7 +206,7 @@ async function main() {
   });
   if (values.help) {
     console.log(
-      'Usage: pnpm run install:rex [--project-root DIR] [--worktree-root DIR] [--path DIRECTORIES] [--rex FILE] [--binary FILE]',
+      'Usage: mise run install:rex -- [--project-root DIR] [--worktree-root DIR] [--path DIRECTORIES] [--rex FILE] [--binary FILE]',
     );
     return;
   }

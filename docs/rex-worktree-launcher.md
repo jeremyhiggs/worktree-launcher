@@ -8,7 +8,7 @@ Start Rex, then use the repository's mise toolchain to install the Lua module an
 
 ```sh
 mise install
-pnpm run install:rex --project-root /path/to/projects
+mise run install:rex -- --project-root /path/to/projects
 ```
 
 The installer builds and copies the helper, adds a managed registration to Rex's `init.lua`, and reloads Rex. Open the command palette with **⇧⌘P** and search for **Worktree Launcher**.
@@ -17,11 +17,11 @@ The installer builds and copies the helper, adds a managed registration to Rex's
 
 Use `--path` to prepend a colon-separated list of tool directories to the Rex server's `PATH`. Git, `wt`, and the agents need to be visible to the helper. Use `--rex FILE` to select a Rex CLI outside its usual locations, or `--binary FILE` to use a prebuilt helper from a compatible launcher build.
 
-Rerun `pnpm run install:rex` to update the module and helper. It retains its previous settings unless you pass new options. To bind a shortcut, add a separate `rex.bind` for `worktrees_launch` in your Rex config. Rex uses **⇧⌘G** for **Go to Directory** by default.
+Rerun `mise run install:rex` to update the module and helper. It retains its previous settings unless you pass new options. To bind a shortcut, add a separate `rex.bind` for `worktrees_launch` in your Rex config. Rex uses **⇧⌘G** for **Go to Directory** by default.
 
 ### Graphical panel
 
-`pnpm run install:rex` installs a SwiftUI window on macOS and a Fyne window on other supported systems. The local Rex server needs access to your desktop. **Launch…** still uses Rex’s command palette.
+`mise run install:rex` installs a SwiftUI window on macOS and a Fyne window on other supported systems. The local Rex server needs access to your desktop. **Launch…** still uses Rex’s command palette.
 
 **Launch Panel…** is available on the Rex server's local desktop. Rex lists the same actions on all clients, so the panel entry also appears on mobile, remote connections, and headless hosts. On those devices it directs you to **Launch…**, which uses the native picker. Rex sends picker prompts to connected apps that support them.
 

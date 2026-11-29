@@ -54,7 +54,7 @@ Use Herdr's theme colors for the background, text, borders, selection, focus, an
 
 ## Built from
 
-This repository contains one desktop mod under `mods/worktree-launcher/`. It does not replace a layout or sidebar. The root `keys.json` is a mergeable shortcut snippet. The screenshot uses disposable sample repositories and Herdr's standard layout.
+The Herdr desktop mod source is in `apps/herdr/mod/`. It does not replace a layout or sidebar. The root `keys.json` is a mergeable shortcut snippet. The screenshot uses disposable sample repositories and Herdr's standard layout.
 
 The mod consists of these files:
 
@@ -75,15 +75,15 @@ All repository and session operations use the standalone Go executable, `worktre
 
 The CLI uses Git, Worktrunk's `wt`, and Herdr Core's `hc`. Worktrunk creates checkouts with project hooks disabled. The CLI starts terminals through the core, labels them with space and tab IDs, and detects matching live checkouts. The UI passes a verified core ID. Standalone CLI commands require `HC_SOCKET` or `HC_SESSION`. Neither route starts a core.
 
-Before installing the mod, install the CLI on each target machine. Follow the [README](README.md) or [package guide](docs/packages.md). The repository's `mise.toml` declares the source toolchain. Building the CLI requires Go. Its installed executable needs no Go or Node runtime. The supplied mod installer requires Node 24 or newer. pnpm is optional for that installer.
+Before installing the mod, install the CLI on each target machine. Follow the [README](README.md) or [package guide](docs/packages.md). The repository's `mise.toml` declares the source toolchain. Building the CLI requires Go. Its installed executable needs no Go or Node runtime. The supplied mod installer requires Node 24 or newer.
 
-Project-scoped mise tools apply only inside this checkout. With mise activated, the installation commands use pnpm directly. Runtime `wt` and `hc` commands must also remain available wherever the launcher runs. Personal global defaults are optional if the commands already work. Git is already available on macOS. Herdr.app and Herdr Core remain managed outside this project's mise configuration.
+Project-scoped mise tools apply only inside this checkout. Use the installation tasks through `mise run`. Runtime `wt` and `hc` commands must also remain available wherever the launcher runs. Personal global defaults are optional if the commands already work. Git is already available on macOS. Herdr.app and Herdr Core remain managed outside this project's mise configuration.
 
 For a manual gallery installation:
 
 1. Read the recipe and mod files before copying anything.
 2. Install `worktree-launcher`, Git, `wt`, and `hc` on each target machine.
-3. Copy `mods/worktree-launcher/` into the app home's `mods/` directory.
+3. Copy `apps/herdr/mod/` to `mods/worktree-launcher/` in the app home.
 4. Preserve any existing mod with that name. Resolve the name conflict before installation.
 5. Merge the root `keys.json` snippet into the user's keys. Ask before replacing an occupied shortcut.
 6. Run `herdr-app check` on the installed mod folder.

@@ -3,19 +3,98 @@
 # these plus the development tools below. mise does not support >= ranges.
 go = "1.27.4"
 node = "24.22.2"
-pnpm = "11.28.6"
 
 # Runtime dependency on each target machine. `mise install` selects it inside
 # this checkout. A global default is optional for launches from other folders.
 worktrunk = "0.81.0"
 
 # Validation tools for development and CI; not needed by installed launchers.
+lua = "5.1.5"
 actionlint = "1.7.12"
 shellcheck = "0.11.0"
 shfmt = "3.14.1"
 biome = "2.6.5"
 gitleaks = "8.30.1"
 "go:golang.org/x/vuln/cmd/govulncheck" = "1.9.0"
+
+[tasks.build]
+description = "Build the portable CLI and the Rex panel for this host"
+run = ["mise run build:cli", "mise run build:rex"]
+
+[tasks."build:cli"]
+description = "Build the CLI with both integrations and the shared worktree package"
+run = "./scripts/build-cli.sh"
+
+[tasks."build:rex"]
+description = "Build the Rex desktop panel in dist/rex"
+run = "node apps/rex/build.mjs"
+
+[tasks."install:cli"]
+description = "Install the standalone Worktree Launcher CLI"
+run = "./scripts/install-cli.sh"
+
+[tasks."install:herdr"]
+description = "Install the Herdr Worktree Launcher mod"
+run = "node scripts/install-mod.mjs"
+
+[tasks."install:rex"]
+description = "Install the Rex Worktree Launcher actions and desktop panel"
+run = "node scripts/install-rex.mjs"
+
+[tasks.test]
+description = "Run all Go and JavaScript tests"
+run = "./scripts/test.sh"
+
+[tasks."test:app"]
+description = "Open or stop a disposable Herdr test app"
+run = "node scripts/test-app.mjs"
+
+[tasks.format]
+description = "Format the workspace sources"
+run = "./scripts/format.sh"
+
+[tasks."format:check"]
+description = "Check formatting across the workspace"
+run = "./scripts/format.sh --check"
+
+[tasks."audit:deps"]
+description = "Check Go dependencies, including the Fyne build on Linux"
+run = "./scripts/audit-deps.sh"
+
+[tasks.audit]
+description = "Scan committed history and Go dependencies"
+run = "./scripts/audit.sh"
+
+[tasks.validate]
+description = "Run lint checks, audit, and tests, then build for this host"
+run = ["mise run lint:check", "mise run audit", "mise run test", "mise run build"]
+
+[tasks.package]
+description = "Build the CLI and Herdr mod archives and generate their checksums"
+run = "./scripts/package.sh"
+
+[tasks."test:package"]
+description = "Verify package checksums and extracted installers"
+run = "./scripts/test-package.sh"
+
+[tasks.lint]
+description = "Synchronize Go module files, then run lint checks"
+run = ["go mod tidy", "mise run lint:check"]
+
+[tasks."lint:check"]
+description = "Check formatting, lint, and syntax across the workspace"
+run = [
+  "./scripts/lint.sh",
+  """
+if [ "$(uname -s)" = Darwin ]; then
+  mise run typecheck:swift
+fi
+""",
+]
+
+[tasks."typecheck:swift"]
+description = "Type-check the macOS Rex panel and its screenshot build"
+run = "node apps/rex/macos/build-panel.mjs"
 
 [tasks."smoke:rex"]
 description = "Check worktree creation and reopening on an isolated Rex server"
@@ -28,6 +107,10 @@ run = "node scripts/test-app.mjs --smoke"
 [tasks."screenshots:herdr"]
 description = "Capture the Worktree Launcher in an isolated Herdr window"
 run = "node scripts/capture-screenshots.mjs --output .artifacts/screenshots/herdr"
+
+[tasks.screenshots]
+description = "Refresh the Herdr screenshots used in the documentation"
+run = "node scripts/capture-screenshots.mjs"
 
 [tasks."screenshots:rex"]
 description = "Capture the macOS Rex launcher panel with sample checkouts"

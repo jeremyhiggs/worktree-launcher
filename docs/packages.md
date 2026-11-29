@@ -2,7 +2,7 @@
 
 Worktree Launcher releases contain source code. Start with the [installation commands](../README.md) for your integration.
 
-For local package testing, run `pnpm run package`. It builds four standalone CLI archives, a Herdr mod archive, and `SHA256SUMS` in `dist/packages/`. From that directory, run `sha256sum -c SHA256SUMS` on Linux, or `shasum -a 256 -c SHA256SUMS` on macOS, before extracting the archives.
+For local package testing, run `mise run package`. It builds four standalone CLI archives, a Herdr mod archive, and `SHA256SUMS` in `dist/packages/`. From that directory, run `sha256sum -c SHA256SUMS` on Linux, or `shasum -a 256 -c SHA256SUMS` on macOS, before extracting the archives.
 
 ## CLI
 
@@ -11,12 +11,13 @@ Choose `darwin` for macOS or `linux` for Linux. Choose `arm64` for Apple Silicon
 Extract the archive and enter its directory. Then run:
 
 ```sh
-pnpm run install:cli
+mise trust
+mise run install:cli
 ```
 
 The installer detects the bundled executable. It needs no Go installation. It installs the command in `~/.local/bin`; add that directory to PATH. Run the same command again to update it. An unrelated existing command is preserved.
 
-No dependency installation is required. If you do not use pnpm, run `./scripts/install-cli.sh` instead; the shell installer works without Node or pnpm.
+The archive also includes `./scripts/install-cli.sh` for shells without mise or Node.
 
 The installer adds `worktree-launcher` and keeps the older `herdr-worktree-launcher` command available for existing scripts. The executable needs no Go or Node runtime. It uses Git and Worktrunk (`wt`). Herdr session commands also need Herdr Core (`hc`) on PATH. The Rex installer bundles its own copy of the helper.
 
@@ -41,19 +42,20 @@ worktree-launcher --skill
 
 Install the CLI and its dependencies on each target machine first. Extract `worktree-launcher-mod.tar.gz` and enter its directory.
 
-With Node 24 or newer, pnpm 11.x, and `herdr-app` on PATH, run:
+With Node 24 or newer and `herdr-app` on PATH, run:
 
 ```sh
-pnpm run install:herdr
+mise trust
+mise run install:herdr
 ```
 
-To obtain the installer tools through mise, run `mise use --global node@24 pnpm@11` first. These version prefixes allow newer patches within Node 24 and pnpm 11. The prebuilt mod needs no Go installation or validation tools.
+To provide Node through mise for a single installation, run `mise exec node@24 -- node scripts/install-mod.mjs`. The mod archive contains the installer and source files.
 
 Run the same command again to update the mod. Saved roots and existing settings are preserved. The installer checks native loading before replacing installed code or settings and assigns Command+Shift+G. Use `--no-shortcut` to preserve a different binding.
 
 Avoid editing project roots or keybindings while installation is running. Concurrent edits to existing settings files can be overwritten because the conflict check and write are separate.
 
-If you do not use pnpm, run `node scripts/install-mod.mjs` instead. No dependency installation is required.
+You can also run `node scripts/install-mod.mjs` directly with Node 24 or newer.
 
 Node is required only for this installer. The running mod calls the standalone CLI. The mod supplies a verified running core ID automatically. No manual core environment export is required for the desktop UI.
 

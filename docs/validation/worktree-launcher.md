@@ -11,25 +11,22 @@ The launcher now uses a standalone Go CLI for repository and session operations.
 | Go tests, race detector, and vet | Passed | Real Git and Worktrunk fixtures; discovery, naming, refs, fetch, preservation, partial failures, core context, hook suppression, and session matching |
 | Node tests | 104 passed | CLI commands, installation, JSON client, UI form, recovery, focus, keyboard routing, settings, and sample app isolation |
 | `scripts/lint.sh` | Passed | Biome/gofmt/shfmt formatting, Biome lint, Go vet, JavaScript syntax, ShellCheck, and actionlint |
-| `scripts/security.sh` | Passed locally | Gitleaks found no secrets in committed history. pnpm audit found no vulnerabilities. Govulncheck found no reachable or imported-package vulnerabilities; see the module-level advisory below. |
+| Committed history and default Go dependency scans | Passed locally | Gitleaks found no secrets in committed history. Govulncheck found no reachable or imported-package vulnerabilities; see the module-level advisory below. |
 | `scripts/validate.sh` | Passed locally | Formatting, lint, secret and dependency checks, Go race tests, 104 Node tests, and standalone CLI build |
-| Clean pnpm installs | Passed locally | Fresh unfrozen and frozen installs with pnpm 11.28.6; lockfile unchanged |
 | `scripts/package.sh` | Passed | Four CLI target archives, mod archive, checksums, extraction, and standalone installer smoke checks |
-| `scripts/test-package.sh` | Passed | All archive checksums, extracted CLI installation without `--binary`, packaged `pnpm run install:cli`, help with an empty runtime PATH, and packaged `pnpm run install:mod --help` |
-| `herdr-app check mods/worktree-launcher` | Passed | Native production mod loading in Herdr app 0.1.15 |
+| `scripts/test-package.sh` | Passed | All archive checksums, extracted CLI installation without `--binary`, packaged `mise run install:cli`, help with an empty runtime PATH, and packaged Herdr installer help |
+| `herdr-app check apps/herdr/mod` | Passed | Native production mod loading in Herdr app 0.1.15 |
 | Configured-core handoff without environment selectors | Passed | Production UI JSON client, real Git/Worktrunk creation, and a shell session on an isolated core. Both HC selectors absent. Standalone command still refused missing context. |
 | Headless executable | Passed | Real core sessions with Node and Bun absent from PATH; distinct terminals and tabs; later desktop adoption |
 | Disposable native UI | Passed | Discovery, remote fetch, existing-worktree opening, a fresh second tab, worktree creation, and current-space defaults through the CLI |
 
-Current tools: Go 1.27.3, Worktrunk 0.81.0, Node 24.22.2, pnpm 11.28.6, Biome 2.6.5, shfmt 3.14.1, Herdr app 0.1.15, and core 0.1.20.
+Tools used for the checks above include Go 1.27.3, Worktrunk 0.81.0, Node 24.22.2, Biome 2.6.5, shfmt 3.14.1, Herdr app 0.1.15, and core 0.1.20.
 
 Linux amd64 cross-compilation also passed. Native execution was verified on macOS; the new remote executable has not been exercised on a connected host.
 
-Govulncheck reported standard-library advisory [GO-2026-6859](https://pkg.go.dev/vuln/GO-2026-6859), fixed in Go 1.27.4. The current Go 1.27.3 source does not import the affected package or call the vulnerable code. This is not a claim that the pinned toolchain has no known advisories.
+The Linux Fyne dependency scan uses the `rex_gui` build tag. Its initial run flagged findings in the Go standard library and `golang.org/x/image`. The project now pins Go 1.27.4 and `golang.org/x/image` v0.43.0, the minimum versions that address those findings. [Go standard library advisory](https://pkg.go.dev/vuln/GO-2026-6859) · [Image decoder advisory](https://pkg.go.dev/vuln/GO-2026-5066)
 
-Disposable negative checks confirmed that Gitleaks rejects a synthetic secret and redacts its value. A local package with a postinstall script failed installation under the pnpm policy; its script did not run. These probes used temporary files and did not add repository dependencies.
-
-Plain `pnpm install` also rejected an outdated lockfile in a disposable project. A fresh unfrozen install followed by a clean plain install passed under the committed `frozenLockfile: true` policy.
+Disposable negative checks confirmed that Gitleaks rejects a synthetic secret and redacts its value.
 
 Installer tests verify that unrelated directories, symlinks, external targets, settings, and keybindings are preserved on refusal. Failed native validation keeps the installed code and settings intact. A deterministic concurrent-creation test verifies that a new keybinding file is not overwritten between the final comparison and write. Fresh installation and repeated update also passed with the real native checker in an isolated app profile.
 
@@ -43,13 +40,13 @@ The GitHub workflows use the locally verified scripts. At `ddadf16`, [CI](https:
 
 ## Automated worktree scenarios
 
-All scenarios in these tables run through `./scripts/test.sh`. CI calls that script on Linux and macOS. The tests use disposable repositories and do not contact personal projects or a connected machine.
+All scenarios in these tables run through `mise run test`. CI runs the task on Linux and macOS. The tests use disposable repositories and do not contact personal projects or a connected machine.
 
 Creation and reuse tests use real Git and Worktrunk. Failure tests can substitute command fixtures. Herdr sessions use a core protocol fixture. UI and recovery tests use the production JavaScript model with backend and native-control fixtures.
 
 | Scenario | Expected result | Test source |
 | --- | --- | --- |
-| Create a new branch from a selected base | Create the requested worktree and leave the canonical checkout on its original branch. | [Go](../../cmd/worktree-launcher/main_test.go): `TestRealWorktrunkCreationReuseAndRecovery`. [CLI](../../tests/worktree-launcher-cli.test.mjs): first test. |
+| Create a new branch from a selected base | Create the requested worktree and leave the canonical checkout on its original branch. | [Go](../../apps/herdr/launcher_test.go): `TestRealWorktrunkCreationReuseAndRecovery`. [CLI](../../apps/cli/tests/worktree-launcher-cli.test.mjs): first test. |
 | Open an existing local branch without a checkout | Create a worktree for that branch. | Go: `TestRealWorktrunkCreationReuseAndRecovery`. |
 | Open a fetched remote branch | Create its local branch and set the upstream to the selected remote branch. | Go: `TestRemoteBranchTracksAndExistingExternalPathStays`. CLI: fetch tests. |
 | Open a branch that already has a worktree | Reuse its existing folder, including a custom folder outside the default destination. | Go: `TestRealWorktrunkCreationReuseAndRecovery`, `TestRemoteBranchTracksAndExistingExternalPathStays`. |
@@ -63,14 +60,14 @@ Creation and reuse tests use real Git and Worktrunk. Failure tests can substitut
 | A branch becomes checked out elsewhere after preparation | Reject the stale request without creating a fallback worktree. | Go: `TestValidationReconciliationAndLiteralBranchNames`. |
 | Worktrunk exits unsuccessfully after creating a checkout or branch | Preserve the artifact and report a complete checkout or partial outcome accurately. | Go: `TestWorktrunkFailureRetainsCheckoutOrBranchArtifact`. |
 | A descendant keeps Worktrunk output pipes open | Bound the wait and report an uncertain outcome. | Go: `TestWorktrunkUnclosedPipesHaveBoundedWaitAndUncertainOutcome`. |
-| Herdr session startup fails after Git creation | Preserve the checkout. An opening retry does not repeat Git creation. | Go: core-session test. CLI: agent/startup test. [UI model](../../tests/worktree-launcher-model.test.mjs): opening-retry tests. |
+| Herdr session startup fails after Git creation | Preserve the checkout. An opening retry does not repeat Git creation. | Go: core-session test. CLI: agent/startup test. [UI model](../../apps/herdr/tests/worktree-launcher-model.test.mjs): opening-retry tests. |
 | Standalone core context, Worktrunk, or the selected core is unavailable | Reject before branch or destination creation. Do not start a default core. | Go: missing-context, unavailable-core, and core-list-failure tests. |
 | UI runs without inherited core environment variables | Use its explicitly supplied running core ID. Reject mismatched IDs before branch creation or terminal RPCs. | Go: `TestAppCoreIdentityWithoutInheritedCoreEnvironment`, `TestAppCoreIdentityMismatchRefusesCreationAndOpening`. Client: core-ID propagation assertions. |
 | Worktrunk project hooks are configured | Skip those hooks during launcher creation. | Go: `TestWorktrunkProjectHooksAreSkipped`. |
 | A custom worktree root is configured on the target machine | Use the config file or environment override, including a root outside home. Existing checkouts keep their folders after root changes. Invalid settings, changed roots, and symlinked children stop creation. | Go: `TestConfiguredWorktreeRootCreatesOutsideHomeAndReusesItsCheckout`, `TestWorktreeRootConfigurationErrorsStopBeforeCreation`, and `TestWorktreeRootChangesAndSymlinkedChildrenRefuseCreation`. |
 | Checkout location needs inference or an override | Infer from the current repository or subdirectory. Honor `--checkout`. Reject an unspecified checkout outside Git. | CLI: checkout-inference test. |
 | Inherited Git variables point at another repository | Honor the selected checkout for dry-run, Worktrunk creation, and session opening. Preserve the other repository's HEAD, index, status, and worktree list. Clear Git's repository-local variables only for Git/Worktrunk subprocesses; retain Herdr selectors and global Git settings. | Go: `TestExplicitCheckoutIgnoresInheritedGitContext`, `TestGitEnvironmentMatchesGitLocalVariables`. |
-| UI opens from a local or remote space | Resolve only its current project and branch first; do not scan the project root before preselection. Leave the branch name empty. | [UI controls](../../tests/worktree-launcher-ui.test.mjs): active-space preselection and gated picker tests. Client: machine routing/root assertions. Go: scoped selection API validation. |
+| UI opens from a local or remote space | Resolve only its current project and branch first; do not scan the project root before preselection. Leave the branch name empty. | [UI controls](../../apps/herdr/tests/worktree-launcher-ui.test.mjs): active-space preselection and gated picker tests. Client: machine routing/root assertions. Go: scoped selection API validation. |
 | Live terminal folder differs from the space's starting folder | Prefer the focused terminal's live checkout, then a terminal in the active tab, then the stored folder. Ignore unrelated spaces and inactive tabs. Capture context before asynchronous loading. | UI controls: live-terminal-checkout test on local and remote machines. Separate native sample checks a worktree tab inside its primary project's space. |
 | Checkout lookup or branch loading is slow | Keep form controls and submission disabled during initial selection, with Close and Esc available. Opening the project picker then scans once without blocking editing or resetting the selection. Cache results; reject late results from a previous machine/refresh or closed overlay. | UI controls: gated startup/picker and error/dismissal tests. Model: deferred scan, caching, error/retry and stale-result tests. Native sample: current-space scene asserts no project scan occurred. |
 | Initial suggestions arrive after a manual choice, machine change, or close | Ignore the stale suggestion and preserve the user's choice. | UI controls: late initial checkout suggestions test. |
@@ -83,7 +80,7 @@ Creation and reuse tests use real Git and Worktrunk. Failure tests can substitut
 
 ## Automated recovery scenarios
 
-These scenarios use the production [UI model](../../tests/worktree-launcher-model.test.mjs) and [record store](../../tests/worktree-launcher-journal.test.mjs). Git inspection results and native file writes use fixtures. The tests do not interrupt a real connected-machine process or exercise concurrent native windows.
+These scenarios use the production [UI model](../../apps/herdr/tests/worktree-launcher-model.test.mjs) and [record store](../../apps/herdr/tests/worktree-launcher-journal.test.mjs). Git inspection results and native file writes use fixtures. The tests do not interrupt a real connected-machine process or exercise concurrent native windows.
 
 | Saved operation and new request | Expected result |
 | --- | --- |
@@ -110,12 +107,12 @@ The model also tests duplicate-submit prevention, cancellation, changed checkout
 
 | Workflow or check | Configured in CI? | Scope |
 | --- | --- | --- |
-| [CI](../../.github/workflows/ci.yml): validate | Yes, on Linux and macOS | Run `scripts/validate.sh`: formatting, lint, secrets, dependency checks, Go race tests, every Node test, and the CLI build. This includes both recovery test files. |
+| [CI](../../.github/workflows/ci.yml): validate | Yes, on Linux and macOS | Run `mise run validate` for formatting, lint (including Rex Lua syntax), audit, Go race tests, all Node tests, and the CLI and Rex panel builds. macOS also type-checks the SwiftUI screenshot build. Linux also audits the Fyne build. |
 | CI: formatting and lint | Yes, on both runners | Biome for JavaScript/TypeScript and JSON, gofmt and Go vet, shfmt and ShellCheck, JavaScript syntax, and actionlint. |
-| CI: dependency and secret checks | Yes, on both runners | Gitleaks scans full committed history with redacted output. pnpm audit fails at moderate severity or higher; govulncheck checks reachable Go vulnerabilities for the runner's platform. Scanner failures fail validation. |
+| CI: dependency and secret checks | Yes, on both runners | Gitleaks scans full committed history with redacted output. Govulncheck checks reachable Go vulnerabilities for the runner's platform. Scanner failures fail validation. |
 | CI: package | Yes, on Linux | Cross-compile four CLI targets, package the Herdr mod, verify archive checksums and extracted installers, then upload artifacts. |
 | CI: release | On a version increase pushed to `main` | Tag the tested commit and publish the matching changelog notes with GitHub's source archives. |
-| Native module loading | No | Separate macOS command: `herdr-app check mods/worktree-launcher`. |
+| Native module loading | No | Separate macOS command: `herdr-app check apps/herdr/mod`. |
 | Real desktop keyboard, focus, theme, and mouse interaction | No | Manual checks and the isolated sample installation. Mocked control tests also run in CI, but do not establish native event routing. |
 | Connected-machine creation and session opening | No | Manual test with the Go CLI and Worktrunk installed on the target machine. CI checks routing through fixtures. |
 | Actual Claude Code, Pi, OpenCode, or Codex startup | No | CI checks detection and launch arguments with fixtures. Installed agents require separate acceptance checks. |
@@ -127,13 +124,13 @@ CLI test fixtures preserve the selected `git` and `wt` executables in their rest
 Run the same tests locally:
 
 ```sh
-pnpm test
+mise run test
 ```
 
 For only the model and recovery-record scenarios:
 
 ```sh
-node --test tests/worktree-launcher-model.test.mjs tests/worktree-launcher-journal.test.mjs
+node --test apps/herdr/tests/worktree-launcher-model.test.mjs apps/herdr/tests/worktree-launcher-journal.test.mjs
 ```
 
 The latest local run passed 104 Node tests. A configured workflow is not evidence of a successful hosted run for an unpushed commit.

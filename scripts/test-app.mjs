@@ -109,7 +109,7 @@ async function start(smoke = false) {
       'keys.json',
       'README.md',
     ])
-      await copyFile(join(repository, 'mods/worktree-launcher', name), join(mod, name));
+      await copyFile(join(repository, 'apps/herdr/mod', name), join(mod, name));
     const cli = smoke ? join(root, 'worktree-launcher') : join(repository, 'dist/worktree-launcher');
     if (smoke) await run(root, join(repository, 'scripts/build-cli.sh'), ['--output', cli], 60000);
     await pinSampleCLI(mod, cli);
@@ -204,7 +204,7 @@ async function start(smoke = false) {
     );
     console.log('Try demo → New branch → base available → test/new → Cmd+Enter.');
     console.log('Existing-branch choices include local available and remote origin/remote-only.');
-    console.log(`Stop: pnpm run test:app stop ${root}`);
+    console.log(`Stop: mise run test:app -- stop ${root}`);
     console.log(`Log: ${join(root, 'app.log')}`);
   } catch (error) {
     if (child?.pid) {
@@ -243,7 +243,7 @@ try {
     }
     await stop(root, metadata);
     console.log(`Stopped isolated test app/core. Test files preserved at ${root}`);
-  } else throw new Error('Usage: pnpm run test:app [--smoke | stop TEST_DIRECTORY]');
+  } else throw new Error('Usage: mise run test:app [-- --smoke | -- stop TEST_DIRECTORY]');
 } catch (error) {
   console.error(error.message);
   process.exitCode = 1;

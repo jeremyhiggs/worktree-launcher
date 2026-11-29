@@ -8,24 +8,24 @@ You need:
 
 - [Herdr for macOS](https://herdr.dev/download/), with `herdr-app` and [Herdr Core (`hc`)](https://github.com/herdrdev/herdr-core#install) available in your terminal.
 - Git, already available on your Mac. On Linux, install it through your system package manager if needed.
-- [mise](https://mise.jdx.dev/getting-started.html), activated in your shell. The repository declares Go, Node, pnpm, and Worktrunk in `mise.toml`.
+- [mise](https://mise.jdx.dev/getting-started.html), activated in your shell. The repository declares Go, Node, and Worktrunk in `mise.toml`.
 
 Download or clone this repository. In your terminal, change into its directory, then run:
 
 ```sh
 mise trust
 mise install
-pnpm run install:cli
-pnpm run install:herdr
+mise run install:cli
+mise run install:herdr
 ```
 
-`mise install` installs the declared tools, including the tested build, installer, and validation tools. With mise activated, run pnpm commands directly. No npm dependency installation is required.
+`mise install` installs the declared tools, including the tested build, installer, and validation tools. Run the installer tasks through mise.
 
 The installed launcher needs Git, [Worktrunk](https://worktrunk.dev/) (`wt`), and `hc` on each target machine. `mise install` is enough for commands inside this checkout. For launches elsewhere, those commands must also be available in that environment. Verify `wt --version` and `hc --version` in a Herdr terminal. No global setup is needed if they already work.
 
 If `wt` is unavailable outside this checkout, an optional personal default is `mise use --global worktrunk@latest`. Project settings select tool versions only inside their directory tree. See [mise shell setup](https://mise.jdx.dev/getting-started.html#activate-mise) for activation and shims. `mise exec --` is an alternative for an unactivated shell, not a required prefix.
 
-Mise supports `latest` and version prefixes, but [not minimum-version ranges](https://mise.jdx.dev/dev-tools/versions). The repository keeps exact tested versions for reproducible development and CI. Node 24 or newer and pnpm 11.x are the installer requirements. The current stable Worktrunk release can serve as the runtime dependency.
+Mise supports `latest` and version prefixes, but [not minimum-version ranges](https://mise.jdx.dev/dev-tools/versions). The repository keeps exact tested versions for reproducible development and CI. The mod installer requires Node 24 or newer. The current stable Worktrunk release can serve as the runtime dependency.
 
 Herdr Core stays managed by Herdr or your existing installation. The launcher uses `hc` from PATH; this mise configuration does not install another copy. The registry's `herdr` tool is the separate TUI, not Herdr Core.
 
@@ -35,7 +35,7 @@ Avoid editing project roots or keybindings while the installer runs. It checks f
 
 For testing an installer from a locally built archive, see [Build and test packages locally](packages.md).
 
-Open Herdr's command palette with **⌘⇧P** and choose **Worktree Launcher: Launch Panel…**. If **⌘⇧G** is already assigned, install with `pnpm run install:herdr --no-shortcut` to keep that binding. You can also open the launcher from your terminal:
+Open Herdr's command palette with **⌘⇧P** and choose **Worktree Launcher: Launch Panel…**. If **⌘⇧G** is already assigned, install with `mise run install:herdr -- --no-shortcut` to keep that binding. You can also open the launcher from your terminal:
 
 ```sh
 herdr-app do mod.open --name worktree-launcher
@@ -65,10 +65,10 @@ Herdr applies keybinding changes immediately. No restart is necessary. If you se
 
 Key names use `cmd`, `ctrl`, `alt` (Option), and `shift`, joined with hyphens. Bindings in `terminal` or `layout:<name>` override the same combination in `global`.
 
-To install without the default shortcut, use `pnpm run install:herdr --no-shortcut`. For later updates, use:
+To install without the default shortcut, use `mise run install:herdr -- --no-shortcut`. For later updates, use:
 
 ```sh
-pnpm run install:herdr --no-shortcut
+mise run install:herdr -- --no-shortcut
 ```
 
 This preserves your custom binding and prevents the installer from adding **⌘⇧G** again.
@@ -77,14 +77,14 @@ This preserves your custom binding and prevents the installer from adding **⌘�
 
 `worktree-launcher` runs on Linux and macOS. It needs Git, [Worktrunk](https://worktrunk.dev/) (`wt`), and `hc` on that machine.
 
-The installed command is a standalone executable. It needs no Node, Bun, pnpm, or npm packages. The desktop app can stay closed.
+The installed command is a standalone executable. It runs directly as a Go executable. The desktop app can stay closed.
 
 To build and install from this repository, use its mise toolchain:
 
 ```sh
 mise trust
 mise install
-pnpm run install:cli
+mise run install:cli
 ```
 
 Go is a build tool only. The CLI uses the Go standard library without third-party Go modules. The installer places one executable at `~/.local/bin/worktree-launcher`. Add `~/.local/bin` to your `PATH` if necessary. No npm dependency installation is required.
@@ -98,12 +98,12 @@ The desktop UI delegates discovery, Git operations, program detection, and sessi
 To install an existing binary without build tools, run:
 
 ```sh
-pnpm run install:cli --binary ./dist/worktree-launcher
+mise run install:cli -- --binary ./dist/worktree-launcher
 ```
 
-To build without installation, run `pnpm run build:cli`. The output is `dist/worktree-launcher` for your platform.
+To build without installation, run `mise run build:cli`. The output is `dist/worktree-launcher` for your platform.
 
-To rebuild and update the installed command, run `pnpm run install:cli` again. `--binary FILE` installs an executable you already built. The [local package guide](packages.md) covers testing an installer without Node or pnpm.
+To rebuild and update the installed command, run `mise run install:cli` again. `--binary FILE` installs an executable you already built. The [local package guide](packages.md) covers testing an installer without Node or mise.
 
 ### Choose the canonical checkout
 
@@ -375,8 +375,8 @@ The UI follows Herdr's light or dark theme, including system appearance when Her
 From an updated copy of this repository, run:
 
 ```sh
-pnpm run install:cli
-pnpm run install:herdr
+mise run install:cli
+mise run install:herdr
 ```
 
 If you use a custom shortcut, add `--no-shortcut` to preserve it without restoring the default binding.

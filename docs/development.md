@@ -4,44 +4,51 @@ For user instructions, see the [README](../README.md). The [validation report](v
 
 ## Set up
 
-`mise.toml` declares Go, Worktrunk, Node, pnpm, and all validation tools. Exact versions provide the same baseline locally and in CI.
+`mise.toml` declares Go, Worktrunk, Node, Lua, and the other validation tools. Exact versions provide the same baseline locally and in CI.
 
-Use the existing Git and zsh on macOS. On Linux, install them if needed. With mise activated, install the declared tools:
+Use the existing Git and zsh on macOS. The mise Lua installer also needs a C compiler and `make`. On Ubuntu, install `git`, `zsh`, `build-essential`, `pkg-config`, and `libreadline-dev` before installing the tools. Install the [Fyne graphics development packages](https://docs.fyne.io/started/quick/) to build and audit the Linux Rex panel. With mise activated, install the declared tools:
 
 ```sh
 mise trust
 mise install
-pnpm install
 ```
 
-Run pnpm directly with mise activated. An unactivated shell can prefix commands with `mise exec --`. Project tools apply inside this checkout. An installed launcher still needs Git, `wt`, and `hc` on PATH wherever it runs. Personal global defaults are optional if these commands are already available.
+Run development and installation commands through `mise run`. Project tools apply inside this checkout. An installed launcher still needs Git, `wt`, and `hc` on PATH wherever it runs. Personal global defaults are optional if these commands are already available.
 
-Mise accepts version prefixes and `latest`, but not `>=` tool-version ranges. These pins are the tested development baseline. The mod installer accepts Node 24 or newer and pnpm 11.x. Herdr.app and Herdr Core remain separate installations.
+Mise accepts version prefixes and `latest`, but not `>=` tool-version ranges. These pins are the tested development baseline. The mod installer accepts Node 24 or newer. Herdr.app and Herdr Core remain separate installations.
 
 Use the existing `hc` from PATH. The project does not manage a second Herdr Core installation or change its updater. Automated session tests use protocol fixtures; native checks use an explicitly selected isolated core.
 
 ## Check changes
 
-Use the pnpm commands below. GitHub workflows call the same underlying scripts:
+Use the commands below. GitHub workflows call the same underlying validation scripts:
 
 | Command | Checks or output |
 | --- | --- |
-| `pnpm run build:cli` | Standalone executable in `dist/` |
-| `pnpm run format` | Format JavaScript, TypeScript, and JSON with Biome, Go with gofmt, and shell scripts with shfmt |
-| `pnpm run format:check` | Reject formatting drift without changing files |
-| `pnpm run lint` | Formatting checks, Biome lint, Go vet, JavaScript syntax, ShellCheck, and actionlint |
-| `pnpm run deps:check` | pnpm audit at moderate severity or higher, then govulncheck for Go code |
-| `pnpm run security` | Redacted Gitleaks scan of committed history, then dependency checks |
-| `pnpm test` | Go tests with the race detector, then all Node tests |
-| `pnpm run validate` | Lint, security checks, tests, and the standalone CLI build |
-| `pnpm run package` | Four CLI archives, a desktop mod archive, and SHA256SUMS in `dist/packages/` |
-| `pnpm run test:package` | Verify archive checksums, install an extracted CLI, and run the packaged mod's install-script help |
+| `mise run build` | Build the standalone CLI and the Rex panel for the current host |
+| `mise run build:cli` | Standalone CLI with both adapters and the shared worktree package in `dist/worktree-launcher` |
+| `mise run build:rex` | Native Rex panel in `dist/rex/`. Builds `WorktreeLauncherPanel` with the macOS 26 SDK or newer, or a Fyne-enabled `worktree-launcher` on Linux. |
+| `mise run format` | Format JavaScript, TypeScript, and JSON with Biome, Go with gofmt, and shell scripts with shfmt |
+| `mise run format:check` | Reject formatting drift without changing files |
+| `mise run lint` | Run `go mod tidy` to synchronize `go.mod` and `go.sum`, then run the lint checks |
+| `mise run lint:check` | Check formatting, Go module consistency, Go vet, Biome lint, JavaScript and Rex Lua syntax, ShellCheck, actionlint, and Swift types on macOS |
+| `mise run typecheck:swift` | Type-check the Rex SwiftUI panel and its screenshot build (macOS 26 SDK or newer) |
+| `mise run audit:deps` | Scan Go code and dependencies with govulncheck, including the Fyne build on Linux |
+| `mise run audit` | Redacted Gitleaks scan of committed history, then dependency checks |
+| `mise run test` | All automated tests across the workspace. Runs Go tests with the race detector, then Node tests, including CLI integration tests. |
+| `mise run validate` | Run `lint:check`, audit, test, and build for the current host |
+| `mise run package` | Four CLI archives, a desktop mod archive, and SHA256SUMS in `dist/packages/` |
+| `mise run test:package` | Verify archive checksums, install an extracted CLI, and run the packaged mod's install-script help |
 
 Packaging supports `--output DIRECTORY`. It includes only distribution files; personal configuration, recovery records, generated API files, and screenshot fixtures are excluded.
 
-CI runs `scripts/validate.sh` on Linux and macOS for pushes, pull requests, and manual runs. Both runners check formatting, lint, secrets, dependencies, tests, and the CLI build. On the same events the Linux package job builds four CLI archives and the Herdr mod archive, verifies the extracted installers and checksums, and uploads them as a workflow artifact.
+If `lint:check` prints a diff for `go.mod` or `go.sum`, run `mise run lint` and review the changes.
 
-CI uses full-history checkouts without retained credentials. The weekly validation starts on Monday at 00:00 UTC. All workflow actions use full commit SHA pins. Biome, shfmt, ShellCheck, actionlint, Gitleaks, and govulncheck have exact versions in `mise.toml`.
+CI runs `mise run validate` on Ubuntu 24.04 and macOS 26 for pushes, pull requests, and manual runs. Both runners check formatting, lint, secrets, dependencies, and tests, and build the CLI and the host's Rex panel. macOS also type-checks the SwiftUI screenshot build. Linux also audits the Fyne build for reachable vulnerabilities.
+
+On those same events, the Linux package job builds four CLI archives and the Herdr mod archive, verifies the extracted installers and checksums, and uploads them as a workflow artifact.
+
+CI uses full-history checkouts without retained credentials. The weekly validation starts on Monday at 00:00 UTC. All workflow actions use full commit SHA pins. Lua, Biome, shfmt, ShellCheck, actionlint, Gitleaks, and govulncheck have exact versions in `mise.toml`.
 
 Missing tools and scanner errors fail validation. Gitleaks findings fail the scan, with matched secrets redacted. It scans committed history, including the code checked out by CI. It does not scan uncommitted files.
 
@@ -50,20 +57,10 @@ Govulncheck fails for vulnerabilities reachable from this code; module-only advi
 For complete local validation, run:
 
 ```sh
-pnpm run validate
+mise run validate
 ```
 
-Use `pnpm run test:js` for only the Node suite. `pnpm run build` is an alias for `pnpm run build:cli`.
-
-## pnpm policy
-
-The repository keeps pnpm 11.28.6 pinned. `pnpm-workspace.yaml` enforces engines and sets `frozenLockfile: true`. Plain `pnpm install` fails for a missing or outdated lockfile, locally and in CI. New package releases wait seven days before installation. Exotic transitive sources are blocked. Dependency build scripts are denied by default. Unapproved builds fail installation.
-
-If a dependency needs a build script, review its installed version. Add only an exact-version entry to `allowBuilds`. Release-age exceptions also require exact reviewed versions. Do not use broad exceptions or disable the policy to make installation pass.
-
-After policy or manifest changes, clear generated install state. Run `pnpm install --no-frozen-lockfile`, then a clean `pnpm install`. The explicit override updates the lockfile when needed. Preserve unrelated local files. CI uses plain `pnpm install` and the committed frozen policy.
-
-There are no npm dependencies. `package.json` supplies ES-module settings and development commands for the JavaScript mod, tests, and installer. It is not required to run the Go executable.
+`mise run test` needs Go, Node, Git, Worktrunk, and zsh on PATH. The Node tests live in `apps/cli/tests/` and `apps/herdr/tests/`. The release planner has a test alongside it in `scripts/`. The JavaScript code uses Node built-ins and has no npm dependencies to install.
 
 For the tested worktree cases and CI limits, see the [scenario matrix](validation/worktree-launcher.md#automated-worktree-scenarios).
 
@@ -74,7 +71,7 @@ For package contents and installation, see [Install a package](packages.md).
 Tests use disposable Git repositories, real Worktrunk, and core/app protocol fixtures. They need no live Herdr instance. Native mod loading remains a separate macOS check:
 
 ```sh
-herdr-app check mods/worktree-launcher
+herdr-app check apps/herdr/mod
 ```
 
 That check validates initial loading, not the full interactive workflow. Biome checks JavaScript and TypeScript syntax and lint rules. There are no handwritten TypeScript sources or a separate type checker. Generated declaration files are excluded from formatting and linting.
@@ -94,8 +91,8 @@ Both tasks build the current CLI and use disposable Git checkouts. They verify w
 ## Open an isolated test app
 
 ```sh
-pnpm run build:cli
-pnpm run test:app
+mise run build:cli
+mise run test:app
 ```
 
 This command copies the current mod and creates two sample projects, `demo` and `other-demo`. It opens the launcher automatically.
@@ -107,7 +104,7 @@ For a new branch, select `demo`, choose base `available`, and enter `test/new`. 
 The command prints a stop command with the temporary directory:
 
 ```sh
-pnpm run test:app stop /path/printed/by/the/launcher
+mise run test:app -- stop /path/printed/by/the/launcher
 ```
 
 This stops only the test app and core. It preserves files and logs for inspection.
@@ -143,10 +140,10 @@ After creation, the capture opens a tab for the new worktree inside the primary 
 
 The script stops its app and core and prints the sample directory for inspection. It activates the sample window and skips the welcome screen and release notes.
 
-The existing pnpm command writes directly to `docs/screenshots/`. Use it to refresh the Herdr README images:
+`mise run screenshots` writes directly to `docs/screenshots/`. Use it to refresh the Herdr README images:
 
 ```sh
-pnpm run screenshots
+mise run screenshots
 ```
 
 ### Rex
@@ -159,14 +156,19 @@ Review every image before committing. Check the form, menu contents, sidebar, te
 
 | File | Responsibility |
 | --- | --- |
-| `mods/worktree-launcher/main.js` | Native overlay and keyboard controls |
-| `mods/worktree-launcher/model.js` | Form state, opening, and recovery |
-| `mods/worktree-launcher/cli.js` | JSON client; UI routing to the selected machine |
-| `cmd/worktree-launcher/` | Go CLI, discovery, worktrees, naming, and core sessions |
+| `apps/herdr/mod/main.js` | Native overlay and keyboard controls |
+| `apps/herdr/mod/model.js` | Form state, opening, and recovery |
+| `apps/herdr/mod/cli.js` | JSON client; UI routing to the selected machine |
+| `apps/cli/` | Go executable, argument parsing, and command dispatch |
+| `apps/herdr/` | Herdr CLI workflow, Core integration, and desktop mod |
+| `apps/rex/` | Rex Lua actions, Go adapter, and SwiftUI and Fyne panels |
+| `apps/rex/build.mjs` | Build the host's Rex panel for development and installation |
+| `apps/rex/macos/build-panel.mjs` | Compile or type-check the SwiftUI panel and its screenshot variant |
+| `packages/worktree/` | Shared Git discovery, planning, Worktrunk creation, and agent arguments |
 | `scripts/build-cli.sh` | Build the standalone Go CLI |
 | `scripts/install-cli.sh` | Install the standalone binary, or build it with Go first |
-| `mods/worktree-launcher/config.js` | Saved project roots |
-| `mods/worktree-launcher/journal.js` | Recovery records, conflict matching, and stale-write protection |
+| `apps/herdr/mod/config.js` | Saved project roots |
+| `apps/herdr/mod/journal.js` | Recovery records, conflict matching, and stale-write protection |
 | `scripts/install-mod.mjs` | Copy, native check, and shortcut merge |
 | `scripts/test-app.mjs` | Interactive sample app |
 | `scripts/capture-screenshots.mjs` | Herdr screenshots in a disposable app profile |
@@ -175,6 +177,8 @@ Review every image before committing. Check the form, menu contents, sidebar, te
 The installer distributes the mod's README with its code. Keep that guide self-contained. Repository-only images and guides belong in the root README.
 
 ## Release
+
+`mise run package` builds local archives and checksums for testing. The GitHub release job tags the tested source and publishes the changelog notes. GitHub provides the source downloads for that tag.
 
 1. Increase the stable version in `package.json`.
 2. Add a nonempty `## VERSION` section to [CHANGELOG.md](../CHANGELOG.md). GitHub uses that section as the release notes.
@@ -188,15 +192,15 @@ Rerun the version-bump workflow after a transient failure. The publisher can reu
 
 The default CLI build uses the Go standard library. Herdr and Rex both call this executable. The optional Fyne panel build uses the version pinned in `go.mod`.
 
-Run `mise install` for the pinned toolchain, then `pnpm run build:cli`. The output is `dist/worktree-launcher`. It needs no Go or Node runtime. Runtime dependencies are `git`, `wt`, and `hc`.
+Run `mise install` for the pinned toolchain, then `mise run build:cli`. The output is `dist/worktree-launcher`. It needs no Go or Node runtime. Runtime dependencies are `git`, `wt`, and `hc`.
 
 For another platform, set Go's build variables:
 
 ```sh
-GOOS=linux GOARCH=amd64 pnpm run build:cli --output dist/worktree-launcher-linux-amd64
+GOOS=linux GOARCH=amd64 mise run build:cli -- --output dist/worktree-launcher-linux-amd64
 ```
 
-Build outputs are ignored. Node and pnpm remain development tools for the UI tests and mod installation. CLI tests build the actual Go executable and use real Git/Worktrunk with a core protocol fixture. Go tests cover Git safety and core session matching.
+Build outputs are ignored. Node remains a development tool for the UI tests and mod installation. CLI tests build the actual Go executable and use real Git/Worktrunk with a core protocol fixture. Go tests cover Git safety and core session matching.
 
 Standalone commands require `HC_SOCKET` or `HC_SESSION`. The UI reads `core_id` from the context API and supplies it in creation and opening requests. The CLI checks that the running core still has that ID, including when environment selectors are absent. A mismatched ID fails before mutation.
 

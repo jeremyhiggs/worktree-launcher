@@ -1,0 +1,74 @@
+package rex
+
+import (
+	"bytes"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"worktree-launcher/packages/testfixture"
+	"worktree-launcher/packages/worktree"
+)
+
+func TestRexPanelRejectsChangedDestination(t *testing.T) {
+	f := testfixture.Setup(t)
+	payload, err := json.Marshal(map[string]any{
+		"operation": "panel-open", "action": "existing", "path": f.Repo, "ref": "refs/heads/main",
+		"request": map[string]string{"path": filepath.Join(f.Home, "previous-preview")},
+		"panel":   map[string]string{"instance_id": "test", "session_id": "test", "rex": "/missing-rex"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = API(bytes.NewReader(payload))
+	if err == nil || !strings.Contains(err.Error(), "destination changed") {
+		t.Fatalf("panel must reject the stale preview before calling Rex: %v", err)
+	}
+}
+
+func TestRexWorktreeBackendWithoutHerdr(t *testing.T) {
+	f := testfixture.Setup(t)
+	t.Setenv("HC_SOCKET", "")
+	t.Setenv("HC_SESSION", "")
+	t.Setenv("HERDR_WORKTREE_ROOT", "/missing-herdr-worktree-root")
+	if err := os.WriteFile(filepath.Join(f.Repo, "dirty.txt"), []byte("preserve me"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	before := f.Git(t, "status", "--porcelain")
+	in := worktree.Input{Operation: "plan", Action: "new", Path: f.Repo, Name: "feature/rex"}
+	value, err := api(in, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan := value.(worktree.Request)
+	if plan.Ref != "refs/heads/main" || plan.Path != filepath.Join(f.Home, ".rex", "worktrees", "sample", "feature-rex") {
+		t.Fatalf("unexpected Rex plan: %+v", plan)
+	}
+	if _, err := os.Lstat(plan.Path); !os.IsNotExist(err) {
+		t.Fatalf("planning created the checkout: %v", err)
+	}
+	value, err = api(worktree.Input{Operation: "create", Request: plan, Launch: worktree.Launch{Key: "shell"}}, nil)
+	if err != nil || value.(worktree.Result).Kind != "created" || !value.(worktree.Result).WorktreeCreated || value.(worktree.Result).Error != "" {
+		t.Fatalf("Rex creation failed: %+v, %v", value, err)
+	}
+	if got := f.Git(t, "status", "--porcelain"); got != before || f.Git(t, "symbolic-ref", "HEAD") != "refs/heads/main" {
+		t.Fatalf("primary checkout changed: %s", got)
+	}
+	value, err = api(worktree.Input{Operation: "plan", Action: "existing", Path: f.Repo, Ref: "feature/rex"}, nil)
+	if err != nil || !value.(worktree.Request).Reuse || value.(worktree.Request).Path != plan.Path {
+		t.Fatalf("existing Rex checkout was not reused: %+v, %v", value, err)
+	}
+	value, err = api(worktree.Input{Operation: "create", Request: value.(worktree.Request), Launch: worktree.Launch{Key: "shell"}}, nil)
+	if err != nil || value.(worktree.Result).Kind != "created" || value.(worktree.Result).WorktreeCreated {
+		t.Fatalf("Rex reuse must not report a new worktree: %+v, %v", value, err)
+	}
+	value, err = api(worktree.Input{Operation: "selection", Path: plan.Path, Explicit: true}, nil)
+	if err != nil || value.(map[string]any)["checkout"] != plan.Path {
+		t.Fatalf("linked checkout path was lost: %+v, %v", value, err)
+	}
+	if _, err = api(worktree.Input{Operation: "open", Request: plan}, nil); err == nil {
+		t.Fatal("Rex route exposed the Herdr open operation")
+	}
+}

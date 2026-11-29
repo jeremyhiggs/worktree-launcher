@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-15]
+        os: [ubuntu-24.04, macos-26]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
@@ -27,15 +27,14 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b # v5
-      - name: Install shell test prerequisite
+      - name: Install shell, Lua, and Rex panel prerequisites
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install --yes zsh
-      - run: pnpm install
-      - name: Format, lint, security, dependency checks, tests, and build
-        run: ./scripts/validate.sh
+          sudo apt-get install --yes zsh build-essential pkg-config libreadline-dev libgl1-mesa-dev xorg-dev libwayland-dev libxkbcommon-dev
+      - uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b # v5
+      - name: Lint, audit, test, and build
+        run: mise run validate
 
   package:
     if: github.event_name != 'schedule'
@@ -50,6 +49,8 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b # v5
+        with:
+          install_args: go node
       - name: Detect a version bump
         id: release
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -57,9 +58,9 @@ jobs:
           BEFORE_SHA: ${{ github.event.before }}
         run: node scripts/release-plan.mjs
       - name: Build CLI and Herdr mod archives
-        run: ./scripts/package.sh
+        run: mise run package
       - name: Verify checksums and extracted installers
-        run: ./scripts/test-package.sh
+        run: mise run test:package
       - name: Upload packages and checksums
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
