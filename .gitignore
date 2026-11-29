@@ -5,5 +5,4 @@ apps/herdr/mod/config.json
 apps/herdr/mod/gpui-kit.d.ts
 apps/herdr/mod/jsconfig.json
 node_modules/
-.pnpm-store/
 dist/

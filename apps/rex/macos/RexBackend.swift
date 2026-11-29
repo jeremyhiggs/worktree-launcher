@@ -122,11 +122,7 @@ struct RexBackend: Sendable {
     }
 
     func selection(path: String, explicit: Bool = false) async throws -> RexSelection {
-        do {
-            return try await call(.init(operation: "selection", path: path, explicit: explicit), as: RexSelection.self)
-        } catch is BackendError where !explicit && context.projectRoot != nil {
-            return try await call(.init(operation: "selection", path: path, explicit: true), as: RexSelection.self)
-        }
+        try await call(.init(operation: "selection", path: path, explicit: explicit), as: RexSelection.self)
     }
 }
 

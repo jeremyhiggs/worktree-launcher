@@ -106,6 +106,10 @@ func api(in worktree.Input, panel *rexPanelOptions) (any, error) {
 			in.Config.ProjectRoot = ""
 		}
 		value, err := worktree.Query(in)
+		if err != nil && in.Config.ProjectRoot != "" {
+			in.Config.ProjectRoot = ""
+			value, err = worktree.Query(in)
+		}
 		if err != nil {
 			return nil, err
 		}

@@ -28,6 +28,39 @@ func TestRexPanelRejectsChangedDestination(t *testing.T) {
 	}
 }
 
+func TestRexCheckoutSelection(t *testing.T) {
+	f := testfixture.Setup(t)
+	projectRoot := filepath.Dir(f.Repo)
+	for _, test := range []struct {
+		name, root, label string
+		manual, explicit  bool
+	}{
+		{name: "current checkout in project root", root: projectRoot, label: filepath.Base(f.Repo)},
+		{name: "current checkout outside project root", root: f.Home, label: f.Project.Label, explicit: true},
+		{name: "manual checkout", root: projectRoot, label: f.Project.Label, manual: true, explicit: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			value, err := api(worktree.Input{
+				Operation: "selection",
+				Path:      f.Repo,
+				Config:    worktree.Config{ProjectRoot: test.root},
+				Explicit:  test.manual,
+			}, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			selection := value.(map[string]any)
+			project := selection["project"].(worktree.Project)
+			if project.Label != test.label || project.Explicit != test.explicit {
+				t.Fatalf("unexpected project: %+v", project)
+			}
+			if selection["checkout"] != f.Repo || selection["ref"] != "refs/heads/main" {
+				t.Fatalf("unexpected checkout or ref: %+v", selection)
+			}
+		})
+	}
+}
+
 func TestRexWorktreeBackendWithoutHerdr(t *testing.T) {
 	f := testfixture.Setup(t)
 	t.Setenv("HC_SOCKET", "")

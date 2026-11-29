@@ -223,7 +223,6 @@ async function main() {
       'Rex already loads a manually registered Worktree Launcher. Remove that registration before installing.',
     );
   const options = { ...previous };
-  delete options.panel;
   for (const setting of settings) {
     const value = values[setting];
     if (value === undefined) continue;

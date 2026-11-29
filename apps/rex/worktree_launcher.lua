@@ -167,9 +167,7 @@ return function(config)
   local function current_selection(ctx, host_id)
     local cwd = current_directory(ctx, host_id)
     if not cwd then return nil end
-    local selected = request("selection", { path = cwd })
-    if selected or not config.project_root then return selected end
-    return request("selection", { path = cwd, explicit = true })
+    return request("selection", { path = cwd })
   end
 
   local function enter_checkout()
@@ -550,6 +548,4 @@ return function(config)
     if next(args) then return automate(ctx, host_id, "existing", args) end
     return interactive(ctx, host_id, "existing")
   end)
-
-  if config.shortcut then rex.bind(config.shortcut, "worktrees_launch") end
 end
