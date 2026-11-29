@@ -4,7 +4,7 @@ For user instructions, see the [README](../README.md). The [validation report](v
 
 ## Set up
 
-`mise.toml` declares Go, Worktrunk, Node, Lua, and the other validation tools. Exact versions provide the same baseline locally and in CI.
+`mise.toml` declares Go, Worktrunk, Node, Lua, and the other validation tools. `mise.lock` records the resolved versions and available artifact checksums for macOS and Linux on x64 and arm64. Plain `mise install` enforces the project lockfile. This setup is verified with mise 2026.11.14.
 
 Use the existing Git and zsh on macOS. The mise Lua installer also needs a C compiler and `make`. On Ubuntu, install `git`, `zsh`, `build-essential`, `pkg-config`, and `libreadline-dev` before installing the tools. Install the [Fyne graphics development packages](https://docs.fyne.io/started/quick/) to build and audit the Linux Rex panel. With mise activated, install the declared tools:
 
@@ -12,6 +12,8 @@ Use the existing Git and zsh on macOS. The mise Lua installer also needs a C com
 mise trust
 mise install
 ```
+
+When changing a tool version in `mise.toml`, refresh the lockfile with `mise lock` and verify it with `mise lock --check`. Keep `.nvmrc` on the same version as the mise Node pin.
 
 Run development and installation commands through `mise run`. Project tools apply inside this checkout. An installed launcher still needs Git, `wt`, and `hc` on PATH wherever it runs. Personal global defaults are optional if these commands are already available.
 

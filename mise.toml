@@ -1,3 +1,9 @@
+[tool_config]
+locked = true
+
+[settings]
+lockfile_platforms = ["linux-x64", "linux-arm64", "macos-x64", "macos-arm64"]
+
 [tools]
 # Tested source-build and desktop-installer versions. `mise install` installs
 # these plus the development tools below. mise does not support >= ranges.
