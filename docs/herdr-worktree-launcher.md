@@ -35,7 +35,11 @@ Avoid editing project roots or keybindings while the installer runs. It checks f
 
 For testing an installer from a locally built archive, see [Build and test packages locally](packages.md).
 
-Open Herdr's command palette with **⌘⇧P** and choose **Worktree Launcher: Launch Panel…**. If **⌘⇧G** is already assigned, install with `mise run install:herdr -- --no-shortcut` to keep that binding. You can also open the launcher from your terminal:
+Open Herdr's command palette with **⌘⇧P** and choose **Worktree Launcher: Launch Panel…**. If **⌘⇧G** is already assigned, install with `mise run install:herdr -- --no-shortcut` to keep that binding.
+
+![Herdr command palette filtered to the Worktree Launcher launch panel command](screenshots/herdr-command-palette.png)
+
+Run this command to open the launcher from a terminal.
 
 ```sh
 herdr-app do mod.open --name worktree-launcher
