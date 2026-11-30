@@ -126,6 +126,28 @@ mise run screenshots:rex
 
 The tasks build the CLI from this checkout and save the PNGs in `.artifacts/screenshots/herdr/` and `.artifacts/screenshots/rex/`. Pass `-- --output DIRECTORY` to select another destination.
 
+### Command palette capture onboarding
+
+**Install and open the signed [Peekaboo.app](https://github.com/openclaw/Peekaboo/releases/tag/v4.9.10) before running a palette capture.** The app handles macOS permission onboarding and hosts the Bridge used by the scripts. `mise -E capture install` installs the matching CLI and the FFmpeg movie encoder.
+
+Grant Screen Recording and Accessibility to Peekaboo.app. Open the app before capturing and quit it when finished. Run the capture tasks from the checkout with the Mac display unlocked.
+
+To check permissions from the terminal, run `mise -E capture exec -- peekaboo permissions status`. This uses the version pinned by the project.
+
+```sh
+mise -E capture install
+mise -E capture run screenshots:palette:herdr
+mise -E capture run screenshots:palette:rex
+```
+
+Add `-- --output DIRECTORY` to change where the PNG files are saved. The capture environment and tasks are local to macOS and do not run in CI. The palette tasks launch disposable app copies in the background and leave the active window alone. If an app needs focus to open its palette, run the task with `-- --foreground` when you can switch away from your current window.
+
+Add `-- --record` for a silent MP4 alongside the PNG. The clip shows the unfiltered palette followed by the filtered results. Start navigating those results when the task says it is recording, and keep the demo palette open for the rest of the clip. Each frame comes from the same window, even when Rex resizes the palette.
+
+Rex's palette search supports Accessibility input. If a palette field does not support it, the task uses Event Synthesizing when Peekaboo has that optional grant. Otherwise it waits for you to enter `Worktree Launcher` in the isolated app window.
+
+The Herdr task starts a fresh app profile, a private Herdr Core socket, and sample checkouts. The Rex task launches a separate app copy in the same macOS login with its own configuration, state, and server socket. It verifies the app PID on that server before opening the palette. Both tasks require the signed Peekaboo.app Bridge and target the disposable window by process and window ID. Run one capture at a time.
+
 ### Herdr
 
 Install `herdr-app` and `hc` before capturing. The task creates a separate app profile and Core server with sample repositories and a clean shell profile. A sample driver selects fields in the launcher and captures new branches, remote fetch, existing branches, fresh tabs, available programs, and the resulting shell space. It uses the CLI built for that run.
@@ -150,7 +172,7 @@ mise run screenshots
 
 ### Rex
 
-The task requires the macOS 26 SDK or newer. It builds the SwiftUI launcher and opens it with a sample repository, first on `main` and then in a linked worktree on `feature/pagination`. The test build captures its own window after the project and branch appear. It saves `rex-launcher.png` and `current-checkout.png`, then closes the windows and removes the fixtures. This captures the standalone panel and its toolbar. Capturing Rex's command palette would require desktop Screen Recording and Accessibility access.
+The panel task requires the macOS 26 SDK or newer. It builds the SwiftUI launcher and opens it with a sample repository, first on `main` and then in a linked worktree on `feature/pagination`. The test build captures its own window after the project and branch appear. It saves `rex-launcher.png` and `current-checkout.png`, then closes the windows and removes the fixtures. Follow the [palette capture onboarding](#command-palette-capture-onboarding) to capture Rex's command palette.
 
 Review every image before committing. Check the form, menu contents, sidebar, terminal, and visible paths. Screenshots demonstrate rendering and programmatic integration, not physical keyboard routing.
 

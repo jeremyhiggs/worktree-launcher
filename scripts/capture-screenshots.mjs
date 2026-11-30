@@ -4,14 +4,26 @@ import { parseArgs, promisify } from 'node:util';
 import { resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
+import { acquireCaptureDesktop, capturePalette, copyCaptureApp } from './peekaboo-capture.mjs';
 import { clearGitEnvironment, pinSampleCLI } from './sample-cli.mjs';
 
 if (Number.parseInt(process.versions.node, 10) < 24) throw new Error('Node.js 24 or newer is required.');
 const repository = fileURLToPath(new URL('..', import.meta.url));
 const execute = promisify(execFile);
-const { values } = parseArgs({ options: { output: { type: 'string' } } });
+const { values } = parseArgs({
+  options: {
+    output: { type: 'string' },
+    palette: { type: 'boolean' },
+    foreground: { type: 'boolean' },
+    record: { type: 'boolean' },
+  },
+});
+if (values.foreground && !values.palette) throw new Error('--foreground requires a palette capture.');
+if (values.record && !values.palette) throw new Error('--record requires a palette capture.');
 const root = await realpath(await mkdtemp('/tmp/wld-'));
-const output = resolve(values.output ?? join(repository, 'docs/screenshots'));
+const output = resolve(
+  values.output ?? join(repository, values.palette ? '.artifacts/screenshots/herdr' : 'docs/screenshots'),
+);
 const cli = join(root, 'worktree-launcher');
 const env = {
   ...process.env,
@@ -47,6 +59,7 @@ async function waitFor(read, predicate, label) {
 }
 let launched = false,
   sampleApp;
+const capture = values.palette ? await acquireCaptureDesktop() : null;
 try {
   await Promise.all(
     ['home', 'shell', 'projects/acme', 'remotes', 'config', 'data', 'state', 'run', 'app/data'].map((path) =>
@@ -96,9 +109,17 @@ try {
   await copyFile(join(mod, 'main.js'), join(mod, 'launcher.js'));
   await copyFile(join(repository, 'scripts/fixtures/screenshot-launcher.js'), join(mod, 'main.js'));
   await app(['check', mod]);
+  const sampleBinary = capture
+    ? await copyCaptureApp(
+        '/Applications/Herdr.app',
+        join(root, 'Herdr Capture Demo.app'),
+        'org.worktree-launcher.herdr-demo',
+        values.foreground,
+      )
+    : 'herdr-app';
   const log = await open(join(root, 'app.log'), 'a');
   try {
-    const child = spawn('herdr-app', [], { cwd: root, env, detached: true, stdio: ['ignore', log.fd, log.fd] });
+    const child = spawn(sampleBinary, [], { cwd: root, env, detached: true, stdio: ['ignore', log.fd, log.fd] });
     sampleApp = child;
     await new Promise((resolve, reject) => {
       child.once('spawn', resolve);
@@ -124,6 +145,37 @@ try {
   const spaces = JSON.parse(await app(['ls'])),
     terminals = JSON.parse(await run('hc', ['ls']));
   if (spaces.spaces.length || terminals.terminals.length) throw new Error('Expected an empty sample app/core.');
+  if (values.palette) {
+    await capturePalette({
+      app: sampleApp,
+      root,
+      output,
+      name: 'herdr-command-palette',
+      foreground: values.foreground,
+      record: values.record,
+      canType: capture.canType,
+      open: () => app(['do', 'app.palette']),
+    });
+  } else await captureScenes();
+} finally {
+  if (launched) {
+    for (const [binary, args] of [
+      ['herdr-app', ['do', 'app.quit']],
+      ['hc', ['server', 'stop']],
+    ]) {
+      try {
+        await run(binary, args, 5000);
+      } catch (error) {
+        console.error(`Sample shutdown: ${error.message}`);
+        if (binary === 'herdr-app') sampleApp.kill('SIGTERM');
+      }
+    }
+  }
+  await capture?.release();
+  console.log(`Sample files preserved: ${root}`);
+}
+
+async function captureScenes() {
   await app(['do', 'mod.open', '--name', 'worktree-launcher']);
   const before = await run('git', ['-C', join(root, 'projects/acme/sample-api'), 'worktree', 'list', '--porcelain']);
   let firstOpening;
@@ -193,19 +245,4 @@ try {
     JSON.stringify({ source: repository, captured: new Date().toISOString(), output }, null, 2),
   );
   console.log(`Sample profile and logs: ${root}`);
-} finally {
-  if (launched) {
-    for (const [binary, args] of [
-      ['herdr-app', ['do', 'app.quit']],
-      ['hc', ['server', 'stop']],
-    ]) {
-      try {
-        await run(binary, args, 5000);
-      } catch (error) {
-        console.error(`Sample shutdown: ${error.message}`);
-        if (binary === 'herdr-app') sampleApp.kill('SIGTERM');
-      }
-    }
-  }
-  console.log(`Sample files preserved: ${root}`);
 }

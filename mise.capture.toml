@@ -1,0 +1,26 @@
+# Palette capture needs a logged-in macOS desktop and a signed Peekaboo.app Bridge.
+# This environment is selected explicitly and is never loaded by CI.
+[tool_config]
+locked = true
+
+[tools."github:openclaw/Peekaboo"]
+version = "4.9.10"
+os = ["macos"]
+asset_pattern = "peekaboo-macos-universal.tar.gz"
+
+[tools."github:eugeneware/ffmpeg-static"]
+version = "6.1.1"
+version_prefix = "b"
+os = ["macos"]
+format = "raw"
+bin = "ffmpeg"
+platforms.macos-arm64.asset_pattern = "ffmpeg-darwin-arm64"
+platforms.macos-x64.asset_pattern = "ffmpeg-darwin-x64"
+
+[tasks."screenshots:palette:herdr"]
+description = "Capture the Worktree Launcher command in a disposable Herdr window"
+run = "node scripts/capture-screenshots.mjs --palette"
+
+[tasks."screenshots:palette:rex"]
+description = "Capture Worktree Launcher commands in a disposable Rex app and server"
+run = "node scripts/capture-rex-palette.mjs"
