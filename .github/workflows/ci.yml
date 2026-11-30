@@ -48,9 +48,11 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      - name: Install Lua build prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes build-essential pkg-config libreadline-dev
       - uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b # v5
-        with:
-          install_args: go node
       - name: Detect a version bump
         id: release
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
