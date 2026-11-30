@@ -36,7 +36,7 @@ Keyboard tests verify that Enter on Save, Browse, Refresh, Close, or action butt
 
 Discovery tests cover unreadable contents within a repository and unsupported layouts, including bare-repository worktrees and unsafe origin names. Those candidates cannot hide healthy projects. Unreadable directories outside repositories and real Git permission failures still fail discovery. Both sample scripts are tested with inherited Git location variables pointing to a separate disposable repository; its commit, index, and files remain unchanged.
 
-The GitHub workflows use the locally verified scripts. At `ddadf16`, [CI](https://github.com/jeremyhiggs/herdr-worktree-launcher/actions/runs/44040909184) passed Linux and macOS builds/tests, lint, and security checks. [Packages](https://github.com/jeremyhiggs/herdr-worktree-launcher/actions/runs/44040908987) also passed. Later local changes have no hosted result until pushed.
+The GitHub workflows use the locally verified scripts. At `ddadf16`, [CI](https://github.com/jeremyhiggs/worktree-launcher/actions/runs/44040909184) passed Linux and macOS builds/tests, lint, and security checks. [Packages](https://github.com/jeremyhiggs/worktree-launcher/actions/runs/44040908987) also passed. Later local changes have no hosted result until pushed.
 
 ## Automated worktree scenarios
 
