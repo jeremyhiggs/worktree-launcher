@@ -124,7 +124,7 @@ mise run screenshots:herdr
 mise run screenshots:rex
 ```
 
-The tasks build the CLI from this checkout and save the PNGs in `.artifacts/screenshots/herdr/` and `.artifacts/screenshots/rex/`. Pass `-- --output DIRECTORY` to select another destination.
+The tasks build the CLI from this checkout and save the PNGs in `.artifacts/screenshots/herdr/` and `.artifacts/screenshots/rex/`. Pass `-- --output DIRECTORY` to select another destination. Keep documentation images in `docs/screenshots/herdr/` or `docs/screenshots/rex/`.
 
 ### Command palette capture onboarding
 
@@ -164,7 +164,7 @@ After creation, the capture opens a tab for the new worktree inside the primary 
 
 The script stops its app and core and prints the sample directory for inspection. It activates the sample window and skips the welcome screen and release notes.
 
-`mise run screenshots` writes directly to `docs/screenshots/`. Use it to refresh the Herdr README images:
+`mise run screenshots` writes directly to `docs/screenshots/herdr/`. Use it to refresh the Herdr README images:
 
 ```sh
 mise run screenshots

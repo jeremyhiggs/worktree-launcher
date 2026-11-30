@@ -16,13 +16,13 @@ Choose a project and a new or existing branch. You can refresh a Git remote, rev
 
 Open the panel in Herdr to select a local or connected machine, create a worktree, and open a tab in the matching Herdr space. Herdr shows an in-app toast when a worktree is created. The [Herdr guide](docs/herdr-worktree-launcher.md) covers installation, the CLI, remote machines, and keyboard controls.
 
-![Herdr panel creating feature/rate-limits from main in a sample project](docs/screenshots/new-branch.png)
+![Herdr panel creating feature/rate-limits from main in a sample project](docs/screenshots/herdr/new-branch.png)
 
 ## Rex
 
 Use **Launch…** for keyboard-driven pickers, including from compatible mobile clients. Use **Launch Panel…** for the graphical form on the server's local desktop. The panel opens the selected checkout in Rex. Creation sends a desktop notification on the server host. The [Rex guide](docs/rex-worktree-launcher.md) covers installation, server settings, the panel, and automation.
 
-![Rex macOS panel showing project, branch, action, and launch program for a sample repository](docs/screenshots/rex-launcher.png)
+![Rex macOS panel showing project, branch, action, and launch program for a sample repository](docs/screenshots/rex/rex-launcher.png)
 
 ## Development
 

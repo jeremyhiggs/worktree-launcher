@@ -27,7 +27,7 @@ Rerun `mise run install:rex` to update the module and helper. It retains its pre
 
 On macOS, the panel reads Rex’s appearance and built-in theme colors each time it opens. The unified toolbar holds the launch action and remote fetch menu. On macOS 26 and later, the primary action uses Liquid Glass. If the selected theme is unavailable from the Rex app bundle, the panel uses the focused pane’s ANSI accent when available. The Fyne panel combines the pane’s palette with the system appearance.
 
-![Rex macOS panel showing project, branch, action, and launch program for a sample repository](screenshots/rex-launcher.png)
+![Rex macOS panel showing project, branch, action, and launch program for a sample repository](screenshots/rex/rex-launcher.png)
 
 The shared helper uses the Go version pinned in `mise.toml`. On macOS, install Xcode or Command Line Tools with the macOS 26 SDK or later to build the SwiftUI window. It runs on macOS 15 and later. Fyne builds use the version pinned in `go.mod` and need a platform C compiler and graphics SDK. See the [Fyne build requirements](https://docs.fyne.io/started/quick/) for the Fyne panel.
 
@@ -35,7 +35,7 @@ To remove the actions, remove the managed Worktree Launcher block from `init.lua
 
 ## Use the command palette
 
-![Rex command palette filtered to Worktree Launcher commands, including Launch, Open Branch, Launch Panel, and Create Branch](screenshots/rex-command-palette.png)
+![Rex command palette filtered to Worktree Launcher commands, including Launch, Open Branch, Launch Panel, and Create Branch](screenshots/rex/rex-command-palette.png)
 
 | Command | What it opens |
 | --- | --- |

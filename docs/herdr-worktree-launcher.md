@@ -37,7 +37,7 @@ For testing an installer from a locally built archive, see [Build and test packa
 
 Open Herdr's command palette with **⌘⇧P** and choose **Worktree Launcher: Launch Panel…**. If **⌘⇧G** is already assigned, install with `mise run install:herdr -- --no-shortcut` to keep that binding.
 
-![Herdr command palette filtered to the Worktree Launcher launch panel command](screenshots/herdr-command-palette.png)
+![Herdr command palette filtered to the Worktree Launcher launch panel command](screenshots/herdr/herdr-command-palette.png)
 
 Run this command to open the launcher from a terminal.
 
@@ -232,7 +232,7 @@ Dry-run validates a snapshot. A real run repeats validation and can still fail d
 
 You can also enter an absolute project-root path directly. The launcher saves a separate root for each machine. The root field stays visible for later changes.
 
-![New branch form showing the project, base branch, name, destination, and Shell selection](screenshots/new-branch.png)
+![New branch form showing the project, base branch, name, destination, and Shell selection](screenshots/herdr/new-branch.png)
 
 *Create a separate checkout from the selected base. The destination preview shows where it will live.*
 
@@ -250,7 +250,7 @@ For example, opening from a worktree on `feature/payments` selects that branch a
 
 If the checkout is detached, only the project is preselected. If no matching project is available, select a project and base manually. These suggestions apply only when the launcher opens; they do not replace later choices or persist between runs.
 
-![Launcher reopened from a sample worktree with sample-api and feature/rate-limits selected automatically](screenshots/current-space.png)
+![Launcher reopened from a sample worktree with sample-api and feature/rate-limits selected automatically](screenshots/herdr/current-space.png)
 
 *The active worktree supplies the project and base branch. Enter a new branch name to continue.*
 
@@ -264,7 +264,7 @@ The launcher reuses the checkout without changing its files or branches. You can
 
 Opening a fetched remote branch creates a local branch that tracks it. A **New branch** has no upstream until you configure one.
 
-![Existing-branch picker showing an existing worktree folder and the Open worktree action](screenshots/existing-branch.png)
+![Existing-branch picker showing an existing worktree folder and the Open worktree action](screenshots/herdr/existing-branch.png)
 
 *The picker shows existing checkout paths. Conflicting remote branch choices remain disabled, with an explanation.*
 
@@ -279,7 +279,7 @@ After you select a project, the launcher shows **Git remote** and **Fetch**. It 
 3. Wait for **Fetching…** to finish.
 4. Choose a branch from the refreshed **Base branch** or **Branch** picker.
 
-![Git remote set to origin, a successful fetch message, and the newly available origin/feature/from-remote branch](screenshots/fetch-remote.png)
+![Git remote set to origin, a successful fetch message, and the newly available origin/feature/from-remote branch](screenshots/herdr/fetch-remote.png)
 
 *Fetch discovers `origin/feature/from-remote` in this sample repository. The branch exists only on the remote before the fetch.*
 
@@ -300,7 +300,7 @@ The launcher automatically detects a matching Herdr space on the selected machin
 
 Each launch starts a fresh shell or agent. Older tabs keep running. Retrying an interrupted opening can reuse the tab from that attempt.
 
-![The same worktree session with a new second tab selected and the original first tab still open](screenshots/fresh-tab.png)
+![The same worktree session with a new second tab selected and the original first tab still open](screenshots/herdr/fresh-tab.png)
 
 *Reopening this worktree adds tab 2 to the existing session. Tab 1 keeps running in the same worktree.*
 
@@ -310,13 +310,13 @@ Each launch starts a fresh shell or agent. Older tabs keep running. Retrying an 
 
 The selected agent starts in the worktree with its Herdr launch settings. The primary project keeps its existing terminals.
 
-![Open with menu offering Shell and the agents available in this sample installation](screenshots/open-with.png)
+![Open with menu offering Shell and the agents available in this sample installation](screenshots/herdr/open-with.png)
 
 Select an agent to show **Initial prompt (optional)**, then enter its first task:
 
 The prompt accepts multiple lines. **Enter** adds a line; **⌘Enter** creates or opens the worktree.
 
-![Codex selected with an initial prompt to add rate limits and API tests](screenshots/initial-prompt.png)
+![Codex selected with an initial prompt to add rate limits and API tests](screenshots/herdr/initial-prompt.png)
 
 *This sample installation detects OpenCode and Codex. Your menu reflects the programs available on the selected machine.*
 
@@ -326,7 +326,7 @@ The launcher opens the worktree in a Herdr space and reuses the primary project 
 
 No `spaces-grouped` mod is required. If the primary checkout has no live space, the launcher creates a shell space for it.
 
-![A new worktree grouped beneath sample-api with its shell open](screenshots/worktree-opened.png)
+![A new worktree grouped beneath sample-api with its shell open](screenshots/herdr/worktree-opened.png)
 
 *A worktree appears beneath its project. Its selected tab starts in the worktree folder.*
 

@@ -1,7 +1,8 @@
 apps/herdr/mod/config.json
 *.png
 !preview.png
-!docs/screenshots/*.png
+!docs/screenshots/herdr/*.png
+!docs/screenshots/rex/*.png
 apps/herdr/mod/gpui-kit.d.ts
 apps/herdr/mod/jsconfig.json
 node_modules/
