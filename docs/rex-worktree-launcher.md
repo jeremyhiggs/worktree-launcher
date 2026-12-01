@@ -37,6 +37,8 @@ To remove the actions, remove the managed Worktree Launcher block from `init.lua
 
 ![Rex command palette filtered to Worktree Launcher commands, including Launch, Open Branch, Launch Panel, and Create Branch](screenshots/rex/rex-command-palette.png)
 
+[Watch the Rex command palette demo (11 seconds)](screenshots/rex/rex-command-palette.mp4).
+
 | Command | What it opens |
 | --- | --- |
 | **Worktree Launcher: Create Branch…** | Pick a project and a starting branch, then name the new branch. |
