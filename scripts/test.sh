@@ -8,5 +8,12 @@ for tool in go node git wt zsh; do
     exit 1
   }
 done
+for suite in apps/cli/tests apps/herdr/tests scripts; do
+  set -- "$suite"/*.test.mjs
+  [ -f "$1" ] || {
+    echo "No Node tests found in $suite." >&2
+    exit 1
+  }
+done
 go test -race -count=1 ./...
-node --test tests/worktree-launcher-*.test.mjs
+node --test apps/*/tests/*.test.mjs scripts/*.test.mjs

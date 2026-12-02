@@ -11,7 +11,7 @@ export async function clearGitEnvironment(env) {
 export async function pinSampleCLI(mod, binary) {
   const path = join(mod, 'cli.js');
   const source = await readFile(path, 'utf8');
-  const marker = "'herdr-worktree-launcher'";
+  const marker = "'worktree-launcher'";
   if (source.split(marker).length !== 2)
     throw new Error('Sample CLI adapter changed; update the sample binary binding.');
   await writeFile(path, source.replace(marker, JSON.stringify(resolve(binary))));

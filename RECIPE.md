@@ -18,7 +18,7 @@ The form has these controls, from top to bottom:
 6. **Base branch** or **Branch**: local and fetched remote refs, with existing checkout paths.
 7. **New branch name**: visible only for a new branch.
 8. **Destination** or **Existing worktree**: a selectable path preview.
-9. **Open with**: Shell, then available Claude Code, Pi, OpenCode, and Codex commands.
+9. **Open with**: Shell, then available Claude Code, Pi, OpenCode, Codex, and Antigravity commands.
 10. **Initial prompt (optional)**: an 84-pixel multiline field, visible only for an agent.
 11. Error or retry messages, then **Close** and **Create**, **Open worktree**, or **Open created worktree**.
 12. A short keyboard hint at the bottom.
@@ -54,7 +54,7 @@ Use Herdr's theme colors for the background, text, borders, selection, focus, an
 
 ## Built from
 
-This repository contains one desktop mod under `mods/worktree-launcher/`. It does not replace a layout or sidebar. The root `keys.json` is a mergeable shortcut snippet. The screenshot uses disposable sample repositories and Herdr's standard layout.
+The Herdr desktop mod source is in `apps/herdr/mod/`. It does not replace a layout or sidebar. The root `keys.json` is a mergeable shortcut snippet. The screenshot uses disposable sample repositories and Herdr's standard layout.
 
 The mod consists of these files:
 
@@ -71,19 +71,19 @@ The remaining files provide the shortcut, example settings, and installed user g
 
 The view uses `gpui-kit` and `gpui-base`, including `Input`, `Textarea`, `Popup`, and a virtual choice list. It uses `herdr` APIs for spaces, panes, focus, machines, known agents, folder selection, theme, file access, and commands. App commands select the resulting space, tab, and pane. Background work uses `cx.spawn` and native timers.
 
-All repository and session operations use the standalone Go executable, `herdr-worktree-launcher`. The mod calls its `api --request <JSON>` interface through Herdr's `exec`, with the selected machine in `on`. The API covers context, discovery, directory listing, refs, remotes, fetch, programs, destinations, preparation, creation, inspection, and opening. The CLI itself operates only on its own machine.
+All repository and session operations use the standalone Go executable, `worktree-launcher`. The mod calls its `api --request <JSON>` interface through Herdr's `exec`, with the selected machine in `on`. The API covers context, discovery, directory listing, refs, remotes, fetch, programs, destinations, preparation, creation, inspection, and opening. The CLI itself operates only on its own machine.
 
 The CLI uses Git, Worktrunk's `wt`, and Herdr Core's `hc`. Worktrunk creates checkouts with project hooks disabled. The CLI starts terminals through the core, labels them with space and tab IDs, and detects matching live checkouts. The UI passes a verified core ID. Standalone CLI commands require `HC_SOCKET` or `HC_SESSION`. Neither route starts a core.
 
-Before installing the mod, install the CLI on each target machine. Follow the [README](README.md) or [package guide](docs/packages.md). The repository's `mise.toml` declares the source toolchain. Building the CLI requires Go. Its installed executable needs no Go or Node runtime. The supplied mod installer requires Node 24 or newer. pnpm is optional for that installer.
+Before installing the mod, install the CLI on each target machine. Follow the [README](README.md) or [package guide](docs/packages.md). The repository's `mise.toml` declares the source toolchain. Building the CLI requires Go. Its installed executable needs no Go or Node runtime. The supplied mod installer requires Node 24 or newer.
 
-Project-scoped mise tools apply only inside this checkout. With mise activated, the installation commands use pnpm directly. Runtime `wt` and `hc` commands must also remain available wherever the launcher runs. Personal global defaults are optional if the commands already work. Git is already available on macOS. Herdr.app and Herdr Core remain managed outside this project's mise configuration.
+Project-scoped mise tools apply only inside this checkout. Use the installation tasks through `mise run`. Runtime `wt` and `hc` commands must also remain available wherever the launcher runs. Personal global defaults are optional if the commands already work. Git is already available on macOS. Herdr.app and Herdr Core remain managed outside this project's mise configuration.
 
 For a manual gallery installation:
 
 1. Read the recipe and mod files before copying anything.
-2. Install `herdr-worktree-launcher`, Git, `wt`, and `hc` on each target machine.
-3. Copy `mods/worktree-launcher/` into the app home's `mods/` directory.
+2. Install `worktree-launcher`, Git, `wt`, and `hc` on each target machine.
+3. Copy `apps/herdr/mod/` to `mods/worktree-launcher/` in the app home.
 4. Preserve any existing mod with that name. Resolve the name conflict before installation.
 5. Merge the root `keys.json` snippet into the user's keys. Ask before replacing an occupied shortcut.
 6. Run `herdr-app check` on the installed mod folder.

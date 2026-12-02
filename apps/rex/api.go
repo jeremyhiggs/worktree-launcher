@@ -1,0 +1,155 @@
+package rex
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"time"
+
+	"worktree-launcher/packages/worktree"
+)
+
+// API dispatches a request from the Rex integration's helper protocol.
+func API(reader io.Reader) (any, error) {
+	var request struct {
+		worktree.Input
+		Panel *rexPanelOptions `json:"panel,omitempty"`
+	}
+	if err := json.NewDecoder(io.LimitReader(reader, 1<<20)).Decode(&request); err != nil {
+		return nil, err
+	}
+	return api(request.Input, request.Panel)
+}
+
+// Leave time for Git reconciliation before the Rex action's 30-second limit.
+const rexGitTimeout = 15 * time.Second
+
+func rexWorktreeRoot(configured string) worktree.RootFunc {
+	return func() (string, error) {
+		if configured != "" {
+			return worktree.ConfiguredRoot(configured)
+		}
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", err
+		}
+		home, err = worktree.ResolvePath(home)
+		if err != nil {
+			return "", err
+		}
+		return filepath.Join(home, ".rex", "worktrees"), nil
+	}
+}
+
+func rexProject(path, root string) (worktree.Project, error) {
+	if root != "" {
+		if root, err := worktree.ValidateRoot(root); err == nil {
+			if p, err := worktree.LookupProject(path, root); err == nil && p.Path != root && worktree.ValidateProject(p) == nil {
+				return p, nil
+			}
+		}
+	}
+	return worktree.LookupProject(path, "")
+}
+
+func rexPlan(in worktree.Input) (worktree.Request, error) {
+	if in.Action != "new" && in.Action != "existing" {
+		return worktree.Request{}, errors.New("Select an existing branch or create a new branch.")
+	}
+	if in.Path != "" {
+		p, err := rexProject(in.Path, in.Config.ProjectRoot)
+		if err != nil {
+			return worktree.Request{}, err
+		}
+		in.Project = p
+	}
+	if in.Remote != "" {
+		if err := worktree.ValidateRemote(in.Project, in.Remote); err != nil {
+			return worktree.Request{}, err
+		}
+	}
+	if in.Action == "new" && in.Ref == "" {
+		var err error
+		in.Ref, err = worktree.Git(in.Path, "symbolic-ref", "--quiet", "HEAD")
+		if err != nil {
+			return worktree.Request{}, errors.New("The selected checkout has no current branch. Supply a base branch.")
+		}
+	}
+	refs, err := worktree.Choices(in.Project)
+	if err != nil {
+		return worktree.Request{}, err
+	}
+	selected, err := worktree.SelectRef(refs, in.Ref)
+	if err != nil {
+		return worktree.Request{}, err
+	}
+	return worktree.Plan(in, selected, refs, rexWorktreeRoot(in.Config.WorktreeRoot))
+}
+
+// Rex owns session creation. The shared CLI handles only Git and launch argv
+// on this route, so no request here can connect to or start Herdr.
+func api(in worktree.Input, panel *rexPanelOptions) (any, error) {
+	if in.Path != "" && !filepath.IsAbs(in.Path) {
+		return nil, errors.New("Supply an absolute checkout path on the Rex server.")
+	}
+	switch in.Operation {
+	case "discover", "choices", "remotes", "identities", "programs":
+		return worktree.Query(in)
+	case "project":
+		return rexProject(in.Path, in.Config.ProjectRoot)
+	case "selection":
+		if in.Explicit {
+			in.Config.ProjectRoot = ""
+		}
+		value, err := worktree.Query(in)
+		if err != nil && in.Config.ProjectRoot != "" {
+			in.Config.ProjectRoot = ""
+			value, err = worktree.Query(in)
+		}
+		if err != nil {
+			return nil, err
+		}
+		checkout, err := worktree.Git(in.Path, "rev-parse", "--show-toplevel")
+		if err != nil {
+			return nil, err
+		}
+		checkout, err = worktree.ResolvePath(checkout)
+		if err != nil {
+			return nil, err
+		}
+		selection := value.(map[string]any)
+		selection["checkout"] = checkout
+		return selection, nil
+	case "fetch":
+		return worktree.Fetch(in.Project, in.Remote, rexGitTimeout)
+	case "plan":
+		return rexPlan(in)
+	case "panel-open":
+		if panel == nil || in.Request.Path == "" {
+			return nil, errors.New("Open the Worktree Launcher from Rex and review the destination first.")
+		}
+		if err := panel.setup(); err != nil {
+			return nil, err
+		}
+		return panel.submit(in, in.Request.Path)
+	case "create":
+		if _, _, err := worktree.LaunchProgram(in.Launch); err != nil {
+			return nil, err
+		}
+		if !in.Request.Reuse {
+			if _, err := exec.LookPath("wt"); err != nil {
+				return nil, errors.New("Worktrunk (wt) is unavailable on the Rex server's PATH.")
+			}
+		}
+		return worktree.Create(in.Request, rexWorktreeRoot(in.Config.WorktreeRoot), rexGitTimeout)
+	case "launch":
+		key, argv, err := worktree.LaunchProgram(in.Launch)
+		return map[string]any{"program": key, "argv": argv}, err
+	default:
+		return nil, fmt.Errorf("Unknown Rex launcher operation: %s", in.Operation)
+	}
+}

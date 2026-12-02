@@ -1,9 +1,9 @@
-mods/worktree-launcher/config.json
+apps/herdr/mod/config.json
 *.png
 !preview.png
-!docs/screenshots/*.png
-mods/worktree-launcher/gpui-kit.d.ts
-mods/worktree-launcher/jsconfig.json
+!docs/screenshots/herdr/*.png
+!docs/screenshots/rex/*.png
+apps/herdr/mod/gpui-kit.d.ts
+apps/herdr/mod/jsconfig.json
 node_modules/
-.pnpm-store/
 dist/

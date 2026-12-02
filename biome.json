@@ -10,7 +10,7 @@
   "linter": { "enabled": true, "rules": { "preset": "recommended", "complexity": { "useOptionalChain": "off" } } },
   "overrides": [
     {
-      "includes": ["mods/**/*.js", "scripts/fixtures/*.js"],
+      "includes": ["apps/herdr/mod/**/*.js", "scripts/fixtures/*.js"],
       "linter": { "rules": { "style": { "useNodejsImportProtocol": "off" } } }
     }
   ],

@@ -1,6 +1,6 @@
-# Settings and troubleshooting
+# Herdr settings and troubleshooting
 
-For installation and your first worktree, start with the [README](../README.md).
+For installation and your first worktree, start with the [Herdr guide](herdr-worktree-launcher.md).
 
 ## Project roots
 
@@ -30,7 +30,7 @@ Paths in the settings file must be absolute. The launcher does not expand `~` or
 To set the local root during installation, run:
 
 ```sh
-pnpm run install:mod --project-root /work/projects
+mise run install:herdr -- --project-root /work/projects
 ```
 
 An update preserves roots unless you supply `--project-root` again.
@@ -71,7 +71,7 @@ The destination is `~/.herdr/worktrees/<repository-name>/<branch-slug>` on the s
 
 ### Configure the worktree root
 
-The UI and CLI read the same target-machine setting. Create `~/.config/herdr-worktree-launcher/config.json` on the machine where worktrees will be created:
+The UI and CLI read the same target-machine setting. Create `~/.config/worktree-launcher/config.json` on the machine where worktrees will be created:
 
 ```json
 {
@@ -81,7 +81,9 @@ The UI and CLI read the same target-machine setting. Create `~/.config/herdr-wor
 
 Choose an existing absolute directory. It can be outside your home directory. New destinations use `<worktree_root>/<repository-name>/<branch-slug>`.
 
-If `XDG_CONFIG_HOME` is set, the file belongs at `$XDG_CONFIG_HOME/herdr-worktree-launcher/config.json` instead.
+If `XDG_CONFIG_HOME` is set, the file belongs at `$XDG_CONFIG_HOME/worktree-launcher/config.json` instead.
+
+The launcher still reads an existing `herdr-worktree-launcher/config.json` when the new path is absent.
 
 The `HERDR_WORKTREE_ROOT` environment variable overrides the file. Without either setting, the default remains `~/.herdr/worktrees`. Invalid settings stop new creation before Git changes. Existing worktrees keep their actual paths, including after a root change.
 
@@ -113,9 +115,9 @@ The launcher rejects symlinks in existing worktree-store ancestors. The home dir
 
 The initial machine follows the active Herdr space. Changing machines clears the project and branch choices and displays that machine's saved root.
 
-All Git commands stay on the selected machine. A disconnected machine never falls back to local execution. Each target needs `herdr-worktree-launcher`, Git, Worktrunk (`wt`), and `hc` on PATH. The desktop routes calls to the selected machine; the CLI itself has no cross-machine execution.
+All Git commands stay on the selected machine. A disconnected machine never falls back to local execution. Each target needs `worktree-launcher`, Git, Worktrunk (`wt`), and `hc` on PATH. The desktop routes calls to the selected machine; the CLI itself has no cross-machine execution.
 
-**Open with** uses Herdr's detected programs and their launch settings. Only available Claude Code, Pi, OpenCode, and Codex programs appear. **Shell** remains available if detection fails.
+**Open with** offers installed Claude Code, Pi, OpenCode, Codex, and Antigravity programs and uses Herdr's launch settings when available. **Shell** remains available if detection fails.
 
 Selecting an agent shows **Initial prompt (optional)**. The CLI equivalent is `--execute codex --prompt 'Describe the task here.'`; API callers set `request.launch.prompt`. The message starts the interactive agent in the target checkout. Shell rejects initial prompts.
 
@@ -155,11 +157,11 @@ Preserve other entries. If that key already has another action, assign a differe
 
 ### The CLI or Worktrunk is unavailable
 
-Install `herdr-worktree-launcher` and `wt` on the selected machine. Ensure Herdr's execution environment can find them on PATH. A successful native module check does not verify runtime dependencies.
+Install `worktree-launcher` and `wt` on the selected machine. Ensure Herdr's execution environment can find them on PATH. A successful native module check does not verify runtime dependencies.
 
 ### Herdr context is missing or the core is unavailable
 
-For standalone commands, set `HC_SOCKET` or `HC_SESSION` to identify the intended running core. The desktop UI obtains the running core's ID through `hc` on the selected machine. It supplies that ID explicitly to the CLI, which rejects a different core before creation or opening. The UI does not require a manual environment export. The launcher never starts a core.
+Standalone commands detect `HC_SOCKET` or `HC_SESSION`. If the CLI asks for a target, enter `herdr:SESSION` or `herdr:/path/to/core.sock` for the intended running core. Use `--target` with the same value in scripts. The desktop UI gets the running core's ID through `hc` on the selected machine and passes it to the CLI. The launcher only uses an already running core.
 
 Read-only project browsing remains available without core context. Creation and opening fail before mutation when context is missing, the selected core is unavailable, or its ID changes. If the connection changes, select **Refresh**.
 
@@ -218,16 +220,16 @@ Closing the window does not roll back Git.
 
 ## Manual installation
 
-Install the standalone CLI first with `pnpm run install:cli`, or add `--binary FILE` for a prebuilt executable. For CLI installation without Node or pnpm, see the [package guide](packages.md). The mod copy needs no Node or pnpm. From the repository root, copy these files:
+Install the standalone CLI first with `mise run install:cli`, or add `--binary FILE` for a prebuilt executable. For CLI installation without Node or mise, see the [package guide](packages.md). The app loads the copied mod directly. From the repository root, copy these files:
 
 ```sh
 app_home="${HERDR_APP_HOME:-$HOME/.config/herdr-app}"
 mkdir -p "$app_home/mods/worktree-launcher"
-cp mods/worktree-launcher/main.js mods/worktree-launcher/model.js \
-  mods/worktree-launcher/cli.js \
-  mods/worktree-launcher/config.js mods/worktree-launcher/journal.js \
-  mods/worktree-launcher/mod.json mods/worktree-launcher/config.example.json \
-  mods/worktree-launcher/keys.json mods/worktree-launcher/README.md \
+cp apps/herdr/mod/main.js apps/herdr/mod/model.js \
+  apps/herdr/mod/cli.js \
+  apps/herdr/mod/config.js apps/herdr/mod/journal.js \
+  apps/herdr/mod/mod.json apps/herdr/mod/config.example.json \
+  apps/herdr/mod/keys.json apps/herdr/mod/README.md \
   "$app_home/mods/worktree-launcher/"
 herdr-app check "$app_home/mods/worktree-launcher"
 ```

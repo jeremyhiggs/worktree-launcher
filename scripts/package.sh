@@ -30,31 +30,38 @@ package_manifest() {
   node -e '
 const fs = require("node:fs");
 const source = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
-const script = process.argv[3];
-const manifest = { name: source.name, version: source.version, private: true, type: "module", packageManager: source.packageManager, engines: source.engines, scripts: { [script]: source.scripts[script] } };
+const manifest = { name: source.name, version: source.version, private: true, type: "module", engines: source.engines };
 fs.writeFileSync(process.argv[2], JSON.stringify(manifest, null, 2) + "\n");
-' "$root/package.json" "$1/package.json" "$2"
+' "$root/package.json" "$1"
 }
 for target in darwin/amd64 darwin/arm64 linux/amd64 linux/arm64; do
-  name="herdr-worktree-launcher-${target%/*}-${target#*/}"
+  name="worktree-launcher-${target%/*}-${target#*/}"
   mkdir -p "$staging/$name/scripts"
-  GOOS="${target%/*}" GOARCH="${target#*/}" "$root/scripts/build-cli.sh" --output "$staging/$name/herdr-worktree-launcher"
+  GOOS="${target%/*}" GOARCH="${target#*/}" "$root/scripts/build-cli.sh" --output "$staging/$name/worktree-launcher"
   cp "$root/scripts/install-cli.sh" "$staging/$name/scripts/"
-  package_manifest "$staging/$name" install:cli
+  package_manifest "$staging/$name/package.json"
+  cat >"$staging/$name/mise.toml" <<'EOF'
+[tasks."install:cli"]
+run = "./scripts/install-cli.sh"
+EOF
   cp "$root/docs/packages.md" "$staging/$name/README.md"
-  cp "$root/cmd/herdr-worktree-launcher/help.txt" "$staging/$name/USAGE.txt"
+  cp "$root/apps/cli/help.txt" "$staging/$name/USAGE.txt"
   cp "$root/LICENSE" "$staging/$name/"
   archive="$name.tar.gz"
   tar -czf "$output/$archive" -C "$staging" "$name"
   set -- "$@" "$archive"
 done
 name=worktree-launcher-mod
-mkdir -p "$staging/$name/mods/worktree-launcher" "$staging/$name/scripts"
+mkdir -p "$staging/$name/apps/herdr/mod" "$staging/$name/scripts"
 for file in main.js model.js cli.js config.js journal.js mod.json config.example.json keys.json README.md; do
-  cp "$root/mods/worktree-launcher/$file" "$staging/$name/mods/worktree-launcher/"
+  cp "$root/apps/herdr/mod/$file" "$staging/$name/apps/herdr/mod/"
 done
 cp "$root/scripts/install-mod.mjs" "$staging/$name/scripts/"
-package_manifest "$staging/$name" install:mod
+package_manifest "$staging/$name/package.json"
+cat >"$staging/$name/mise.toml" <<'EOF'
+[tasks."install:herdr"]
+run = "node scripts/install-mod.mjs"
+EOF
 cp "$root/docs/packages.md" "$staging/$name/README.md"
 cp "$root/LICENSE" "$staging/$name/"
 archive="$name.tar.gz"
