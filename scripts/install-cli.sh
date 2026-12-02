@@ -70,14 +70,8 @@ trap 'rm -f "$temporary"' EXIT HUP INT TERM
 cp "$binary" "$temporary"
 chmod 755 "$temporary"
 mv -f "$temporary" "$destination"
-if [ ! -e "$legacy" ] && [ ! -L "$legacy" ]; then
-  ln -s worktree-launcher "$legacy"
-elif [ ! -d "$legacy" ]; then
-  legacy_version=$("$legacy" --version 2>/dev/null) || legacy_version=
-  case "$legacy_version" in
-  'herdr-worktree-launcher '* | 'worktree-launcher '*) ln -sfn worktree-launcher "$legacy" ;;
-  *) echo "Preserved an unrelated command at $legacy." ;;
-  esac
+if [ -L "$legacy" ] && [ "$(readlink "$legacy")" = worktree-launcher ]; then
+  rm -f "$legacy"
 fi
 echo "Installed $destination"
 echo "Ensure $prefix/bin is on PATH. Run worktree-launcher --help"

@@ -1,6 +1,17 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile, readFile, copyFile, symlink, rm, realpath } from 'node:fs/promises';
+import {
+  mkdtemp,
+  mkdir,
+  writeFile,
+  readFile,
+  copyFile,
+  symlink,
+  lstat,
+  readlink,
+  rm,
+  realpath,
+} from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { join, resolve } from 'node:path';
@@ -218,9 +229,17 @@ test('CLI passes an initial prompt literally in plans and sessions, and rejects 
 test('CLI installer produces an executable usable without the source checkout', async (t) => {
   const f = await fixture(t),
     prefix = join(f.dir, 'install');
-  await execute('/bin/sh', [installer, '--prefix', prefix, '--binary', cli], { env: f.env });
-  const installed = join(prefix, 'bin/worktree-launcher');
-  await execute('/bin/sh', [installer, '--prefix', prefix, '--binary', cli], { env: f.env });
+  const install = () => execute('/bin/sh', [installer, '--prefix', prefix, '--binary', cli], { env: f.env });
+  const installed = join(prefix, 'bin/worktree-launcher'),
+    legacy = join(prefix, 'bin/herdr-worktree-launcher');
+  await install();
+  await assert.rejects(lstat(legacy), { code: 'ENOENT' });
+  await symlink('worktree-launcher', legacy);
+  await install();
+  await assert.rejects(lstat(legacy), { code: 'ENOENT' });
+  await symlink('other-tool', legacy);
+  await install();
+  assert.equal(await readlink(legacy), 'other-tool');
   const help = await execute(installed, ['--help'], { cwd: f.elsewhere, env: { ...f.env, PATH: f.elsewhere } });
   assert.match(help.stdout, /--checkout/);
   assert.match(help.stdout, /--fetch REMOTE/);
@@ -269,8 +288,7 @@ test('packaged CLI installation finds the bundled binary without Go or --binary'
   });
   const manifest = JSON.parse(await readFile(join(repository, 'package.json'), 'utf8'));
   assert.equal(version.stdout.trim(), `worktree-launcher ${manifest.version}`);
-  const legacy = await execute(join(prefix, 'bin/herdr-worktree-launcher'), ['--version'], { env: f.env });
-  assert.equal(legacy.stdout.trim(), `herdr-worktree-launcher ${manifest.version}`);
+  await assert.rejects(lstat(join(prefix, 'bin/herdr-worktree-launcher')), { code: 'ENOENT' });
 });
 
 test('CLI dry-run previews creation, fetch and existing-worktree reuse without invoking wt or hc', async (t) => {

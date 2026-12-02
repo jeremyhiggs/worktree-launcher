@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 
 	launcher "worktree-launcher"
@@ -64,11 +63,7 @@ func run(args []string) (any, bool, error) {
 		return nil, false, nil
 	}
 	if flags["version"] {
-		name := "worktree-launcher"
-		if filepath.Base(os.Args[0]) == "herdr-worktree-launcher" {
-			name = "herdr-worktree-launcher"
-		}
-		fmt.Printf("%s %s\n", name, launcher.Version())
+		fmt.Printf("worktree-launcher %s\n", launcher.Version())
 		return nil, false, nil
 	}
 	if len(positionals) == 1 && positionals[0] == "rex-panel" && len(values) == 1 && len(flags) == 0 {

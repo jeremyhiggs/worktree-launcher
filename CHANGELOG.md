@@ -6,7 +6,7 @@
 - Open a new worktree with Google Antigravity (`agy`) in either launcher or from the CLI.
 - Open the existing Herdr panel from the **Worktree Launcher: Launch Panel…** command palette entry.
 - Get a notification when a worktree is created. Herdr shows an in-app toast. Rex sends a desktop notification on the server host.
-- Install the CLI as `worktree-launcher`. The installer keeps `herdr-worktree-launcher` available for existing scripts.
+- Install the CLI as `worktree-launcher`. Update scripts that invoke `herdr-worktree-launcher` to use `worktree-launcher`.
 - Install Herdr, Rex, or the CLI from the source archive on GitHub Releases.
 
 ## 0.1.0

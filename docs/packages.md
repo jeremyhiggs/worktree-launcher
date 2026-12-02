@@ -19,7 +19,7 @@ The installer detects the bundled executable. It needs no Go installation. It in
 
 The archive also includes `./scripts/install-cli.sh` for shells without mise or Node.
 
-The installer adds `worktree-launcher` and keeps the older `herdr-worktree-launcher` command available for existing scripts. The executable needs no Go or Node runtime. It uses Git and Worktrunk (`wt`). Herdr session commands also need Herdr Core (`hc`) on PATH. The Rex installer bundles its own copy of the helper.
+Use `worktree-launcher` in scripts. Reinstalling removes the symlink created by earlier installers for `herdr-worktree-launcher`. The executable needs no Go or Node runtime. It uses Git and Worktrunk (`wt`). Herdr session commands also need Herdr Core (`hc`) on PATH. The Rex installer bundles its own copy of the helper.
 
 If Worktrunk is not already on PATH, [mise](https://mise.jdx.dev/getting-started.html) can supply a personal default:
 
