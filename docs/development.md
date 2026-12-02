@@ -216,7 +216,7 @@ Rerun the version-bump workflow after a transient failure. The publisher can reu
 
 The default CLI build uses the Go standard library. Herdr and Rex both call this executable. The optional Fyne panel build uses the version pinned in `go.mod`.
 
-Run `mise install` for the pinned toolchain, then `mise run build:cli`. The output is `dist/worktree-launcher`. It needs no Go or Node runtime. Runtime dependencies are `git`, `wt`, and `hc`.
+Run `mise install` for the pinned toolchain, then `mise run build:cli`. The output is `dist/worktree-launcher`. It needs no Go or Node runtime. Git operations use `git` and `wt`. Session commands use `hc` for Herdr or `rex` and the installed actions for Rex.
 
 For another platform, set Go's build variables:
 
@@ -226,7 +226,7 @@ GOOS=linux GOARCH=amd64 mise run build:cli -- --output dist/worktree-launcher-li
 
 Build outputs are ignored. Node remains a development tool for the UI tests and mod installation. CLI tests build the actual Go executable and use real Git/Worktrunk with a core protocol fixture. Go tests cover Git safety and core session matching.
 
-Standalone commands require `HC_SOCKET` or `HC_SESSION`. The UI reads `core_id` from the context API and supplies it in creation and opening requests. The CLI checks that the running core still has that ID, including when environment selectors are absent. A mismatched ID fails before mutation.
+Standalone Herdr commands use `HC_SOCKET` or `HC_SESSION`. The Herdr UI reads `core_id` from the context API and supplies it in creation and opening requests. The CLI checks that the running core still has that ID, including when environment selectors are absent. A mismatched ID fails before mutation. Standalone Rex commands use the current `REX_BLOCK` or a verified local endpoint supplied via `--target`.
 
 The launcher never starts a core. Tests use isolated environments. Worktrunk project hooks are disabled for backend calls.
 

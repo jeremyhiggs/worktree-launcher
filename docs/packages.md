@@ -29,7 +29,7 @@ mise use --global worktrunk@latest
 
 No global change is needed if `wt` already works. Activate mise in the shell used by Herdr to use a mise-managed default. Git is already available on macOS. Use your existing `hc`, or obtain it through Herdr's installer. Mise's `herdr` registry entry installs the separate TUI, not `hc`.
 
-Run from an environment with `HC_SOCKET` or `HC_SESSION` identifying an already running core. Missing context or Worktrunk stops creation. The CLI never starts a default core.
+The CLI detects Herdr from `HC_SOCKET` or `HC_SESSION` and Rex from `REX_BLOCK`. Pass `--target` to choose a core or server explicitly. If neither or both contexts are set, the CLI asks for a target in an interactive terminal. Scripts and `--json` require `--target` in that case. Rex launches require the installed [Rex actions](rex-worktree-launcher.md#automate-from-a-terminal).
 
 ```sh
 worktree-launcher --help

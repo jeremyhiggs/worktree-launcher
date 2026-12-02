@@ -8,6 +8,7 @@
 - Open the existing Herdr panel from the **Worktree Launcher: Launch Panel…** command palette entry.
 - Get a notification when a worktree is created. Herdr shows an in-app toast. Rex sends a desktop notification on the server host.
 - Install the CLI as `worktree-launcher`. Update scripts that invoke `herdr-worktree-launcher` to use `worktree-launcher`.
+- Run `new` and `open` from either Herdr or Rex. The CLI detects the current multiplexer, accepts a `--target` override, and asks for a target when the terminal context is missing or ambiguous.
 - Install Herdr, Rex, or the CLI from the source archive on GitHub Releases.
 
 ## 0.1.0

@@ -1,20 +1,28 @@
 # Worktree Launcher
 
-Worktree Launcher supports Herdr and Rex. Use `worktree-launcher new` and
-`worktree-launcher open` for Herdr sessions. For Rex, install the launcher on
-the server host and run its named actions with the Rex CLI, for example:
+`worktree-launcher new` and `worktree-launcher open` detect Herdr from
+`HC_SOCKET` or `HC_SESSION` and Rex from `REX_BLOCK`. Set `--target` to select
+a core or server explicitly. If neither or both contexts are set, an interactive
+run asks for a target. Supply `--target` in scripts or with `--json` when the
+context is missing or ambiguous.
+
+For Rex, install the launcher actions on the server host. From a Rex terminal,
+the launcher targets the current pane. From another terminal, get the intended
+local socket endpoint from `rex --autostart=false whoami --json`, then pass
+`--target rex:ENDPOINT`. Append `#SESSION_ID` to open the worktree as a tab in
+that session:
 
 ```sh
-rex do worktrees_create --json checkout=/code/project branch=feature/example base=main
-rex do worktrees_open --json checkout=/code/project branch=refs/heads/feature/example
+worktree-launcher new feature/example --checkout /code/project --base main --json
+worktree-launcher open feature/example --target rex:unix:///path/to/rex.sock --checkout /code/project --json
 ```
 
 ## Herdr CLI and API
 
 Use the standalone `worktree-launcher` binary locally. It requires only
-`git`, Worktrunk's `wt`, and `hc` at runtime. For standalone commands, set
-`HC_SOCKET` or `HC_SESSION` to an already running local core. The launcher never
-starts a core. Install Worktrunk if `wt` is missing.
+`git`, Worktrunk's `wt`, and `hc` at runtime. Use `--target herdr:SESSION`
+or `--target herdr:/path/to/core.sock` to select an already running local core
+explicitly. Install Worktrunk if `wt` is missing.
 
 ## Discover the running core
 
@@ -38,12 +46,11 @@ if the intended core remains ambiguous.
 
 `core.id` is a comparison identity, not a valid `HC_SESSION` value.
 `HC_SESSION` is a session name; `HC_SOCKET` is a socket path. Do not hardcode
-device-specific paths or IDs. Once verified, prefix each standalone invocation
-with the selector; a permanent global export is unnecessary. For example, after
-verifying `default`:
+device-specific paths or IDs. After verifying the running `default` core, pass
+its name via `--target`.
 
 ```sh
-HC_SESSION=default worktree-launcher open fix/example --checkout /code/project --execute codex --json
+worktree-launcher open fix/example --target herdr:default --checkout /code/project --execute codex --json
 ```
 
 `--dry-run` reports `core_checked:false` and does not verify runtime core context.

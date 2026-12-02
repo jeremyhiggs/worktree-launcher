@@ -59,6 +59,15 @@ The launcher skips Worktrunk hooks and leaves the primary checkout’s files, in
 
 ## Automate from a terminal
 
+Install the standalone CLI with `mise run install:cli` on the Rex server host. When updating, rerun both `mise run install:cli` and `mise run install:rex` to update the executable and actions together. From a Rex terminal, `worktree-launcher new` and `worktree-launcher open` use `REX_BLOCK` to target that pane and use your current directory as the checkout.
+
+Use `rex --autostart=false whoami --json` to find the intended local server's socket endpoint, then pass `--target rex:ENDPOINT` to select it explicitly. Append `#SESSION_ID` to open a new tab in that session. Get the full session ID with `rex --autostart=false --server ENDPOINT session ls --json`. Use `--checkout` to select another checkout. The CLI uses an existing Rex server, including for dry-run previews.
+
+```sh
+worktree-launcher new feature/search --base main --execute codex
+worktree-launcher open feature/search --target rex:unix:///path/to/rex.sock --checkout /projects/api --json
+```
+
 Use the named Rex actions with explicit arguments and `--json`. Rex returns the path and the session, window, and block IDs on a successful launch.
 
 ```sh

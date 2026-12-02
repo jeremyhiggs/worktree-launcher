@@ -95,7 +95,7 @@ Go is a build tool only. The CLI uses the Go standard library without third-part
 
 Without mise, install Go 1.27.4 or newer to build the CLI, plus Worktrunk and [Herdr Core](https://github.com/herdrdev/herdr-core#install). Keep `wt` and `hc` on the runtime `PATH`; the launcher reports an error if either is missing.
 
-Standalone commands require **`HC_SOCKET` or `HC_SESSION`** to identify an already running local Herdr core. The desktop launcher obtains the running core's ID through `hc` and passes it explicitly to the CLI. The CLI checks that the connection still matches before creation or opening. You do not need to set these variables for the desktop launcher. Neither route starts a core.
+Standalone commands detect Herdr from **`HC_SOCKET` or `HC_SESSION`**. To choose a running local core explicitly, pass `--target herdr:SESSION` or `--target herdr:/path/to/core.sock`. The desktop launcher obtains the running core's ID through `hc` and supplies it directly. The CLI checks the connection before creation or opening and only uses a core that is already running.
 
 The desktop UI delegates discovery, Git operations, program detection, and session creation to this CLI. For a remote target, install the binary and `wt` there too. Herdr routes the UI call; the CLI itself always operates locally.
 
@@ -200,7 +200,7 @@ worktree-launcher new feature/follow-up --execute codex --dry-run --json
 
 The preview shows whether it would create a worktree or reuse an existing folder. It describes the fresh terminal and tab, including primary-space setup when needed. Add `--json` for a machine-readable plan.
 
-Dry-run checks Git refs, branch names, destinations, programs, and runtime dependencies. It does not change Git, fetch, invoke Worktrunk, or contact Herdr. A running core and `HC_SOCKET` or `HC_SESSION` are required only for a real run.
+Dry-run checks Git refs, branch names, destinations, programs, and runtime dependencies. It leaves Git and Herdr untouched. To preview a Herdr launch from another terminal, pass `--target herdr:SESSION`. A real Herdr launch requires the selected core to be running.
 
 With `--fetch REMOTE`, dry-run lists the planned fetch and checks current local refs. It does not verify remote access or discover server-only branches. A real run fetches first, so its source commit can differ.
 
@@ -390,7 +390,7 @@ Updates preserve saved roots and recovery records. Installation does not restart
 ## Need help?
 
 - **CLI unavailable:** install `worktree-launcher` and Worktrunk on the selected machine, and put both on its `PATH`.
-- **Missing Herdr context in the CLI:** set `HC_SOCKET` or `HC_SESSION` for the intended running core. The desktop launcher supplies its verified core ID automatically. If the core connection changes, select **Refresh**.
+- **Missing Herdr context in the CLI:** enter `herdr:SESSION` or `herdr:/path/to/core.sock` when prompted, or pass the same value with `--target`. The desktop launcher supplies its verified core ID automatically. If the desktop core connection changes, select **Refresh**.
 - **No projects:** check the selected machine and root, then select **Refresh**.
 - **Cannot read a local folder:** check Herdr's permissions in System Settings → Privacy & Security → Files and Folders.
 - **Git succeeded but the space did not open:** select **Open created worktree** to retry without creating another checkout.

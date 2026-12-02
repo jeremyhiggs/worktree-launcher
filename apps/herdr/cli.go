@@ -6,31 +6,45 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 
 	"worktree-launcher/packages/worktree"
 )
 
-func isTerminal(file *os.File) bool {
+func SelectCore(target string) error {
+	if target == "" || !filepath.IsAbs(target) && strings.Contains(target, "/") {
+		return errors.New("Use --target herdr:SESSION or herdr:/path/to/core.sock.")
+	}
+	selected, other := "HC_SESSION", "HC_SOCKET"
+	if filepath.IsAbs(target) {
+		selected, other = other, selected
+	}
+	if err := os.Unsetenv(other); err != nil {
+		return err
+	}
+	return os.Setenv(selected, target)
+}
+
+func IsTerminal(file *os.File) bool {
 	info, err := file.Stat()
 	return err == nil && info.Mode()&os.ModeCharDevice != 0
 }
 
-func Run(values map[string]string, flags map[string]bool, positionals []string, help string) (any, bool, error) {
+func Run(values map[string]string, flags map[string]bool, positionals []string, help string, reader *bufio.Reader) (any, bool, error) {
 	jsonOutput := flags["json"]
-	if flags["attach"] && (jsonOutput || !isTerminal(os.Stdin)) {
+	if flags["attach"] && (jsonOutput || !IsTerminal(os.Stdin)) {
 		return nil, jsonOutput, errors.New("--attach requires an interactive terminal without --json.")
 	}
-	interactive := len(positionals) == 0 && isTerminal(os.Stdin) && !jsonOutput
+	interactive := len(positionals) == 0 && IsTerminal(os.Stdin) && !jsonOutput
 	if _, supplied := values["prompt"]; supplied && (values["execute"] == "shell" || values["execute"] == "" && !interactive) {
 		return nil, jsonOutput, errors.New("--prompt requires an agent selected with --execute.")
 	}
 	if len(positionals) > 2 || len(positionals) == 0 && !interactive {
 		return nil, jsonOutput, errors.New(help)
 	}
-	reader := bufio.NewReader(os.Stdin)
 	ask := func(label, fallback string) (string, error) {
-		if !isTerminal(os.Stdin) || jsonOutput {
+		if !IsTerminal(os.Stdin) || jsonOutput {
 			return "", fmt.Errorf("%s Supply it as an argument.", label)
 		}
 		fmt.Fprint(os.Stderr, label)

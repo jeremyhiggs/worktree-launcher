@@ -47,6 +47,10 @@ async function fixture(t) {
     `#!/usr/bin/env node
 const fs=require('node:fs'), readline=require('node:readline');
 const file=process.env.WL_TEST_CORE;
+const expected=process.env.WL_TEST_HERDR_TARGET;
+if(expected&&JSON.stringify([process.env.HC_SOCKET??null,process.env.HC_SESSION??null])!==expected){
+ throw Error('Unexpected Herdr core selector');
+}
 if(process.argv[2]==='--version'){console.log('hc 0.1.18');process.exit(0)}
 if(process.argv[2]==='server'&&process.argv[3]==='status'){console.log(JSON.stringify({pid:123,core:{id:'fixture'}}));process.exit(0)}
 if(process.argv[2]!=='connect')throw Error('Unexpected hc command');
@@ -72,6 +76,8 @@ readline.createInterface({input:process.stdin}).on('line',line=>{
     PATH: `${bin}:/usr/bin:/bin`,
     WL_TEST_CORE: state,
     HC_SOCKET: join(dir, 'core.sock'),
+    HC_SESSION: '',
+    REX_BLOCK: '',
     WORKTRUNK_CONFIG_PATH: join(dir, 'worktrunk.toml'),
   };
   await writeFile(env.WORKTRUNK_CONFIG_PATH, '');
@@ -291,6 +297,107 @@ test('packaged CLI installation finds the bundled binary without Go or --binary'
   await assert.rejects(lstat(join(prefix, 'bin/herdr-worktree-launcher')), { code: 'ENOENT' });
 });
 
+test('CLI detects Rex and accepts explicit Herdr and Rex targets', async (t) => {
+  const f = await fixture(t);
+  const args = ['new', 'feature/example', '--checkout', f.project, '--dry-run', '--json'];
+  const noHerdr = { HC_SOCKET: '', HC_SESSION: '' };
+  const both = { REX_BLOCK: 'block:fixture' };
+  await assert.rejects(f.run([...args, '--target', 'invalid']), /Use --target/);
+  await assert.rejects(f.run([...args, '--target', 'rex:']), /Use --target rex:/);
+  await assert.rejects(f.run([...args, '--target', 'herdr:']), /Use --target herdr:/);
+  const herdrArgs = ['open', 'main', '--checkout', f.project, '--json'];
+  const socket = join(f.dir, 'explicit.sock');
+  for (const [target, expected] of [
+    ['herdr:local', [null, 'local']],
+    [`herdr:${socket}`, [socket, null]],
+  ]) {
+    const result = JSON.parse(
+      (
+        await f.run([...herdrArgs, '--target', target], {
+          ...both,
+          HC_SESSION: 'inherited',
+          WL_TEST_HERDR_TARGET: JSON.stringify(expected),
+        })
+      ).stdout,
+    );
+    assert.equal(result.path, f.project);
+    assert(result.terminal);
+  }
+
+  await writeFile(
+    join(f.bin, 'rex'),
+    `#!/usr/bin/env node
+const args=process.argv.slice(2);
+if(args.includes('whoami')){
+ console.log(JSON.stringify({endpoint:process.env.WL_TEST_REX_ENDPOINT}));
+}else{
+ const request=JSON.parse(require('node:fs').readFileSync(0,'utf8'));
+ console.log(JSON.stringify({path:request.checkout,request,args}));
+}
+`,
+    { mode: 0o755 },
+  );
+  const prompt = 'Start with "quoted text".\nThen run tests.';
+  const agentArgs = [...args, '--execute', 'codex', '--prompt', prompt, '--fetch', 'origin'];
+  const auto = JSON.parse((await f.run(agentArgs, { ...noHerdr, ...both })).stdout);
+  assert.deepEqual(auto.args, [
+    '--autostart=false',
+    'do',
+    'worktrees_create',
+    '--args',
+    '-',
+    '--json',
+    '-b',
+    'block:fixture',
+  ]);
+  assert.deepEqual(auto.request, {
+    checkout: f.project,
+    branch: 'feature/example',
+    dry_run: true,
+    execute: 'codex',
+    prompt,
+    fetch: 'origin',
+  });
+  const server = 'unix:///tmp/example-rex.sock';
+  const explicitArgs = [...agentArgs, '--target', `rex:${server}#sess:fixture`];
+  await assert.rejects(f.run(explicitArgs, both), /did not connect to the requested server/);
+  const explicit = JSON.parse((await f.run(explicitArgs, { ...both, WL_TEST_REX_ENDPOINT: server })).stdout);
+  assert.equal(explicit.request.target_session, 'sess:fixture');
+  assert.deepEqual(explicit.args, [
+    '--autostart=false',
+    '--server',
+    server,
+    'do',
+    'worktrees_create',
+    '--args',
+    '-',
+    '--json',
+    '-s',
+    'sess:fixture',
+  ]);
+});
+
+test('CLI requires a target before changing Git when it cannot detect a multiplexer', async (t) => {
+  const f = await fixture(t);
+  const args = ['new', 'feature/no-target', '--checkout', f.project];
+  await assert.rejects(f.run(args, { HC_SOCKET: '', HC_SESSION: '' }), (error) => {
+    assert.match(error.stderr, /No Herdr or Rex context was detected/);
+    assert.match(error.stderr, /Supply --target/);
+    assert.doesNotMatch(error.stderr, /Launch target \(/);
+    return true;
+  });
+  await assert.rejects(f.run([...args, '--json'], { REX_BLOCK: 'block:fixture' }), (error) => {
+    const detail = JSON.parse(error.stdout).error;
+    assert.equal(detail.kind, 'context_missing');
+    assert.match(detail.message, /Both Herdr and Rex contexts/);
+    assert.match(detail.hint, /Supply --target/);
+    return true;
+  });
+  await assert.rejects(f.run([...args, '--target', 'none']), /Use --target/);
+  assert.equal(await f.git('branch', '--list', 'feature/no-target'), '');
+  assert.deepEqual((await f.core()).calls, []);
+});
+
 test('CLI dry-run previews creation, fetch and existing-worktree reuse without invoking wt or hc', async (t) => {
   const f = await fixture(t),
     marker = join(f.dir, 'unexpected-runtime-call');
@@ -321,6 +428,7 @@ test('CLI dry-run previews creation, fetch and existing-worktree reuse without i
         [
           'new',
           'feature/preview',
+          '--target=herdr:preview',
           '--checkout',
           f.project,
           '--execute=codex',
@@ -348,23 +456,38 @@ test('CLI dry-run previews creation, fetch and existing-worktree reuse without i
   assert.equal(plan.ensure_primary_space, true);
   assert.equal(plan.core_checked, false);
   const opened = JSON.parse(
-    (await f.run(['open', 'main', '--checkout', f.project, '--dry-run', '--json'], env)).stdout,
+    (await f.run(['open', 'main', '--target=herdr:preview', '--checkout', f.project, '--dry-run', '--json'], env))
+      .stdout,
   );
   assert.equal(opened.worktree_action, 'reuse');
   assert.equal(opened.path, f.project);
   assert.equal(opened.ensure_primary_space, false);
   const available = JSON.parse(
-    (await f.run(['open', 'available', '--checkout', f.project, '--dry-run', '--json'], env)).stdout,
+    (await f.run(['open', 'available', '--target=herdr:preview', '--checkout', f.project, '--dry-run', '--json'], env))
+      .stdout,
   );
   assert.equal(available.worktree_action, 'create');
   assert.equal(available.branch, 'available');
-  const text = (await f.run(['new', 'feature/preview', '--checkout', f.project, '--dry-run'], env)).stdout;
+  const text = (
+    await f.run(['new', 'feature/preview', '--target=herdr:preview', '--checkout', f.project, '--dry-run'], env)
+  ).stdout;
   for (const value of ['Dry run', 'refs/heads/main', 'feature/preview', plan.path, 'fresh terminal and tab'])
     assert(text.includes(value), value);
   await assert.rejects(f.run(['api', '--dry-run', '--request', '{"operation":"open"}'], env), /dry-run.*new.*open/i);
   await assert.rejects(
     f.run(
-      ['new', 'valid', '--checkout', f.project, '--base', 'origin/server-only', '--fetch', 'origin', '--dry-run'],
+      [
+        'new',
+        'valid',
+        '--target=herdr:preview',
+        '--checkout',
+        f.project,
+        '--base',
+        'origin/server-only',
+        '--fetch',
+        'origin',
+        '--dry-run',
+      ],
       env,
     ),
     /Dry-run did not fetch.*local refs/,
@@ -376,7 +499,7 @@ test('CLI dry-run previews creation, fetch and existing-worktree reuse without i
   assert.equal((await f.core()).terminals.length, 0);
   await rm(join(f.bin, 'wt'));
   await assert.rejects(
-    f.run(['new', 'valid', '--checkout', f.project, '--dry-run'], { ...env, PATH: f.bin }),
+    f.run(['new', 'valid', '--target=herdr:preview', '--checkout', f.project, '--dry-run'], { ...env, PATH: f.bin }),
     /wt is not on PATH/,
   );
 });

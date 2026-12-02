@@ -1,6 +1,7 @@
 package herdr
 
 import (
+	"bufio"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -196,14 +197,15 @@ func TestExplicitCheckoutIgnoresInheritedGitContext(t *testing.T) {
 	for key, value := range context {
 		t.Setenv(key, value)
 	}
-	plan, _, err := Run(map[string]string{"checkout": f.Repo}, map[string]bool{"dry-run": true, "json": true}, []string{"new", "feature/selected"}, "")
+	reader := bufio.NewReader(strings.NewReader(""))
+	plan, _, err := Run(map[string]string{"checkout": f.Repo}, map[string]bool{"dry-run": true, "json": true}, []string{"new", "feature/selected"}, "", reader)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if p := plan.(map[string]any); p["checkout"] != f.Repo || p["project"] != f.Repo {
 		t.Fatalf("explicit checkout was overridden: %+v", p)
 	}
-	opened, _, err := Run(map[string]string{"checkout": f.Repo}, map[string]bool{"json": true}, []string{"new", "feature/selected"}, "")
+	opened, _, err := Run(map[string]string{"checkout": f.Repo}, map[string]bool{"json": true}, []string{"new", "feature/selected"}, "", reader)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1166,7 +1168,7 @@ func TestExplicitCheckoutBypassesOnlyDiscoveryFilters(t *testing.T) {
 			if err := worktree.ValidateProject(discovered); err == nil || !strings.Contains(err.Error(), "excluded") {
 				t.Fatalf("discovery filter missing: %v", err)
 			}
-			opened, _, err := Run(map[string]string{"checkout": f.Repo}, map[string]bool{"json": true}, []string{"open", "main"}, "")
+			opened, _, err := Run(map[string]string{"checkout": f.Repo}, map[string]bool{"json": true}, []string{"open", "main"}, "", bufio.NewReader(strings.NewReader("")))
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { access, copyFile, mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
+import { access, copyFile, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { basename, join } from 'node:path';
+import { basename, isAbsolute, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
@@ -31,6 +31,7 @@ const config = join(root, 'init.lua');
 const project = join(root, 'demo');
 const worktrees = join(root, 'worktrees');
 const helper = join(root, 'worktree-launcher');
+const bin = join(root, 'bin');
 const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('REX_')));
 env.HOME = join(root, 'home');
 env.ZDOTDIR = env.HOME;
@@ -46,6 +47,11 @@ try {
   await clearGitEnvironment(env);
   await mkdir(env.HOME);
   await mkdir(worktrees);
+  if (isAbsolute(binary)) {
+    await mkdir(bin);
+    await symlink(binary, join(bin, 'rex'));
+    env.PATH = `${bin}:${env.PATH}`;
+  }
   await run(join(repository, 'scripts/build-cli.sh'), ['--output', helper], 60000);
   await run('git', ['clone', '--quiet', '--no-hardlinks', repository, project]);
   const base = (await git(project, 'symbolic-ref', 'HEAD')).trim();
@@ -96,9 +102,15 @@ try {
   );
 
   const branch = 'smoke/launcher';
-  const launch = async (action, ...args) =>
-    JSON.parse(await rex('do', action, `checkout=${project}`, `branch=${branch}`, 'execute=shell', ...args, '--json'));
-  const created = await launch('worktrees_create', `base=${base}`);
+  const launch = async (action, branch, target, ...args) =>
+    JSON.parse(
+      await run(helper, [action, branch, '--target', `rex:${target}`, '--checkout', project, '--json', ...args]),
+    );
+  const preview = await launch('new', branch, endpoint, '--base', base, '--dry-run');
+  assert.equal(preview.worktree_action, 'create');
+  await assert.rejects(access(preview.path), { code: 'ENOENT' });
+  const created = await launch('new', branch, endpoint, '--base', base);
+  assert.equal(created.path, preview.path);
   assert.equal(created.path, join(worktrees, basename(repository), 'smoke-launcher'));
   assert.equal((await git(created.path, 'symbolic-ref', 'HEAD')).trim(), `refs/heads/${branch}`);
   assert.equal((await git(project, 'symbolic-ref', 'HEAD')).trim(), base);
@@ -122,13 +134,21 @@ try {
       );
     await delay(100);
   }
-  const reopened = await launch('worktrees_open');
+  const reopened = await launch('open', branch, endpoint);
   assert.equal(reopened.path, created.path);
   assert.equal(reopened.session_id, created.session_id);
   assert.equal(reopened.reused_session, true);
   assert.notEqual(reopened.window_id, created.window_id);
   assert.notEqual(reopened.block_id, created.block_id);
-  console.log('Rex smoke passed: registered actions, worktree creation, and session reuse with a fresh tab.');
+  await assert.rejects(launch('new', 'smoke/missing-session', `${endpoint}#missing`, '--base', base));
+  assert.equal(await git(project, 'branch', '--list', 'smoke/missing-session'), '');
+  const targeted = await launch('new', 'smoke/target-session', `${endpoint}#${created.session_id}`, '--base', base);
+  assert.equal(targeted.session_id, created.session_id);
+  assert.equal((await git(targeted.path, 'symbolic-ref', 'HEAD')).trim(), 'refs/heads/smoke/target-session');
+  assert.notEqual(targeted.window_id, reopened.window_id);
+  console.log(
+    'Rex smoke passed: registered actions, CLI preview and creation, session reuse, and an explicit session target.',
+  );
 } finally {
   if (server?.pid && server.exitCode === null && server.signalCode === null) {
     const exited = once(server, 'exit');

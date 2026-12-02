@@ -161,7 +161,7 @@ Install `worktree-launcher` and `wt` on the selected machine. Ensure Herdr's exe
 
 ### Herdr context is missing or the core is unavailable
 
-For standalone commands, set `HC_SOCKET` or `HC_SESSION` to identify the intended running core. The desktop UI obtains the running core's ID through `hc` on the selected machine. It supplies that ID explicitly to the CLI, which rejects a different core before creation or opening. The UI does not require a manual environment export. The launcher never starts a core.
+Standalone commands detect `HC_SOCKET` or `HC_SESSION`. If the CLI asks for a target, enter `herdr:SESSION` or `herdr:/path/to/core.sock` for the intended running core. Use `--target` with the same value in scripts. The desktop UI gets the running core's ID through `hc` on the selected machine and passes it to the CLI. The launcher only uses an already running core.
 
 Read-only project browsing remains available without core context. Creation and opening fail before mutation when context is missing, the selected core is unavailable, or its ID changes. If the connection changes, select **Refresh**.
 

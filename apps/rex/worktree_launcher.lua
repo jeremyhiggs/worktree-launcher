@@ -396,13 +396,13 @@ return function(config)
     }
   end
 
-  local function finish(ctx, host_id, plan, launch, spec, session_id)
+  local function finish(ctx, host_id, plan, launch, spec, session_id, current_checkout_only)
     if opening[plan.path] and opening[plan.path] > os.time() then
       error("This checkout is already being opened: " .. plan.path, 0)
     end
     opening[plan.path] = os.time() + 35
     local result, err
-    if session_id then
+    if current_checkout_only then
       local identities, identity_err = request("identities", { paths = { plan.path } })
       local id = identities and identities[plan.path]
       if not id or id.top ~= plan.path or id.id ~= plan.project.id then
@@ -454,12 +454,15 @@ return function(config)
 
   local function automate(ctx, host_id, intent, args)
     local launch = { key = args.execute, prompt = args.prompt }
+    if args.target_session and args.target_session ~= ctx.session_id then
+      error("Rex could not select the requested session. Supply its full session ID.", 0)
+    end
     if args.prepared then
       if args.dry_run or args.fetch or args.prepared.action ~= intent or type(args.prepared.path) ~= "string" then
         error("Invalid prepared worktree.", 0)
       end
       local spec = checked(request("launch", { launch = launch }))
-      return finish(ctx, host_id, args.prepared, launch, spec)
+      return finish(ctx, host_id, args.prepared, launch, spec, args.target_session)
     end
     if not args.branch or args.branch == "" then error("Supply branch=<branch name or ref>.", 0) end
     local path = args.checkout or current_directory(ctx, host_id)
@@ -476,10 +479,11 @@ return function(config)
       return {
         dry_run = true, path = plan.path, branch = plan.name, ref = plan.ref, commit = plan.commit,
         worktree_action = plan.reuse and "reuse" or "create", program = spec.program, fetch = args.fetch,
-        session_action = "fresh_tab_in_matching_or_new_session",
+        session_id = args.target_session,
+        session_action = args.target_session and "fresh_tab_in_target_session" or "fresh_tab_in_matching_or_new_session",
       }
     end
-    return finish(ctx, host_id, plan, launch, spec)
+    return finish(ctx, host_id, plan, launch, spec, args.target_session)
   end
 
   local function register(name, title, description, args, run)
@@ -496,7 +500,7 @@ return function(config)
   local function branch_args(base)
     return {
       checkout = "string?", branch = "string?", execute = "string?", prompt = "string?",
-      fetch = "string?", dry_run = "boolean?", base = base and "string?" or nil, prepared = "object?",
+      fetch = "string?", dry_run = "boolean?", base = base and "string?" or nil, prepared = "object?", target_session = "string?",
     }
   end
 
@@ -548,7 +552,7 @@ return function(config)
         path = selected.checkout, project = selected.project,
         name = selected.ref ~= "" and selected.ref:sub(12) or "detached HEAD",
       }
-      return finish(ctx, host_id, plan, launch, spec, ctx.session_id)
+      return finish(ctx, host_id, plan, launch, spec, ctx.session_id, true)
     end)
   register("open", "Open Branch…", "Open a branch in its existing or a new worktree.", branch_args(false), function(ctx, host_id, args)
     if next(args) then return automate(ctx, host_id, "existing", args) end
