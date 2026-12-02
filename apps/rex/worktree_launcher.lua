@@ -187,12 +187,26 @@ return function(config)
     return id, reason, detail
   end
 
+  local function fetch_refs(project)
+    local remotes = checked(request("remotes", { project = project }))
+    local items = {}
+    for _, remote in ipairs(remotes) do
+      if #items >= picker_limit then break end
+      items[#items + 1] = { id = remote.name, title = remote.label, icon = "globe" }
+    end
+    if #items == 0 then error("This project has no configured Git remotes.", 0) end
+    local remote = answer(rex.ui.pick{ title = "Fetch Git remote", items = items })
+    if remote == nil then return nil end
+    return checked(request("fetch", { project = project, remote = remote }))
+  end
+
   local function pick_project(ctx, host_id)
     local current = current_selection(ctx, host_id)
     local path_item = { id = "path", title = "Enter checkout path…", icon = "folder" }
     local sources = {}
     if current then
       sources[#sources + 1] = { id = "current", title = "Use current checkout", subtitle = current.checkout, icon = "folder" }
+      sources[#sources + 1] = { id = "fetch_current", title = "Fetch remote branches…", subtitle = current.checkout, icon = "globe" }
     end
     if config.project_root then
       sources[#sources + 1] = { id = "browse", title = "Load projects…", icon = "folder" }
@@ -201,6 +215,11 @@ return function(config)
     local source = answer(next_project_picker{ title = launcher_title .. ": Choose checkout", items = sources })
     if source == nil then return nil end
     if source == "current" then return current.project, current.ref end
+    if source == "fetch_current" then
+      local refs = fetch_refs(current.project)
+      if refs then return current.project, current.ref, refs end
+      return nil
+    end
     if source == "path" then return enter_checkout() end
 
     local argv, opts = request_command("discover")
@@ -254,21 +273,8 @@ return function(config)
     return by_id[id], current and current.project.id == id and current.ref or nil
   end
 
-  local function fetch_refs(project)
-    local remotes = checked(request("remotes", { project = project }))
-    local items = {}
-    for _, remote in ipairs(remotes) do
-      if #items >= picker_limit then break end
-      items[#items + 1] = { id = remote.name, title = remote.label, icon = "globe" }
-    end
-    if #items == 0 then error("This project has no configured Git remotes.", 0) end
-    local remote = answer(rex.ui.pick{ title = "Fetch Git remote", items = items })
-    if remote == nil then return nil end
-    return checked(request("fetch", { project = project, remote = remote }))
-  end
-
-  local function pick_ref(project, default_ref, intent)
-    local refs = checked(request("choices", { project = project }))
+  local function pick_ref(project, default_ref, intent, refs)
+    refs = refs or checked(request("choices", { project = project }))
     local title = ({ new = "Choose starting branch", existing = "Choose branch to open" })[intent] or "Choose branch or starting point"
     while true do
       local items, by_ref = {}, {}
@@ -282,7 +288,7 @@ return function(config)
           if ref.ref == default_ref then table.insert(items, 1, item) else items[#items + 1] = item end
         end
       end
-      items[#items + 1] = { id = "fetch", title = "Fetch remote branches…", icon = "globe" }
+      table.insert(items, math.min(2, #items + 1), { id = "fetch", title = "Fetch remote branches…", icon = "globe" })
       local id = answer(rex.ui.pick{
         title = title,
         placeholder = "Filter branches or enter a full Git ref", items = items, allow_other = true,
@@ -422,9 +428,9 @@ return function(config)
   end
 
   local function interactive(ctx, host_id, intent)
-    local project, current_ref = pick_project(ctx, host_id)
+    local project, current_ref, refs = pick_project(ctx, host_id)
     if project == nil then return nil end
-    local ref = pick_ref(project, current_ref, intent)
+    local ref = pick_ref(project, current_ref, intent, refs)
     if ref == nil then return nil end
     intent = intent or pick_intent(ref)
     if intent == nil then return nil end

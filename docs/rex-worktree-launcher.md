@@ -47,13 +47,13 @@ To remove the actions, remove the managed Worktree Launcher block from `init.lua
 | **Worktree Launcher: New Tab in Current Checkout…** | Start a shell or agent in the focused terminal's Git checkout and Rex session. |
 | **Worktree Launcher: Open Branch…** | Open a local or remote-tracking branch. Reuse its Git worktree if it already exists. |
 
-**Launch…** offers **Use current checkout** when the focused terminal is in a Git checkout on the Rex server. Choose **Enter checkout path…** to type a path, or choose **Load projects…** to scan the configured project root. **Loading projects…** appears briefly during the scan, and the results open automatically.
+**Launch…** offers **Use current checkout** and **Fetch remote branches…** when the focused terminal is in a Git checkout on the Rex server. Choose **Enter checkout path…** to type a path, or choose **Load projects…** to scan the configured project root. **Loading projects…** appears briefly during the scan, and the results open automatically.
 
 In the graphical panel, click a field or use Tab and Shift+Tab to move. Type to filter the project or branch choices. Choose **Use existing branch** or **Create new branch**, then review the destination.
 
 A new worktree sends a desktop notification on the Rex server host. A phone can start the picker flow while the host receives the notification.
 
-Use **Fetch remote branches…** to refresh one configured remote before launching. Choose Shell or an installed agent, optionally enter an initial prompt, and confirm the destination. A fetch you already selected can update remote refs before launch confirmation.
+Choose **Fetch remote branches…** in the checkout picker to fetch for the current checkout and continue to the refreshed branch list. The branch picker also offers **Fetch remote branches…** for any selected project. Choose Shell or an installed agent, optionally enter an initial prompt, and confirm the destination. Fetch updates remote refs before launch confirmation.
 
 The launcher skips Worktrunk hooks and leaves the primary checkout’s files, index, and checked-out branch in place. It matches Rex sessions using the Git identity of a live terminal’s checkout. If several sessions match, it prefers the focused session. Focus the intended session and use **New Tab in Current Checkout…** if Rex reports multiple matches. When no session matches, the launcher creates one with a `project · branch` label. If the graphical panel can't switch to it, select the new session or tab from the Rex sidebar.
 
