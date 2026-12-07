@@ -522,6 +522,72 @@ return function(config)
     )
   end
 
+  local function backend_command(parameters)
+    if not config.rex or not config.endpoint or config.endpoint:sub(1, 8) ~= "unix:///" then
+      return nil, "Update the local Worktree Launcher installation."
+    end
+    local checking = parameters.operation == "capabilities"
+    return {
+      config.rex,
+      "--autostart=false",
+      "--server",
+      config.endpoint,
+      "--timeout",
+      checking and "4s" or "25s",
+      "do",
+      "worktrees_backend",
+      "--args",
+      "-",
+      "--json",
+    }, { stdin = checked(rex.json.encode(parameters)), timeout = checking and 5 or 27 }
+  end
+
+  -- Detached Rex CLI calls use the target's own endpoint and existing finish
+  -- action. Keep their receipts on that server so a relay reply can be retried
+  -- without creating a second worktree or tab.
+  local launch_jobs = {}
+  local function launch_job(operation, input, parameters)
+    local now = os.time()
+    for id, job in pairs(launch_jobs) do
+      if job.expires < now then launch_jobs[id] = nil end
+    end
+    if operation == "start_launch" then
+      if type(input.plan) ~= "table" or type(input.plan.path) ~= "string" then error("Invalid launch plan.", 0) end
+      for id, job in pairs(launch_jobs) do
+        if job.path == input.plan.path and job.process and job.process:running() then
+          error(
+            "A launch is already running for this checkout (operation " .. id .. "). Check its status before retrying.",
+            0
+          )
+        end
+      end
+      local argv, opts = backend_command({
+        operation = "finish",
+        input = input,
+        host_id = parameters.host_id,
+        instance_id = parameters.instance_id,
+      })
+      if not argv then error(opts, 0) end
+      opts.detach = true
+      local process = checked(rex.exec.start(argv, opts))
+      local id = tostring(process.pid) .. ":" .. tostring(now)
+      launch_jobs[id] = { process = process, path = input.plan.path, expires = now + 300 }
+      return { operation_id = id }
+    end
+    local job = launch_jobs[input.operation_id]
+    if not job then
+      error("Launch operation is unknown or expired. Check the checkout and Rex session before retrying.", 0)
+    end
+    if job.process then
+      local result, err = job.process:wait(0.1)
+      if not result and err == "timeout" then return { pending = true } end
+      local opened, failure = response(result, err, "local Rex command")
+      job.receipt = { opened = opened, error = failure }
+      job.process = nil
+    end
+    return job.receipt
+  end
+
   -- This action runs on the selected server, not on the desktop rendering the picker.
   -- Never accept a caller's installation paths, executable or environment.
   local function backend_request(ctx, parameters)
@@ -538,12 +604,18 @@ return function(config)
       capabilities.host_id = server.host_id
       capabilities.instance_id = server.instance_id
       capabilities.browse = config.project_root ~= nil
+      capabilities.async_launch = config.rex ~= nil
+        and config.endpoint ~= nil
+        and config.endpoint:sub(1, 8) == "unix:///"
       return capabilities
     end
     if parameters.host_id ~= server.host_id or parameters.instance_id ~= server.instance_id then
       error("The selected Rex host changed. Reopen Worktree Launcher.", 0)
     end
     if operation == "finish" then return finish_request(ctx, server.host_id, input) end
+    if operation == "start_launch" or operation == "launch_status" then
+      return launch_job(operation, input, parameters)
+    end
     local allowed =
       { selection = true, discover = true, choices = true, remotes = true, fetch = true, plan = true, programs = true }
     if not allowed[operation] then error("Unsupported launcher backend operation: " .. tostring(operation), 0) end
@@ -571,22 +643,27 @@ return function(config)
     end
     -- When the focused session is remote, Rex's implicit API calls target it.
     -- Use the installer's verified local endpoint instead of that context.
-    if not config.rex or not config.endpoint then return nil, "Update the local Worktree Launcher installation." end
-    local checking = parameters.operation == "capabilities"
-    local result, err = rex.exec({
-      config.rex,
-      "--autostart=false",
-      "--server",
-      config.endpoint,
-      "--timeout",
-      checking and "4s" or "25s",
-      "do",
-      "worktrees_backend",
-      "--args",
-      "-",
-      "--json",
-    }, { stdin = checked(rex.json.encode(parameters)), timeout = checking and 5 or 27 })
+    local argv, opts = backend_command(parameters)
+    if not argv then return nil, opts end
+    local result, err = rex.exec(argv, opts)
     return response(result, err, "local Rex command")
+  end
+
+  local function wait_for_launch(call, input)
+    local started, err = call("start_launch", input)
+    if not started then return nil, err end
+    local id = started.operation_id
+    if type(id) ~= "string" then return nil, "The host returned an invalid launch receipt." end
+    local deadline = os.time() + 20
+    repeat
+      local receipt
+      receipt, err = call("launch_status", { operation_id = id })
+      if receipt and not receipt.pending then return receipt.opened, receipt.error end
+      if os.time() >= deadline then break end
+      rex.exec({ "/bin/sleep", "0.25" }, { timeout = 1 })
+    until false
+    return nil,
+      "Launch operation " .. id .. " could not be verified yet. " .. (err or "Check its status before retrying.")
   end
 
   local function host_capabilities(ctx, label)
@@ -594,7 +671,13 @@ return function(config)
     return call_backend(label, { operation = "capabilities" })
   end
 
-  local function describe_host(ctx, item, label)
+  local function describe_host(ctx, item, label, deadline)
+    local function expired()
+      if os.time() < deadline then return false end
+      item.detail, item.subtitle = "Not checked", "Select to check this host"
+      return true
+    end
+    if expired() then return nil end
     -- A registered action matters more than a standalone executable. The Rex
     -- installer bundles its helper, so do not ask a remote shell to probe PATH.
     if label then
@@ -614,6 +697,7 @@ return function(config)
         return
       end
     end
+    if expired() then return nil end
     local capabilities = host_capabilities(ctx, label)
     if not capabilities or capabilities.protocol ~= 1 then
       item.detail, item.subtitle = "Launcher not ready", "Check or update the host's launcher installation"
@@ -628,6 +712,7 @@ return function(config)
       local agents = capabilities.agents or {}
       item.subtitle = #agents > 0 and ("Agents: " .. table.concat(agents, ", ")) or "Shell only"
     end
+    if capabilities then return { host_id = capabilities.host_id, instance_id = capabilities.instance_id } end
   end
 
   local function choose_backend(ctx, choose, intent)
@@ -643,16 +728,20 @@ return function(config)
       end
     end
     local picking = choose and #items > 1
+    local probed = {}
     if picking then
+      -- A single Rex relay can take ten seconds. Stop starting probes after
+      -- four seconds so one slow host cannot consume the full action budget.
+      local deadline = os.time() + 4
       for _, item in ipairs(items) do
         local remote_label = item.id ~= "local" and item.title or nil
-        describe_host(ctx, item, remote_label)
+        probed[item.id] = describe_host(ctx, item, remote_label, deadline)
       end
       selected = answer(rex.ui.pick({ title = launcher_title .. ": Choose device", items = items }))
       if selected == nil then return nil end
     end
     local remote_label = selected ~= "local" and selected:sub(8) or nil
-    local label = remote_label or "This device"
+    local label = remote_label and ("Remote host: " .. remote_label) or "Local device"
     local local_context = not remote_label and not ctx.server
     local capabilities
     -- Preserve the local-only fast path. In a multi-device picker, recheck
@@ -667,6 +756,12 @@ return function(config)
             .. (err or ""),
           0
         )
+      end
+      local previous = probed[selected]
+      if
+        previous and (previous.host_id ~= capabilities.host_id or previous.instance_id ~= capabilities.instance_id)
+      then
+        error(label .. ": The selected Rex host changed. Reopen Worktree Launcher.", 0)
       end
       if capabilities.git == false then error(label .. ": Git is not installed or not on the launcher's PATH.", 0) end
       if intent == "new" and capabilities.worktrunk == false then
@@ -688,6 +783,12 @@ return function(config)
         end,
       }
     end
+    local function call(operation, input)
+      return call_backend(
+        remote_label,
+        { operation = operation, input = input, host_id = capabilities.host_id, instance_id = capabilities.instance_id }
+      )
+    end
     return {
       label = label,
       host_id = capabilities.host_id,
@@ -695,12 +796,12 @@ return function(config)
       focused = selected == focused,
       worktrunk = capabilities.worktrunk,
       query = function(operation, input)
-        local result, request_err = call_backend(remote_label, {
-          operation = operation,
-          input = input,
-          host_id = capabilities.host_id,
-          instance_id = capabilities.instance_id,
-        })
+        local result, request_err
+        if operation == "finish" and remote_label and capabilities.async_launch then
+          result, request_err = wait_for_launch(call, input)
+        else
+          result, request_err = call(operation, input)
+        end
         if result == nil then
           local message = label .. ": " .. (request_err or "Launcher request failed.")
           if operation == "finish" then

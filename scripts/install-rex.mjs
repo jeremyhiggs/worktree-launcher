@@ -76,6 +76,12 @@ async function runningRex(explicit) {
   }
   if (server?.principal?.kind !== 'peer' || !server.endpoint?.startsWith('unix:///'))
     throw new Error('Run the installer on the machine hosting your local Rex server.');
+  // The server's PATH may differ from the installer's shell PATH. Remote
+  // launch receipts use this exact local executable in a detached worker.
+  if (!isAbsolute(binary)) {
+    const { stdout } = await execute('/bin/sh', ['-c', 'command -v "$1"', 'sh', binary]);
+    binary = resolve(stdout.trim());
+  }
   return {
     binary,
     endpoint: server.endpoint,

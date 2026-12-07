@@ -5,6 +5,7 @@
 - Choose any connected Rex host with a compatible Worktree Launcher from the command palette. Browse its projects, fetch branches, select installed agents, and create or reopen worktrees on that host.
 - See whether each connected host has a compatible launcher, Git, Worktrunk, and available coding agents before selecting it.
 - Open a new tab in the focused checkout on a remote Rex host. Confirm the destination device before creating or reopening a worktree; unavailable or changed hosts stop the launch instead of falling back locally.
+- Keep the device picker available when a host is slow, and retrieve a slow remote launch's result without repeating worktree creation.
 - Install the Rex launcher without desktop graphics dependencies using `mise run install:rex -- --headless`.
 - Add Lua formatting, linting, routing regression tests, and a two-server Rex smoke test.
 

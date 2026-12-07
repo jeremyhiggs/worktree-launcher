@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { access, copyFile, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { access, copyFile, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, isAbsolute, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -136,12 +136,21 @@ try {
   };
   remoteEnv.ZDOTDIR = remoteEnv.HOME;
   await mkdir(remoteEnv.HOME);
+  // Model a real worktree creation that exceeds Rex's ten-second relay limit.
+  const remoteBin = join(root, 'remote-bin');
+  const realWt = (await run('sh', ['-c', 'command -v wt'])).trim();
+  await mkdir(remoteBin);
+  await writeFile(join(remoteBin, 'wt'), `#!/bin/sh\nsleep 11\nexec ${JSON.stringify(realWt)} "$@"\n`, { mode: 0o700 });
+  remoteEnv.PATH = `${remoteBin}:${env.PATH}`;
   await startServer(remoteConfig, remoteEndpoint, remoteSocket, join(root, 'remote-state'), remoteEnv);
   // Pin the installer to the disposable remote server, not the live Rex socket.
-  const remoteRex = join(root, 'remote-rex');
+  const installerBin = join(root, 'remote-installer-bin');
+  await mkdir(installerBin);
+  const remoteRex = join(installerBin, 'rex');
+  const realRex = isAbsolute(binary) ? binary : (await run('sh', ['-c', 'command -v rex'])).trim();
   await writeFile(
     remoteRex,
-    `#!/bin/sh\nexec ${JSON.stringify(binary)} --server ${JSON.stringify(remoteEndpoint)} "$@"\n`,
+    `#!/bin/sh\nexec ${JSON.stringify(realRex)} --server ${JSON.stringify(remoteEndpoint)} "$@"\n`,
     { mode: 0o700 },
   );
   const remoteConfigCheck = await execute(remoteRex, ['config', 'check', '--json'], { env: remoteEnv, cwd: root });
@@ -153,15 +162,15 @@ try {
       '--headless',
       '--binary',
       helper,
-      '--rex',
-      remoteRex,
       '--project-root',
       remoteProjects,
       '--worktree-root',
       remoteWorktrees,
     ],
-    { env: remoteEnv, cwd: root, timeout: 30000 },
+    { env: { ...remoteEnv, PATH: `${installerBin}:${remoteEnv.PATH}` }, cwd: root, timeout: 30000 },
   );
+  // The worker must use the installed executable path even without the installer's PATH.
+  assert.ok((await readFile(remoteConfig, 'utf8')).includes(remoteRex));
   await startServer(config, endpoint, socket, join(root, 'state'), env);
   assert.equal(JSON.parse(await rex('whoami', '--json')).endpoint, endpoint);
   const { actions } = JSON.parse(await rex('actions', '--json'));
@@ -195,6 +204,7 @@ try {
   assert.equal(capabilities.browse, true);
   assert.equal(capabilities.git, true);
   assert.equal(capabilities.worktrunk, true);
+  assert.equal(capabilities.async_launch, true);
   assert.ok(Array.isArray(capabilities.agents));
   assert.equal(capabilities.instance_id, JSON.parse(await remoteRexCall('whoami', '--json')).instance_id);
   const identity = { host_id: capabilities.host_id, instance_id: capabilities.instance_id };
@@ -211,11 +221,33 @@ try {
   assert.equal(plan.path.startsWith(`${remoteWorktrees}/`), true);
   await assert.rejects(access(plan.path), { code: 'ENOENT' });
   await assert.rejects(
-    remote('finish', { plan, launch: { key: 'shell' } }, { ...identity, instance_id: 'stale' }),
+    remote('start_launch', { plan, launch: { key: 'shell' } }, { ...identity, instance_id: 'stale' }),
     /changed/,
   );
   assert.equal(await git(remoteProject, 'branch', '--list', remoteBranch), '');
-  const remoteOpened = await remote('finish', { plan, launch: { key: 'shell' } }, identity);
+  const begin = Date.now();
+  const launchInput = { plan, launch: { key: 'shell' } };
+  const started = await remote('start_launch', launchInput, identity);
+  assert.ok(started.operation_id);
+  assert.ok(Date.now() - begin < 10000, 'remote start must return within the relay budget');
+  const statusInput = { operation_id: started.operation_id };
+  assert.equal((await remote('launch_status', statusInput, identity)).pending, true);
+  await assert.rejects(remote('start_launch', launchInput, identity), /already running/);
+  async function waitForRemoteLaunch(id) {
+    const deadline = Date.now() + 25000;
+    while (Date.now() < deadline) {
+      const receipt = await remote('launch_status', { operation_id: id }, identity);
+      if (!receipt.pending) {
+        assert.ok(receipt.opened, receipt.error);
+        return receipt.opened;
+      }
+      await delay(250);
+    }
+    throw new Error('Remote launch did not finish');
+  }
+  const remoteOpened = await waitForRemoteLaunch(started.operation_id);
+  assert.ok(Date.now() - begin >= 10000, 'slow remote launch must outlast the relay');
+  assert.deepEqual((await remote('launch_status', statusInput, identity)).opened, remoteOpened);
   assert.equal(remoteOpened.path, plan.path);
   assert.equal((await git(plan.path, 'symbolic-ref', 'HEAD')).trim(), `refs/heads/${remoteBranch}`);
   assert.equal(await git(project, 'branch', '--list', remoteBranch), '');
@@ -232,22 +264,20 @@ try {
     identity,
   );
   assert.equal(remoteExisting.reuse, true);
-  const remoteReopened = await remote('finish', { plan: remoteExisting, launch: { key: 'shell' } }, identity);
+  const remoteFinish = async (input) =>
+    waitForRemoteLaunch((await remote('start_launch', input, identity)).operation_id);
+  const remoteReopened = await remoteFinish({ plan: remoteExisting, launch: { key: 'shell' } });
   assert.equal(remoteReopened.session_id, remoteOpened.session_id);
   assert.equal(remoteReopened.reused_session, true);
   assert.notEqual(remoteReopened.window_id, remoteOpened.window_id);
   const remoteCheckout = await remote('selection', { path: plan.path, explicit: true }, identity);
   assert.equal(remoteCheckout.checkout, plan.path);
-  const remoteTab = await remote(
-    'finish',
-    {
-      plan: { path: plan.path, name: remoteBranch, project: remoteCheckout.project },
-      launch: { key: 'shell' },
-      session_id: remoteOpened.session_id,
-      current_checkout_only: true,
-    },
-    identity,
-  );
+  const remoteTab = await remoteFinish({
+    plan: { path: plan.path, name: remoteBranch, project: remoteCheckout.project },
+    launch: { key: 'shell' },
+    session_id: remoteOpened.session_id,
+    current_checkout_only: true,
+  });
   assert.equal(remoteTab.session_id, remoteOpened.session_id);
   assert.notEqual(remoteTab.window_id, remoteOpened.window_id);
 

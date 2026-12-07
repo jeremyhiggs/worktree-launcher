@@ -8,6 +8,9 @@ local opened = { session_id = "remote-session", window_id = "remote-window" }
 local remote_available = true
 local remote_reachable, remote_older, remote_helper_ready = true, false, true
 local on_device_pick
+local clock, slow_keymap, extra_host = 100, false, false
+local confirmation_title
+local status_calls = 0
 local remote_capabilities = {
   protocol = 1,
   host_id = "remote-id",
@@ -26,6 +29,16 @@ local function backend(args)
   if not remote_helper_ready then return nil, "helper unavailable" end
   if args.operation == "capabilities" then return { result = remote_capabilities } end
   assert(args.host_id == "remote-id" and args.instance_id == "instance")
+  if args.operation == "start_launch" then
+    status_calls = 0
+    return { result = { operation_id = "test-launch" } }
+  end
+  if args.operation == "launch_status" then
+    assert(args.input.operation_id == "test-launch")
+    status_calls = status_calls + 1
+    if status_calls == 1 then return { result = { pending = true } } end
+    return { result = { opened = opened } }
+  end
   local values = {
     discover = { remote_project },
     selection = { project = remote_project, ref = ref.ref, checkout = remote_project.path },
@@ -40,17 +53,19 @@ end
 
 local exec_handler = function(...)
   local argv, options = ...
+  if argv[1] == "/bin/sleep" then return { ok = true, stdout = "" } end
   assert(argv[2] == "rex-api" and options.stdin.operation == "capabilities" and options.timeout == 3)
   return { ok = true, stdout = { protocol = 1, git = true, worktrunk = true, agents = {} } }
 end
 local mock_rex = {
   action = function(action) actions[action.name] = action.run end,
-  servers = function() return { "devbox" } end,
+  servers = function() return extra_host and { "devbox", "other" } or { "devbox" } end,
   server = function(label)
     assert(label == "devbox")
     return {
       call = function(method, input)
         if method == "client.keymap" then
+          if slow_keymap then clock = clock + 11 end
           if not remote_reachable then return nil, "unreachable" end
           return {
             actions = remote_available and { { name = "worktrees_backend" } }
@@ -96,6 +111,7 @@ local mock_rex = {
         end
         if on_device_pick then on_device_pick() end
       end
+      if options.title:find("Confirm worktree launch on", 1, true) then confirmation_title = options.title end
       local choice = table.remove(picks, 1)
       if not choice then return nil, "cancelled" end
       for _, item in ipairs(options.items) do
@@ -112,7 +128,13 @@ local mock_rex = {
   },
 }
 local chunk = assert(loadfile("apps/rex/worktree_launcher.lua"))
-setfenv(chunk, setmetatable({ rex = mock_rex }, { __index = _G }))
+setfenv(
+  chunk,
+  setmetatable(
+    { rex = mock_rex, os = setmetatable({ time = function() return clock end }, { __index = os }) },
+    { __index = _G }
+  )
+)
 chunk()({})
 
 -- Selecting DevBox while focused on the Mac only probes local readiness;
@@ -127,6 +149,17 @@ assert(queued[1].session_id == opened.session_id)
 assert(device_items["local"].detail == "Ready")
 assert(device_items["remote:devbox"].detail == "Ready" and device_items["remote:devbox"].subtitle == "Agents: Codex")
 assert(requests[1].operation == "capabilities" and requests[2].operation == "capabilities")
+assert(confirmation_title == "Confirm worktree launch on Remote host: devbox")
+
+-- The new backend returns a receipt promptly and the picker polls its status
+-- instead of repeating the mutating launch call.
+remote_capabilities.async_launch = true
+picks, requests, queued = { "remote:devbox", "browse", remote_project.id, ref.ref, "existing", "shell", "open" }, {}, {}
+assert(actions.worktrees_launch(ctx, {}) == opened)
+assert(requests[#requests - 2].operation == "start_launch" and requests[#requests - 2].input.plan == plan)
+assert(requests[#requests - 1].operation == "launch_status" and requests[#requests].operation == "launch_status")
+assert(status_calls == 2 and #queued == 1)
+remote_capabilities.async_launch = nil
 
 -- A focused remote terminal is the only host used for New Tab.
 ctx.server, ctx.session_id, ctx.block_id = "devbox", "remote-session", "remote-block"
@@ -170,6 +203,23 @@ on_device_pick = nil
 assert(device_items["remote:devbox"].detail == "Ready" and not ok and err:find("Git is not installed", 1, true))
 assert(#queued == 0)
 remote_capabilities.git = true
+
+-- A reconnected host must not replace the previously displayed instance.
+picks, requests, queued = { "remote:devbox" }, {}, {}
+on_device_pick = function() remote_capabilities.instance_id = "replacement" end
+ok, err = pcall(actions.worktrees_launch, ctx, {})
+on_device_pick = nil
+assert(not ok and err:find("host changed", 1, true) and #requests == 2 and #queued == 0)
+remote_capabilities.instance_id = "instance"
+
+-- One slow relay consumes the probe budget; remaining hosts still appear and
+-- can be selected, but must not be probed while building the picker.
+slow_keymap, extra_host = true, true
+picks, requests, queued = {}, {}, {}
+assert(actions.worktrees_launch(ctx, {}) == nil)
+assert(device_items["remote:devbox"].detail == "Not checked" and device_items["remote:other"].detail == "Not checked")
+assert(#requests == 0 and #queued == 0)
+slow_keymap, extra_host = false, false
 
 -- Cancelling the host picker only runs read-only readiness probes.
 requests, queued = {}, {}
@@ -236,6 +286,7 @@ assert(actions.worktrees_launch(ctx, {}) == local_opened)
 assert(#requests == 0 and #queued == 1 and #picks == 0)
 assert(local_requests[#local_requests].input.plan == local_plan)
 assert(queued[1].session_id == local_opened.session_id)
+assert(confirmation_title == "Confirm worktree launch on Local device")
 
 exec_handler = function() return nil, "unavailable" end
 picks = { "local" }
