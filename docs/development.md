@@ -30,14 +30,14 @@ Use the commands below. GitHub workflows call the same underlying validation scr
 | `mise run build` | Build the standalone CLI and the Rex panel for the current host |
 | `mise run build:cli` | Standalone CLI with both adapters and the shared worktree package in `dist/worktree-launcher` |
 | `mise run build:rex` | Native Rex panel in `dist/rex/`. Builds `WorktreeLauncherPanel` with the macOS 26 SDK or newer, or a Fyne-enabled `worktree-launcher` on Linux. |
-| `mise run format` | Format JavaScript, TypeScript, and JSON with Biome, Go with gofmt, and shell scripts with shfmt |
+| `mise run format` | Format JavaScript, TypeScript, and JSON with Biome, Go with gofmt, Lua with StyLua, and shell scripts with shfmt |
 | `mise run format:check` | Reject formatting drift without changing files |
 | `mise run lint` | Run `go mod tidy` to synchronize `go.mod` and `go.sum`, then run the lint checks |
-| `mise run lint:check` | Check formatting, Go module consistency, Go vet, Biome lint, JavaScript and Rex Lua syntax, ShellCheck, actionlint, and Swift types on macOS |
+| `mise run lint:check` | Check formatting, Go module consistency, Go vet, Biome lint, JavaScript and Rex Lua syntax, Lua Language Server diagnostics, ShellCheck, actionlint, and Swift types on macOS |
 | `mise run typecheck:swift` | Type-check the Rex SwiftUI panel and its screenshot build (macOS 26 SDK or newer) |
 | `mise run audit:deps` | Scan Go code and dependencies with govulncheck, including the Fyne build on Linux |
 | `mise run audit` | Redacted Gitleaks scan of committed history, then dependency checks |
-| `mise run test` | All automated tests across the workspace. Runs Go tests with the race detector, then Node tests, including CLI integration tests. |
+| `mise run test` | All automated tests across the workspace. Runs Go tests with the race detector, then Node tests, including CLI integration tests, and Lua palette tests. |
 | `mise run validate` | Run `lint:check`, audit, test, and build for the current host |
 | `mise run package` | Four CLI archives, a desktop mod archive, and SHA256SUMS in `dist/packages/` |
 | `mise run test:package` | Verify archive checksums, install an extracted CLI, and run the packaged mod's install-script help |
@@ -50,7 +50,7 @@ CI runs `mise run validate` on Ubuntu 24.04 and macOS 26 for pushes, pull reques
 
 On those same events, the Linux package job builds four CLI archives and the Herdr mod archive, verifies the extracted installers and checksums, and uploads them as a workflow artifact.
 
-CI uses full-history checkouts without retained credentials. The weekly validation starts on Monday at 00:00 UTC. All workflow actions use full commit SHA pins. Lua, Biome, shfmt, ShellCheck, actionlint, Gitleaks, and govulncheck have exact versions in `mise.toml`.
+CI uses full-history checkouts without retained credentials. The weekly validation starts on Monday at 00:00 UTC. All workflow actions use full commit SHA pins. Lua, StyLua, Lua Language Server, Biome, shfmt, ShellCheck, actionlint, Gitleaks, and govulncheck have exact versions in `mise.toml`.
 
 Missing tools and scanner errors fail validation. Gitleaks findings fail the scan, with matched secrets redacted. It scans committed history, including the code checked out by CI. It does not scan uncommitted files.
 
@@ -62,7 +62,7 @@ For complete local validation, run:
 mise run validate
 ```
 
-`mise run test` needs Go, Node, Git, Worktrunk, and zsh on PATH. The Node tests live in `apps/cli/tests/` and `apps/herdr/tests/`. The release planner has a test alongside it in `scripts/`. The JavaScript code uses Node built-ins and has no npm dependencies to install.
+`mise run test` needs Go, Node, Git, Worktrunk, Lua, and zsh on PATH. The Node tests live in `apps/cli/tests/` and `apps/herdr/tests/`. The Rex palette routing tests live in `apps/rex/tests/`. The release planner has a test alongside it in `scripts/`. The JavaScript code uses Node built-ins and has no npm dependencies to install. StyLua formats the Rex Lua files, and Lua Language Server checks them for diagnostics with the Lua 5.1 runtime.
 
 For the tested worktree cases and CI limits, see the [scenario matrix](validation/worktree-launcher.md#automated-worktree-scenarios).
 
@@ -87,7 +87,7 @@ mise run smoke:herdr
 
 Both tasks build the current CLI and use disposable Git checkouts. They verify worktree creation and reopening in a fresh tab in the same session or space.
 
-- **Rex** requires the Rex CLI or the macOS app with its server installed. It checks the launcher actions on a temporary Rex server and stops that server when it finishes.
+- **Rex** requires the Rex CLI or the macOS app with its server installed. It checks the launcher actions and separate host routing on two temporary Rex servers (including a headless installation), then stops both servers.
 - **Herdr** requires `herdr-app` and `hc` on PATH. It opens the launcher panel in an isolated desktop window and verifies that Herdr adopts both tabs. It closes the test app and core afterward, and keeps the test directory and log if a check fails.
 
 ## Open an isolated test app

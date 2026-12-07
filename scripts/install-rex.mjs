@@ -18,6 +18,7 @@ const actions = [
   'worktrees_create',
   'worktrees_open',
   'worktrees_new_tab',
+  'worktrees_backend',
 ];
 const settings = ['project-root', 'worktree-root', 'path'];
 
@@ -75,7 +76,17 @@ async function runningRex(explicit) {
   }
   if (server?.principal?.kind !== 'peer' || !server.endpoint?.startsWith('unix:///'))
     throw new Error('Run the installer on the machine hosting your local Rex server.');
-  return { binary, call: (args) => rexCommand(binary, ['--server', server.endpoint, ...args]) };
+  // The server's PATH may differ from the installer's shell PATH. Remote
+  // launch receipts use this exact local executable in a detached worker.
+  if (!isAbsolute(binary)) {
+    const { stdout } = await execute('/bin/sh', ['-c', 'command -v "$1"', 'sh', binary]);
+    binary = resolve(stdout.trim());
+  }
+  return {
+    binary,
+    endpoint: server.endpoint,
+    call: (args) => rexCommand(binary, ['--server', server.endpoint, ...args]),
+  };
 }
 
 async function installBundle(configDir, module, helper, panel, metadata) {
@@ -118,20 +129,20 @@ async function installBundle(configDir, module, helper, panel, metadata) {
   return { modulePath, helperPath, panelApp: panelPath ? appBundle : undefined };
 }
 
-async function buildBundle(configDir, prebuilt) {
+async function buildBundle(configDir, prebuilt, headless) {
   const source = join(root, 'apps/rex');
   const mac = process.platform === 'darwin';
   const build = await mkdtemp(join(tmpdir(), 'worktree-launcher-rex-'));
   try {
     let binary = prebuilt ? resolve(prebuilt) : join(build, 'worktree-launcher');
     if (!prebuilt) {
-      if (mac) await execute(join(root, 'scripts/build-cli.sh'), ['--output', binary], { cwd: root });
+      if (mac || headless) await execute(join(root, 'scripts/build-cli.sh'), ['--output', binary], { cwd: root });
       else binary = await buildRex(build);
     }
     await access(binary, constants.X_OK);
     let panel = null;
     let metadata = null;
-    if (mac) {
+    if (mac && !headless) {
       const executable = await buildRex(build);
       [panel, metadata] = await Promise.all([readFile(executable), readFile(join(source, 'Info.plist'))]);
     }
@@ -201,16 +212,17 @@ async function main() {
       path: { type: 'string' },
       rex: { type: 'string' },
       binary: { type: 'string' },
+      headless: { type: 'boolean' },
       help: { type: 'boolean' },
     },
   });
   if (values.help) {
     console.log(
-      'Usage: mise run install:rex -- [--project-root DIR] [--worktree-root DIR] [--path DIRECTORIES] [--rex FILE] [--binary FILE]',
+      'Usage: mise run install:rex -- [--project-root DIR] [--worktree-root DIR] [--path DIRECTORIES] [--rex FILE] [--binary FILE] [--headless]',
     );
     return;
   }
-  const { binary: rexBinary, call: rex } = await runningRex(values.rex);
+  const { binary: rexBinary, endpoint, call: rex } = await runningRex(values.rex);
   const current = await rex(['config', 'check', '--json']);
   const configPath = current?.path;
   if (!configPath || !isAbsolute(configPath)) throw new Error('Rex did not report an absolute config path.');
@@ -236,8 +248,9 @@ async function main() {
   }
   const configDir = dirname(configPath);
   await mkdir(configDir, { recursive: true, mode: 0o700 });
-  const { modulePath, helperPath, panelApp } = await buildBundle(configDir, values.binary);
-  const luaOptions = { ...options, helper: helperPath, panel_app: panelApp, rex: rexBinary };
+  const headless = values.headless ?? false;
+  const { modulePath, helperPath, panelApp } = await buildBundle(configDir, values.binary, headless);
+  const luaOptions = { ...options, helper: helperPath, panel_app: panelApp, rex: rexBinary, endpoint, headless };
   const install = [
     firstLine,
     `-- Settings: ${JSON.stringify(options)}`,

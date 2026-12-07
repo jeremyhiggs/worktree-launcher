@@ -97,6 +97,16 @@ func api(in worktree.Input, panel *rexPanelOptions) (any, error) {
 		return nil, errors.New("Supply an absolute checkout path on the Rex server.")
 	}
 	switch in.Operation {
+	case "capabilities":
+		_, gitErr := exec.LookPath("git")
+		_, wtErr := exec.LookPath("wt")
+		agents := []string{}
+		for _, program := range worktree.Programs(nil) {
+			if program.Key != "shell" && program.Installed {
+				agents = append(agents, program.Name)
+			}
+		}
+		return map[string]any{"protocol": 1, "git": gitErr == nil, "worktrunk": wtErr == nil, "agents": agents}, nil
 	case "discover", "choices", "remotes", "identities", "programs":
 		return worktree.Query(in)
 	case "project":
@@ -124,8 +134,13 @@ func api(in worktree.Input, panel *rexPanelOptions) (any, error) {
 		selection := value.(map[string]any)
 		selection["checkout"] = checkout
 		return selection, nil
-	case "fetch":
-		return worktree.Fetch(in.Project, in.Remote, rexGitTimeout)
+	case "fetch", "relay_fetch":
+		timeout := rexGitTimeout
+		if in.Operation == "relay_fetch" {
+			// A Rex client relay waits ten seconds. Leave time for cleanup and ref listing.
+			timeout = 7 * time.Second
+		}
+		return worktree.Fetch(in.Project, in.Remote, timeout)
 	case "plan":
 		return rexPlan(in)
 	case "panel-open":

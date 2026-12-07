@@ -10,7 +10,7 @@ Choose a project and a new or existing branch. You can refresh a Git remote, rev
 | [Rex](docs/rex-worktree-launcher.md) | `mise run install:rex` on the Rex server host | **⌘⇧P** → **Worktree Launcher: Launch…** or **Launch Panel…** |
 | Terminal | `mise run install:cli` | `worktree-launcher new BRANCH` or `worktree-launcher open BRANCH` |
 
-**GitHub releases are source-only to avoid code-signing issues with prebuilt macOS executables.** Download the release’s **Source code** archive or check out its Git tag. Run `mise trust` and `mise install` in the source directory, then run the installer for your integration. See the [changelog](CHANGELOG.md) for release notes.
+**GitHub releases are source-only to avoid code-signing issues with prebuilt macOS executables.** Download the release’s **Source code** archive or check out its Git tag. Run `mise trust` and `mise install` in the source directory, then run the installer for your integration. For a headless Rex host, follow the [minimal installation steps](docs/rex-worktree-launcher.md#remote-and-headless-hosts) instead. See the [changelog](CHANGELOG.md) for release notes.
 
 ## Choose a terminal launch target
 
@@ -31,7 +31,7 @@ Open the panel in Herdr to select a local or connected machine, create a worktre
 
 ## Rex
 
-Use **Launch…** for keyboard-driven pickers, including from compatible mobile clients. Use **Launch Panel…** for the graphical form on the server's local desktop. The panel opens the selected checkout in Rex. Creation sends a desktop notification on the server host. The [Rex guide](docs/rex-worktree-launcher.md) covers installation, server settings, the panel, and automation.
+Use **Launch…** for keyboard-driven pickers, including from compatible mobile clients. Choose a connected Rex host that has Worktree Launcher installed to browse its projects and launch there. Use **Launch Panel…** for the graphical form on the server's local desktop. Creation sends a desktop notification on the selected server host. The [Rex guide](docs/rex-worktree-launcher.md) covers installation, server settings, the panel, and automation.
 
 ![Rex macOS panel showing project, branch, action, and launch program for a sample repository](docs/screenshots/rex/rex-launcher.png)
 
