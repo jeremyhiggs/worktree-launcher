@@ -1,8 +1,10 @@
 # Build and test packages locally
 
-Worktree Launcher releases contain source code. Start with the [installation commands](../README.md) for your integration.
+Worktree Launcher releases contain source code. Start with the [installation commands](https://github.com/jeremyhiggs/worktree-launcher#readme) for your integration.
 
 For local package testing, run `mise run package`. It builds four standalone CLI archives, a Herdr mod archive, and `SHA256SUMS` in `dist/packages/`. From that directory, run `sha256sum -c SHA256SUMS` on Linux, or `shasum -a 256 -c SHA256SUMS` on macOS, before extracting the archives.
+
+When preparing a release, use a fresh output directory to avoid mixing archives from different versions. For example, run `mise run package -- --output dist/releases/vVERSION`, then `mise run test:package -- dist/releases/vVERSION`, replacing `VERSION` with the release version.
 
 ## CLI
 
@@ -29,7 +31,7 @@ mise use --global worktrunk@latest
 
 No global change is needed if `wt` already works. Activate mise in the shell used by Herdr to use a mise-managed default. Git is already available on macOS. Use your existing `hc`, or obtain it through Herdr's installer. Mise's `herdr` registry entry installs the separate TUI, not `hc`.
 
-The CLI detects Herdr from `HC_SOCKET` or `HC_SESSION` and Rex from `REX_BLOCK`. Pass `--target` to choose a core or server explicitly. If neither or both contexts are set, the CLI asks for a target in an interactive terminal. Scripts and `--json` require `--target` in that case. Rex launches require the installed [Rex actions](rex-worktree-launcher.md#automate-from-a-terminal).
+The CLI detects Herdr from `HC_SOCKET` or `HC_SESSION` and Rex from `REX_BLOCK`. Pass `--target` to choose a core or server explicitly. If neither or both contexts are set, the CLI asks for a target in an interactive terminal. Scripts and `--json` require `--target` in that case. Rex launches require the installed [Rex actions](https://github.com/jeremyhiggs/worktree-launcher/blob/main/docs/rex-worktree-launcher.md#automate-from-a-terminal).
 
 ```sh
 worktree-launcher --help
@@ -37,6 +39,10 @@ worktree-launcher --skill
 ```
 
 `new` and `open` infer the repository from your current directory. Use `--checkout PATH` to select a checkout explicitly or run from elsewhere. Add `--fetch origin` (or another configured remote) to refresh branches before creation or opening. Fetch failure stops the command. `USAGE.txt` lists commands and options.
+
+## Rex launcher
+
+Use the release source archive or Git tag to install the Rex actions and their bundled helper on each Rex server. A headless host does not need the graphical panel or the standalone CLI; follow the [remote and headless installation steps](https://github.com/jeremyhiggs/worktree-launcher/blob/main/docs/rex-worktree-launcher.md#remote-and-headless-hosts).
 
 ## Herdr desktop mod
 

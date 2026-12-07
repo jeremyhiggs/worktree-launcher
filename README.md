@@ -10,7 +10,7 @@ Choose a project and a new or existing branch. You can refresh a Git remote, rev
 | [Rex](docs/rex-worktree-launcher.md) | `mise run install:rex` on the Rex server host | **⌘⇧P** → **Worktree Launcher: Launch…** or **Launch Panel…** |
 | Terminal | `mise run install:cli` | `worktree-launcher new BRANCH` or `worktree-launcher open BRANCH` |
 
-**GitHub releases are source-only to avoid code-signing issues with prebuilt macOS executables.** Download the release’s **Source code** archive or check out its Git tag. Run `mise trust` and `mise install` in the source directory, then run the installer for your integration. See the [changelog](CHANGELOG.md) for release notes.
+**GitHub releases are source-only to avoid code-signing issues with prebuilt macOS executables.** Download the release’s **Source code** archive or check out its Git tag. Run `mise trust` and `mise install` in the source directory, then run the installer for your integration. For a headless Rex host, follow the [minimal installation steps](docs/rex-worktree-launcher.md#remote-and-headless-hosts) instead. See the [changelog](CHANGELOG.md) for release notes.
 
 ## Choose a terminal launch target
 

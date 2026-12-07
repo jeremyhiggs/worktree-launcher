@@ -7,19 +7,28 @@ Open a Git branch in a Rex session or start a fresh tab in an existing checkout.
 Start Rex, then use the repository's mise toolchain to install the Lua module and its helper. Run the installer on the machine hosting the Rex server. Rex needs custom UI support, Git, and Worktrunk (`wt`).
 
 ```sh
+mise trust
 mise install
 mise run install:rex -- --project-root /path/to/projects
 ```
 
 The installer builds and copies the helper, adds a managed registration to Rex's `init.lua`, and reloads Rex. Open the command palette with **⇧⌘P** and search for **Worktree Launcher**.
 
-For a headless Rex host, install the launcher on that host without desktop graphics dependencies:
+### Remote and headless hosts
+
+Open a terminal on the target Rex host and obtain the same release's source archive or Git tag. With Git, mise, and a running Rex server installed, enter the source directory and install only the tools needed for a headless build:
 
 ```sh
-mise run install:rex -- --headless --project-root /path/to/projects
+mise trust
+mise install go node worktrunk
+mise run install:rex -- --headless \
+  --project-root "$HOME/projects" \
+  --path "$(dirname "$(mise which wt)"):$HOME/.local/bin"
 ```
 
-Repeat `--headless` when updating a headless installation. Install or update the launcher on each host you want to use; the desktop and host must support the same launcher backend protocol.
+Replace `$HOME/projects` with an existing repository directory on that host. The `--path` option makes the pinned Worktrunk executable available even if the Rex server was started outside a mise-managed shell. Add directories containing other installed agents if needed. No graphical SDK, Lua development tools, or separate standalone CLI installation is required for the headless palette.
+
+Repeat `--headless` when updating a headless installation. Install or update the launcher on each host you want to use; the desktop and host must support the same launcher backend protocol. Connect to the host from Rex and open **Worktree Launcher: Launch…**. Its device row shows **Ready** when the required tools are available.
 
 `--project-root` enables project discovery. You can also launch from the focused checkout or type an absolute checkout path. Use `--worktree-root` to place new worktrees under another existing directory. The default is `~/.rex/worktrees`. Each server uses its own configuration and filesystem.
 
@@ -55,7 +64,7 @@ To remove the actions, remove the managed Worktree Launcher block from `init.lua
 | **Worktree Launcher: New Tab in Current Checkout…** | Start a shell or agent in the focused terminal's Git checkout and Rex session. |
 | **Worktree Launcher: Open Branch…** | Open a local or remote-tracking branch. Reuse its Git worktree if it already exists. |
 
-**Launch…** offers **Use current checkout** and **Fetch remote branches…** when the focused terminal is in a Git checkout on the Rex server. Choose **Enter checkout path…** to type a path, or choose **Load projects…** to scan the configured project root. **Loading projects…** appears briefly during the scan, and the results open automatically.
+**Launch…** offers **Use current checkout** and **Fetch remote branches…** when the focused terminal is in a Git checkout on the selected host. Choose **Enter checkout path…** to type a path, or choose **Load projects…** to scan that host's configured project root. During a local scan, **Loading projects…** appears briefly, and the results open automatically.
 
 When Rex exposes other connected hosts to the palette, **Launch…**, **Create Branch…**, and **Open Branch…** first ask which device to use. The focused terminal's host appears first. Discovery, branch and agent choices, Git operations, notifications, and session creation all run on the selected host with its own paths and installed programs. **New Tab in Current Checkout…** uses the focused terminal's host directly. The confirmation names the destination device. If the selected host is unavailable or does not have a compatible launcher, the action stops rather than running on another host. If a remote call times out during creation, check that host for the worktree and session before retrying. The graphical panel remains local.
 
@@ -71,7 +80,7 @@ The launcher skips Worktrunk hooks and leaves the primary checkout’s files, in
 
 ## Automate from a terminal
 
-Install the standalone CLI with `mise run install:cli` on the Rex server host. When updating, rerun both `mise run install:cli` and `mise run install:rex` to update the executable and actions together. From a Rex terminal, `worktree-launcher new` and `worktree-launcher open` use `REX_BLOCK` to target that pane and use your current directory as the checkout.
+Install the optional standalone CLI with `mise run install:cli` on the Rex server host. When updating, rerun both `mise run install:cli` and `mise run install:rex` (with `--headless` on headless hosts) to update the executable and actions together. From a Rex terminal, `worktree-launcher new` and `worktree-launcher open` use `REX_BLOCK` to target that pane and use your current directory as the checkout.
 
 Use `rex --autostart=false whoami --json` to find the intended local server's socket endpoint, then pass `--target rex:ENDPOINT` to select it explicitly. Append `#SESSION_ID` to open a new tab in that session. Get the full session ID with `rex --autostart=false --server ENDPOINT session ls --json`. Use `--checkout` to select another checkout. The CLI uses an existing Rex server, including for dry-run previews.
 

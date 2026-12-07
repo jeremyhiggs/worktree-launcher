@@ -1,10 +1,29 @@
 # Validation report
 
-Last updated: 2026-11-17.
+Last updated: 2026-12-07.
+
+## v0.3.0 release verification
+
+The release version in `package.json` matches the `0.3.0` changelog section, the CLI version, and the manifests in all five verification archives. The release plan detects the increase from `0.2.0` to `0.3.0` and selects tag `v0.3.0` with its matching notes.
+
+| Check | Local result | Coverage |
+| --- | --- | --- |
+| `mise lock --check` | Passed | 13 tool versions and 52 platform entries |
+| `mise run validate` | Passed on macOS | Formatting, Lua Language Server diagnostics, Go vet, race tests, 110 Node tests, Lua palette tests, CLI and SwiftUI panel builds; existing Swift selector warnings remain non-fatal |
+| Secret and dependency checks | Passed on macOS | Gitleaks found no leaks in committed history; Govulncheck found no vulnerabilities in the platform build or module-level scan |
+| `mise run smoke:rex` | Passed | Two isolated Rex servers with separate roots: headless installation, capability check, remote discovery, fetch, stale-server rejection, creation, reuse, and new tab; local CLI dry run and explicit session target |
+| `mise run smoke:herdr` | Passed | Isolated launcher panel, worktree creation, and space reuse with a fresh tab |
+| `mise run package` and `mise run test:package` | Passed | Four CLI platform archives, Herdr mod archive, checksums, extracted installers, and synchronized versions |
+
+Rex readiness regression tests exercise missing launcher registrations, older launcher actions, unavailable hosts or helpers, missing Git, missing Worktrunk, unchecked legacy dependencies, optional agents, and changing readiness while a picker is open. They verify that the selected host is rechecked, that worktree creation is refused without Worktrunk, and that an existing checkout can still be opened. The Go capability test uses a restricted PATH to distinguish absent, partial, and complete tool installations. See [Lua routing tests](../../apps/rex/tests/worktree_launcher.test.lua), [Go API tests](../../apps/rex/api_test.go), and [native smoke test](../../scripts/smoke-rex.mjs).
+
+The two Rex servers in the smoke test run on one machine. This verifies separate server configuration and filesystem roots, but not physical-device command palette interaction or a full launch on a connected Linux host. The new launcher has also been installed and its capability response verified on a live local Rex server. Hosted Linux and macOS CI results for this release remain pending until the release candidate is pushed; actual coding-agent startup and connected-host acceptance are separate manual checks.
+
+## Historical Herdr validation (2026-11-17)
 
 The launcher now uses a standalone Go CLI for repository and session operations. Earlier JavaScript backend measurements do not establish this implementation's performance.
 
-## Current checks
+### Checks recorded at that time
 
 | Check | Result | Coverage |
 | --- | --- | --- |
@@ -107,17 +126,17 @@ The model also tests duplicate-submit prevention, cancellation, changed checkout
 
 | Workflow or check | Configured in CI? | Scope |
 | --- | --- | --- |
-| [CI](../../.github/workflows/ci.yml): validate | Yes, on Linux and macOS | Run `mise run validate` for formatting, lint (including Rex Lua syntax), audit, Go race tests, all Node tests, and the CLI and Rex panel builds. macOS also type-checks the SwiftUI screenshot build. Linux also audits the Fyne build. |
-| CI: formatting and lint | Yes, on both runners | Biome for JavaScript/TypeScript and JSON, gofmt and Go vet, shfmt and ShellCheck, JavaScript syntax, and actionlint. |
+| [CI](../../.github/workflows/ci.yml): validate | Yes, on Linux and macOS | Run `mise run validate` for formatting, lint, audit, Go race tests, Node and Lua tests, and the CLI and Rex panel builds. macOS also type-checks the SwiftUI screenshot build. Linux also audits the Fyne build. |
+| CI: formatting and lint | Yes, on both runners | Biome for JavaScript/TypeScript and JSON, gofmt and Go vet, shfmt and ShellCheck, StyLua, Lua syntax and Lua Language Server diagnostics, JavaScript syntax, and actionlint. |
 | CI: dependency and secret checks | Yes, on both runners | Gitleaks scans full committed history with redacted output. Govulncheck checks reachable Go vulnerabilities for the runner's platform. Scanner failures fail validation. |
 | CI: package | Yes, on Linux | Cross-compile four CLI targets, package the Herdr mod, verify archive checksums and extracted installers, then upload artifacts. |
 | CI: release | On a version increase pushed to `main` | Tag the tested commit and publish the matching changelog notes with GitHub's source archives. |
 | Native module loading | No | Separate macOS command: `herdr-app check apps/herdr/mod`. |
 | Real desktop keyboard, focus, theme, and mouse interaction | No | Manual checks and the isolated sample installation. Mocked control tests also run in CI, but do not establish native event routing. |
-| Connected-machine creation and session opening | No | Manual test with the Go CLI and Worktrunk installed on the target machine. CI checks routing through fixtures. |
-| Actual Claude Code, Pi, OpenCode, or Codex startup | No | CI checks detection and launch arguments with fixtures. Installed agents require separate acceptance checks. |
+| Connected-machine creation and session opening | No | CI checks routing through fixtures. The local Rex smoke test uses two isolated servers; a full launch on a physical remote host remains a manual check. |
+| Actual Claude Code, Pi, OpenCode, Codex, or Antigravity startup | No | CI checks detection and launch arguments with fixtures. Installed agents require separate acceptance checks. |
 
-Both workflows trigger on pushes, pull requests, and manual dispatches. CI also runs weekly. CI uses `mise.toml` for pinned tools. Every action uses a full commit SHA, verified against its official repository. Checkout credentials are not persisted. The test script checks prerequisites before running either suite.
+The workflow triggers on pushes, pull requests, and manual dispatches. Validation also runs weekly. CI uses `mise.toml` for pinned tools. Every action uses a full commit SHA. Checkout credentials are not persisted. The test script checks prerequisites before running the suites.
 
 CLI test fixtures preserve the selected `git` and `wt` executables in their restricted `PATH`. A regression assertion compares the fixture's Git version with the host selection. This prevents a fallback to an older system Git on macOS.
 
@@ -133,17 +152,17 @@ For only the model and recovery-record scenarios:
 node --test apps/herdr/tests/worktree-launcher-model.test.mjs apps/herdr/tests/worktree-launcher-journal.test.mjs
 ```
 
-The latest local run passed 104 Node tests. A configured workflow is not evidence of a successful hosted run for an unpushed commit.
+The latest local run passed 110 Node tests and the Lua routing tests. A configured workflow is not evidence of a successful hosted run for an unpushed commit.
 
 Other automated coverage includes discovery filters, repository naming, remote-root configuration, program selection, installation, overlay controls, and isolated sample-app setup.
 
-## Native sample installation
+## Earlier Herdr native sample installation
 
 The native sample uses separate home, app, core-session, socket, shell, and XDG directories. It exercises the production view, model, and executable with disposable repositories and bare remotes. It does not use personal projects or restart the normal app/core.
 
 The fetch scene discovers a server-only branch from the selected remote. Existing-worktree opening preserves the worktree list. Reopening that checkout adds a fresh tab in the same space. New-branch creation opens a focused shell in its worktree.
 
-The capture driver also reopens the launcher from that created worktree. It asserts the automatic project and base-branch selections, with an empty new-branch name and no full project scan, before taking `current-space.png`. The README contains eight screenshots from isolated sample installations.
+The capture driver also reopens the launcher from that created worktree. It asserts the automatic project and base-branch selections, with an empty new-branch name and no full project scan, before taking `current-space.png`. The documentation uses screenshots from isolated sample installations.
 
 A later regression check opened a worktree tab inside the primary project's space, so the live folder differed from the stored space folder. The old lookup failed the selection assertion. The corrected lookup passed in the native sample app. The capture script now includes this case; its diagnostic images remain outside the README.
 
@@ -167,7 +186,7 @@ Initial prompt coverage: Go tests check argument construction for all four agent
 
 The README images come from an isolated sample installation. The sample capture uses native window screenshots and a programmatic form driver. It does not establish physical keyboard or mouse routing.
 
-Before release, check shortcut activation, Esc, Tab, arrows, Enter, root browsing/saving, text selection, theme changes, and each installed agent. Repeat remote creation with the Go binary and Worktrunk installed on the target. Earlier remote JavaScript adapter checks do not validate the new executable.
+Manual acceptance covers shortcut activation, Esc, Tab, arrows, Enter, root browsing/saving, text selection, theme changes, and each installed agent. Repeat remote creation after installing the launcher and Worktrunk on the target host. Earlier remote JavaScript adapter checks do not validate the Go executable; the isolated Rex servers do not replace a physical remote-host check.
 
 The desktop UI passes a verified running core ID to the CLI. Go regression tests cover creation and opening without inherited `HC_SOCKET` or `HC_SESSION`, and rejection of a mismatched core ID. Client tests cover propagation of the current ID over stale request context. Standalone commands still require an explicit environment selector.
 
