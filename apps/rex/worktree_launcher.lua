@@ -20,9 +20,7 @@ local function local_terminals(view, host_id)
   for _, window in ipairs(view.windows or {}) do
     for _, layer in ipairs(window.layers or {}) do
       for _, block in ipairs(layer.blocks or {}) do
-        if block.host_id == host_id and block.creator_name == terminal then
-          blocks[#blocks + 1] = block.block_id
-        end
+        if block.host_id == host_id and block.creator_name == terminal then blocks[#blocks + 1] = block.block_id end
       end
     end
   end
@@ -31,17 +29,18 @@ end
 
 local function terminal_directory(session_id, block_id)
   local process = rex.call(terminal .. ".process", {
-    session_id = session_id, block_id = block_id, args = {},
+    session_id = session_id,
+    block_id = block_id,
+    args = {},
   })
-  if process and not process.last_exit and process.foreground then
-    return process.foreground.cwd
-  end
+  if process and not process.last_exit and process.foreground then return process.foreground.cwd end
 end
 
 local function terminal_palette(ctx)
   if not ctx.block_id then return nil end
   local result = rex.call(terminal .. ".format", {
-    session_id = ctx.session_id, block_id = ctx.block_id,
+    session_id = ctx.session_id,
+    block_id = ctx.block_id,
     args = { format = "vt", extra_palette = true, max_bytes = 2048 },
   })
   if not result or not result.content then return nil end
@@ -60,9 +59,14 @@ local function can_open_desktop_panel(ctx)
   local client = result and result.client
   local info = client and client.info
   local principal = client and client.principal
-  if not info or not principal or client.connection_state == "lost"
-    or principal.kind ~= "peer" or principal.transport ~= "unix"
-    or (info.kind ~= "app" and info.kind ~= "cli") then
+  if
+    not info
+    or not principal
+    or client.connection_state == "lost"
+    or principal.kind ~= "peer"
+    or principal.transport ~= "unix"
+    or (info.kind ~= "app" and info.kind ~= "cli")
+  then
     return false
   end
   if info.platform == "macos" then return true end
@@ -86,11 +90,16 @@ local function notify_worktree_created(request)
   local body = request.project.label .. " · " .. request.name
   local opts = { detach = true, timeout = 3, stdout = false, stderr = false }
   local process = rex.exec.start({
-    "/usr/bin/osascript", "-e",
+    "/usr/bin/osascript",
+    "-e",
     "on run argv\ndisplay notification (item 1 of argv) with title (item 2 of argv)\nend run",
-    "--", body, title,
+    "--",
+    body,
+    title,
   }, opts)
-  if not process and (os.getenv("DBUS_SESSION_BUS_ADDRESS") or os.getenv("DISPLAY") or os.getenv("WAYLAND_DISPLAY")) then
+  if
+    not process and (os.getenv("DBUS_SESSION_BUS_ADDRESS") or os.getenv("DISPLAY") or os.getenv("WAYLAND_DISPLAY"))
+  then
     rex.exec.start({ "notify-send", "--app-name", launcher_title, "--", title, body }, opts)
   end
 end
@@ -109,7 +118,7 @@ return function(config)
   local helper = config.helper or "worktree-launcher"
   local opening = {}
 
-  local function request_command(operation, args)
+  local function request_command(operation, args, timeout)
     args = args or {}
     args.operation = operation
     args.config = { project_root = config.project_root, worktree_root = config.worktree_root }
@@ -119,27 +128,31 @@ return function(config)
       env = { PATH = path and config.path .. ":" .. path or config.path }
     end
     return { helper, "rex-api", "--request", "-" }, {
-      stdin = checked(rex.json.encode(args)), env = env, timeout = 23,
+      stdin = checked(rex.json.encode(args)),
+      env = env,
+      timeout = timeout or 23,
     }
   end
 
-  local function response(result, err)
-    if not result then return nil, "Cannot run the Worktree Launcher helper: " .. (err or helper) end
-    if result.timed_out then return nil, "The Worktree Launcher helper timed out." end
+  local function response(result, err, subject)
+    local description = subject or "Worktree Launcher helper"
+    if not result then
+      return nil, "Cannot run the " .. description .. ": " .. (err or (subject and config.rex or helper))
+    end
+    if result.timed_out then return nil, "The " .. description .. " timed out." end
     local value = rex.json.decode(result.stdout)
     if result.ok and value ~= nil then return value end
     if value and value.error then return nil, value.error.message end
     if result.stderr ~= "" then return nil, result.stderr end
-    return nil, "The Worktree Launcher helper returned an invalid response. Build the helper from this checkout."
+    local message = "The " .. description .. " returned an invalid response."
+    return nil, subject and message or (message .. " Build the helper from this checkout.")
   end
 
-  local function request(operation, args)
-    return response(rex.exec(request_command(operation, args)))
-  end
+  local function request(operation, args, timeout) return response(rex.exec(request_command(operation, args, timeout))) end
 
   local function current_directory(ctx, host_id)
     if not ctx.session_id then return nil end
-    local view = rex.session.view{ session_id = ctx.session_id }
+    local view = rex.session.view({ session_id = ctx.session_id })
     if not view then return nil end
     local focused = ctx.block_id
     if not focused then
@@ -164,16 +177,17 @@ return function(config)
     end
   end
 
-  local function current_selection(ctx, host_id)
+  local function current_selection(ctx, host_id, query)
     local cwd = current_directory(ctx, host_id)
     if not cwd then return nil end
-    return request("selection", { path = cwd })
+    return query("selection", { path = cwd })
   end
 
-  local function enter_checkout()
-    local path = answer(rex.ui.input{ title = "Checkout path", placeholder = "/path/to/checkout", confirm = "Use checkout" })
+  local function enter_checkout(query)
+    local path =
+      answer(rex.ui.input({ title = "Checkout path", placeholder = "/path/to/checkout", confirm = "Use checkout" }))
     if path == nil then return nil end
-    local selected = checked(request("selection", { path = path, explicit = true }))
+    local selected = checked(query("selection", { path = path, explicit = true }))
     return selected.project, selected.ref
   end
 
@@ -187,75 +201,92 @@ return function(config)
     return id, reason, detail
   end
 
-  local function fetch_refs(project)
-    local remotes = checked(request("remotes", { project = project }))
+  local function fetch_refs(query, project)
+    local remotes = checked(query("remotes", { project = project }))
     local items = {}
     for _, remote in ipairs(remotes) do
       if #items >= picker_limit then break end
       items[#items + 1] = { id = remote.name, title = remote.label, icon = "globe" }
     end
     if #items == 0 then error("This project has no configured Git remotes.", 0) end
-    local remote = answer(rex.ui.pick{ title = "Fetch Git remote", items = items })
+    local remote = answer(rex.ui.pick({ title = "Fetch Git remote", items = items }))
     if remote == nil then return nil end
-    return checked(request("fetch", { project = project, remote = remote }))
+    return checked(query("fetch", { project = project, remote = remote }))
   end
 
-  local function pick_project(ctx, host_id)
-    local current = current_selection(ctx, host_id)
+  local function pick_project(ctx, backend)
+    local query = backend.query
+    local current = backend.focused and current_selection(ctx, backend.host_id, query) or nil
     local path_item = { id = "path", title = "Enter checkout path…", icon = "folder" }
     local sources = {}
     if current then
-      sources[#sources + 1] = { id = "current", title = "Use current checkout", subtitle = current.checkout, icon = "folder" }
-      sources[#sources + 1] = { id = "fetch_current", title = "Fetch remote branches…", subtitle = current.checkout, icon = "globe" }
+      sources[#sources + 1] =
+        { id = "current", title = "Use current checkout", subtitle = current.checkout, icon = "folder" }
+      sources[#sources + 1] =
+        { id = "fetch_current", title = "Fetch remote branches…", subtitle = current.checkout, icon = "globe" }
     end
-    if config.project_root then
-      sources[#sources + 1] = { id = "browse", title = "Load projects…", icon = "folder" }
-    end
+    if backend.browse then sources[#sources + 1] = { id = "browse", title = "Load projects…", icon = "folder" } end
     sources[#sources + 1] = path_item
-    local source = answer(next_project_picker{ title = launcher_title .. ": Choose checkout", items = sources })
+    local source = answer(next_project_picker({ title = launcher_title .. ": Choose checkout", items = sources }))
     if source == nil then return nil end
-    if source == "current" then return current.project, current.ref end
-    if source == "fetch_current" then
-      local refs = fetch_refs(current.project)
+    if source == "current" and current then return current.project, current.ref end
+    if source == "fetch_current" and current then
+      local refs = fetch_refs(query, current.project)
       if refs then return current.project, current.ref, refs end
       return nil
     end
-    if source == "path" then return enter_checkout() end
+    if source == "path" then return enter_checkout(query) end
 
-    local argv, opts = request_command("discover")
-    local payload = opts.stdin
-    opts.stdin = true
-    local scan, err = rex.exec.start(argv, opts)
-    local projects
-    if scan then
-      local written
-      written, err = scan:write(payload)
-      scan:close_stdin()
-      if written then
-        -- Show feedback once. Reopening a timed picker repeatedly toggles the iOS keyboard.
-        if scan:running() then
-          local id, reason, detail = next_project_picker{
-            title = launcher_title,
-            placeholder = "Press Esc to cancel",
-            items = {
-              { id = "loading", title = "Loading projects…", subtitle = "Project list opens automatically", icon = "clock" },
-            },
-            timeout = 1,
-          }
-          if id == nil and reason ~= "timeout" then
-            if scan:running() then scan:kill() end
-            return answer(nil, reason, detail)
+    local projects, err
+    if not backend.local_context then
+      projects, err = query("discover")
+    else
+      local argv, opts = request_command("discover")
+      local payload = opts.stdin
+      opts.stdin = true
+      local scan
+      scan, err = rex.exec.start(argv, opts)
+      if scan then
+        local written
+        written, err = scan:write(payload)
+        scan:close_stdin()
+        if written then
+          -- Show feedback once. Reopening a timed picker repeatedly toggles the iOS keyboard.
+          if scan:running() then
+            local id, reason, detail = next_project_picker({
+              title = launcher_title,
+              placeholder = "Press Esc to cancel",
+              items = {
+                {
+                  id = "loading",
+                  title = "Loading projects…",
+                  subtitle = "Project list opens automatically",
+                  icon = "clock",
+                },
+              },
+              timeout = 1,
+            })
+            if id == nil and reason ~= "timeout" then
+              if scan:running() then scan:kill() end
+              return answer(nil, reason, detail)
+            end
           end
+          projects, err = response(scan:wait())
+        elseif scan:running() then
+          scan:kill()
         end
-        projects, err = response(scan:wait())
-      elseif scan:running() then
-        scan:kill()
       end
     end
     local items, by_id = {}, {}
     if current then
       local project = current.project
-      items[1] = { id = project.id, title = project.label, subtitle = project.path, detail = "Current checkout", icon = "folder" }
+      items[1] = {
+        id = project.id,
+        title = project.label,
+        subtitle = project.path,
+        detail = "Current checkout",
+        icon = "folder",
+      }
       by_id[project.id] = project
     end
     for _, project in ipairs(projects or {}) do
@@ -267,59 +298,82 @@ return function(config)
     end
     path_item.subtitle = not projects and err or nil
     items[#items + 1] = path_item
-    local id = answer(next_project_picker{ title = launcher_title .. ": Choose project", placeholder = "Filter projects", items = items })
+    local id = answer(next_project_picker({
+      title = launcher_title .. ": Choose project",
+      placeholder = "Filter projects",
+      items = items,
+    }))
     if id == nil then return nil end
-    if id == "path" then return enter_checkout() end
+    if id == "path" then return enter_checkout(query) end
     return by_id[id], current and current.project.id == id and current.ref or nil
   end
 
-  local function pick_ref(project, default_ref, intent, refs)
-    refs = refs or checked(request("choices", { project = project }))
-    local title = ({ new = "Choose starting branch", existing = "Choose branch to open" })[intent] or "Choose branch or starting point"
+  local function pick_ref(query, project, default_ref, intent, refs)
+    refs = refs or checked(query("choices", { project = project }))
+    local title = ({ new = "Choose starting branch", existing = "Choose branch to open" })[intent]
+      or "Choose branch or starting point"
     while true do
       local items, by_ref = {}, {}
       for _, ref in ipairs(refs) do
         by_ref[ref.ref] = ref
         if #items < picker_limit - 1 then
           local item = {
-            id = ref.ref, title = ref.label, subtitle = ref.checkout or ref.ref,
-            detail = ref.ref == default_ref and "Current branch" or nil, icon = "branch",
+            id = ref.ref,
+            title = ref.label,
+            subtitle = ref.checkout or ref.ref,
+            detail = ref.ref == default_ref and "Current branch" or nil,
+            icon = "branch",
           }
-          if ref.ref == default_ref then table.insert(items, 1, item) else items[#items + 1] = item end
+          if ref.ref == default_ref then
+            table.insert(items, 1, item)
+          else
+            items[#items + 1] = item
+          end
         end
       end
       table.insert(items, math.min(2, #items + 1), { id = "fetch", title = "Fetch remote branches…", icon = "globe" })
-      local id = answer(rex.ui.pick{
+      local id = answer(rex.ui.pick({
         title = title,
-        placeholder = "Filter branches or enter a full Git ref", items = items, allow_other = true,
-      })
+        placeholder = "Filter branches or enter a full Git ref",
+        items = items,
+        allow_other = true,
+      }))
       if id == nil then return nil end
       if type(id) == "table" then return by_ref[id.text] or { ref = id.text } end
       if id ~= "fetch" then return by_ref[id] end
-      refs = fetch_refs(project) or refs
+      refs = fetch_refs(query, project) or refs
     end
   end
 
   local function pick_intent(ref)
-    return answer(rex.ui.pick{ title = "What do you want to open?", items = {
-      { id = "existing", title = "Use existing branch", subtitle = ref.reason ~= "" and ref.reason or ref.checkout or ref.ref, icon = "branch" },
-      { id = "new", title = "Create new branch", subtitle = "Start from " .. ref.ref, icon = "plus" },
-    } })
+    return answer(rex.ui.pick({
+      title = "What do you want to open?",
+      items = {
+        {
+          id = "existing",
+          title = "Use existing branch",
+          subtitle = ref.reason ~= "" and ref.reason or ref.checkout or ref.ref,
+          icon = "branch",
+        },
+        { id = "new", title = "Create new branch", subtitle = "Start from " .. ref.ref, icon = "plus" },
+      },
+    }))
   end
 
-  local function pick_program()
-    local programs = checked(request("programs"))
+  local function pick_program(query)
+    local programs = checked(query("programs"))
     local items = {}
     for _, program in ipairs(programs) do
       if program.installed then
-        items[#items + 1] = { id = program.key, title = program.name, icon = program.key == "shell" and "terminal" or "code" }
+        items[#items + 1] =
+          { id = program.key, title = program.name, icon = program.key == "shell" and "terminal" or "code" }
       end
     end
-    local program = answer(rex.ui.pick{ title = "Open with", items = items })
+    local program = answer(rex.ui.pick({ title = "Open with", items = items }))
     if program == nil then return nil end
     local launch = { key = program }
     if program ~= "shell" then
-      launch.prompt = answer(rex.ui.input{ title = "Initial prompt (optional)", confirm = "Continue" })
+      launch.prompt = answer(rex.ui.input({ title = "Initial prompt (optional)", confirm = "Continue" }))
       if launch.prompt == nil then return nil end
     end
     return launch
@@ -331,13 +385,13 @@ return function(config)
     local scoped = false
     local paths, candidates = {}, {}
     for _, session in ipairs(listed.sessions or {}) do
-      local view, view_err = rex.session.view{ session_id = session.session_id }
+      local view, view_err = rex.session.view({ session_id = session.session_id })
       if not view and not scoped then
         -- Scripts run from the CLI may start without a session attachment.
         local attached, attach_err = rex.call("session.attach_all", { event_scope = "session" })
         if not attached then return nil, attach_err end
         scoped = true
-        view, view_err = rex.session.view{ session_id = session.session_id }
+        view, view_err = rex.session.view({ session_id = session.session_id })
       end
       if not view then return nil, view_err end
       for _, block_id in ipairs(local_terminals(view, host_id)) do
@@ -357,26 +411,33 @@ return function(config)
     local matches = {}
     for path, identity in pairs(identities) do
       if identity.top == plan.path and identity.id == plan.project.id then
-        for id, label in pairs(candidates[path]) do matches[id] = label end
+        for id, label in pairs(candidates[path]) do
+          matches[id] = label
+        end
       end
     end
     if ctx.session_id and matches[ctx.session_id] then return ctx.session_id end
     local id = next(matches)
     if id and next(matches, id) then
-      return nil, "More than one Rex session is open for this checkout. Focus the intended session and use New Tab in Current Checkout."
+      return nil,
+        "More than one Rex session is open for this checkout. Focus the intended session and use New Tab in Current Checkout."
     end
     return id
   end
 
   local function open_checkout(ctx, host_id, plan, argv, program, session_id)
     local err
-    if not session_id then session_id, err = matching_session(ctx, host_id, plan) end
+    if not session_id then
+      session_id, err = matching_session(ctx, host_id, plan)
+    end
     if err then return nil, err end
     local options = { cwd = plan.path }
-    if #argv > 0 then options.shell, options.command = "none", argv end
+    if #argv > 0 then
+      options.shell, options.command = "none", argv
+    end
     local window = {
       window_label = program == "shell" and "Shell" or program,
-      layout = rex.layout.block{ flavor = shell, options = options },
+      layout = rex.layout.block({ flavor = shell, options = options }),
     }
     local opened, reused = nil, session_id ~= nil
     if reused then
@@ -385,14 +446,22 @@ return function(config)
     else
       local created
       created, err = rex.call("session.create", {
-        label = session_label(plan.project, plan.name), initial_windows = { window },
+        label = session_label(plan.project, plan.name),
+        initial_windows = { window },
       })
-      if created then session_id, opened = created.session_id, created.initial_windows[1] end
+      if created then
+        session_id, opened = created.session_id, created.initial_windows[1]
+      end
     end
     if not opened then return nil, err end
     return {
-      session_id = session_id, window_id = opened.window_id, block_id = opened.block_ids[1],
-      reused_session = reused, path = plan.path, branch = plan.name, program = program,
+      session_id = session_id,
+      window_id = opened.window_id,
+      block_id = opened.block_ids[1],
+      reused_session = reused,
+      path = plan.path,
+      branch = plan.name,
+      program = program,
     }
   end
 
@@ -407,7 +476,7 @@ return function(config)
       local id = identities and identities[plan.path]
       if not id or id.top ~= plan.path or id.id ~= plan.project.id then
         opening[plan.path] = nil
-        error(identity_err or "The checkout changed or is unavailable at " .. plan.path, 0)
+        error(identity_err or ("The checkout changed or is unavailable at " .. plan.path), 0)
       end
     else
       result, err = request("create", { request = plan, launch = launch })
@@ -420,39 +489,278 @@ return function(config)
     end
     local opened, open_err = open_checkout(ctx, host_id, plan, spec.argv, spec.program, session_id)
     opening[plan.path] = nil
-    if not opened then error("Checkout available at " .. plan.path .. ". " .. (open_err or "Rex could not open it."), 0) end
-    if ctx.client_id and (ctx.origin == "palette" or ctx.origin == "key") then
+    if not opened then
+      error("Checkout available at " .. plan.path .. ". " .. (open_err or "Rex could not open it."), 0)
+    end
+    return opened
+  end
+
+  local function select_opened(ctx, opened)
+    if opened.window_id and ctx.client_id and (ctx.origin == "palette" or ctx.origin == "key") then
       rex.client.queue("session.select", { session_id = opened.session_id, window_id = opened.window_id })
     end
     return opened
   end
 
-  local function interactive(ctx, host_id, intent)
-    local project, current_ref, refs = pick_project(ctx, host_id)
+  local function finish_request(ctx, host_id, input)
+    local spec = checked(request("launch", { launch = input.launch }))
+    if
+      input.session_id
+      and input.session_id ~= ctx.session_id
+      and not rex.session.view({ session_id = input.session_id })
+    then
+      checked(rex.call("session.attach", { session_id = input.session_id }))
+    end
+    return finish(
+      { session_id = input.preferred_session or ctx.session_id },
+      host_id,
+      input.plan,
+      input.launch,
+      spec,
+      input.session_id,
+      input.current_checkout_only
+    )
+  end
+
+  -- This action runs on the selected server, not on the desktop rendering the picker.
+  -- Never accept a caller's installation paths, executable or environment.
+  local function backend_request(ctx, parameters)
+    if ctx.server then error("The launcher backend must run on its own Rex server.", 0) end
+    local server = checked(rex.call("server.status", {}))
+    local operation, input = parameters.operation, parameters.input or {}
+    -- The client relay waits 10 seconds. Bound non-creation operations before
+    -- it expires, but let creation finish its Git reconciliation if the caller times out.
+    local relayed = ctx.origin == "api"
+    local timeout = relayed and 9 or nil
+    if operation == "capabilities" then
+      local capabilities = checked(request("capabilities", nil, 3))
+      if capabilities.protocol ~= 1 then error("Incompatible launcher helper.", 0) end
+      capabilities.host_id = server.host_id
+      capabilities.instance_id = server.instance_id
+      capabilities.browse = config.project_root ~= nil
+      return capabilities
+    end
+    if parameters.host_id ~= server.host_id or parameters.instance_id ~= server.instance_id then
+      error("The selected Rex host changed. Reopen Worktree Launcher.", 0)
+    end
+    if operation == "finish" then return finish_request(ctx, server.host_id, input) end
+    local allowed =
+      { selection = true, discover = true, choices = true, remotes = true, fetch = true, plan = true, programs = true }
+    if not allowed[operation] then error("Unsupported launcher backend operation: " .. tostring(operation), 0) end
+    return checked(request(relayed and operation == "fetch" and "relay_fetch" or operation, input, timeout))
+  end
+
+  rex.action({
+    name = "worktrees_backend",
+    title = "Worktree Launcher Backend (automation)",
+    category = "Automation",
+    args = { operation = "string", input = "object?", host_id = "string?", instance_id = "string?" },
+    run = backend_request,
+  })
+
+  local function call_remote(label, method, arguments)
+    local ok, remote = pcall(rex.server, label)
+    if not ok then return nil, remote end
+    return remote.call(method, arguments)
+  end
+
+  local function call_backend(label, parameters)
+    if label then
+      local result, err = call_remote(label, "client.action", { action = "worktrees_backend", args = parameters })
+      return result and result.result, err
+    end
+    -- When the focused session is remote, Rex's implicit API calls target it.
+    -- Use the installer's verified local endpoint instead of that context.
+    if not config.rex or not config.endpoint then return nil, "Update the local Worktree Launcher installation." end
+    local checking = parameters.operation == "capabilities"
+    local result, err = rex.exec({
+      config.rex,
+      "--autostart=false",
+      "--server",
+      config.endpoint,
+      "--timeout",
+      checking and "4s" or "25s",
+      "do",
+      "worktrees_backend",
+      "--args",
+      "-",
+      "--json",
+    }, { stdin = checked(rex.json.encode(parameters)), timeout = checking and 5 or 27 })
+    return response(result, err, "local Rex command")
+  end
+
+  local function host_capabilities(ctx, label)
+    if not label and not ctx.server then return request("capabilities", nil, 3) end
+    return call_backend(label, { operation = "capabilities" })
+  end
+
+  local function describe_host(ctx, item, label)
+    -- A registered action matters more than a standalone executable. The Rex
+    -- installer bundles its helper, so do not ask a remote shell to probe PATH.
+    if label then
+      local keymap = call_remote(label, "client.keymap", {})
+      if not keymap then
+        item.detail, item.subtitle = "Unavailable", "Cannot reach this Rex host"
+        return
+      end
+      local registered, older = false, false
+      for _, action in ipairs(keymap.actions or {}) do
+        if action.name == "worktrees_backend" then registered = true end
+        if action.name == "worktrees_launch" then older = true end
+      end
+      if not registered then
+        item.detail = older and "Update launcher" or "Launcher not configured"
+        item.subtitle = "Install Worktree Launcher for Rex on this host"
+        return
+      end
+    end
+    local capabilities = host_capabilities(ctx, label)
+    if not capabilities or capabilities.protocol ~= 1 then
+      item.detail, item.subtitle = "Launcher not ready", "Check or update the host's launcher installation"
+    elseif capabilities.git == false then
+      item.detail, item.subtitle = "Missing Git", "Install Git on this host"
+    elseif capabilities.worktrunk == false then
+      item.detail, item.subtitle = "Missing Worktrunk", "Existing checkouts only"
+    elseif capabilities.git == nil or capabilities.worktrunk == nil then
+      item.detail, item.subtitle = "Tools unverified", "Update the launcher for dependency status"
+    else
+      item.detail = "Ready"
+      local agents = capabilities.agents or {}
+      item.subtitle = #agents > 0 and ("Agents: " .. table.concat(agents, ", ")) or "Shell only"
+    end
+  end
+
+  local function choose_backend(ctx, choose, intent)
+    local focused = ctx.server and ("remote:" .. ctx.server) or "local"
+    local selected = focused
+    local items = { { id = "local", title = "This device", icon = "desktop" } }
+    for _, label in ipairs(rex.servers and rex.servers() or {}) do
+      local item = { id = "remote:" .. label, title = label, icon = "server" }
+      if item.id == selected then
+        table.insert(items, 1, item)
+      else
+        items[#items + 1] = item
+      end
+    end
+    local picking = choose and #items > 1
+    if picking then
+      for _, item in ipairs(items) do
+        local remote_label = item.id ~= "local" and item.title or nil
+        describe_host(ctx, item, remote_label)
+      end
+      selected = answer(rex.ui.pick({ title = launcher_title .. ": Choose device", items = items }))
+      if selected == nil then return nil end
+    end
+    local remote_label = selected ~= "local" and selected:sub(8) or nil
+    local label = remote_label or "This device"
+    local local_context = not remote_label and not ctx.server
+    local capabilities
+    -- Preserve the local-only fast path. In a multi-device picker, recheck
+    -- the chosen host so its readiness cannot become stale during selection.
+    if picking or not local_context then
+      local err
+      capabilities, err = host_capabilities(ctx, remote_label)
+      if not capabilities or capabilities.protocol ~= 1 then
+        error(
+          label
+            .. ": Worktree Launcher is unavailable or incompatible. Install or update it on this host. "
+            .. (err or ""),
+          0
+        )
+      end
+      if capabilities.git == false then error(label .. ": Git is not installed or not on the launcher's PATH.", 0) end
+      if intent == "new" and capabilities.worktrunk == false then
+        error(label .. ": Worktrunk (wt) is required to create a worktree.", 0)
+      end
+    end
+    if local_context then
+      local host_id = checked(rex.call("server.status", {})).host_id
+      return {
+        label = label,
+        host_id = host_id,
+        browse = config.project_root ~= nil,
+        focused = true,
+        local_context = true,
+        worktrunk = capabilities and capabilities.worktrunk,
+        query = function(operation, input)
+          if operation == "finish" then return finish_request(ctx, host_id, input) end
+          return request(operation, input)
+        end,
+      }
+    end
+    return {
+      label = label,
+      host_id = capabilities.host_id,
+      browse = capabilities.browse,
+      focused = selected == focused,
+      worktrunk = capabilities.worktrunk,
+      query = function(operation, input)
+        local result, request_err = call_backend(remote_label, {
+          operation = operation,
+          input = input,
+          host_id = capabilities.host_id,
+          instance_id = capabilities.instance_id,
+        })
+        if result == nil then
+          local message = label .. ": " .. (request_err or "Launcher request failed.")
+          if operation == "finish" then
+            message = message .. " Check the destination before retrying: " .. input.plan.path
+          end
+          return nil, message
+        end
+        return result
+      end,
+    }
+  end
+
+  local function interactive(ctx, intent)
+    local backend = choose_backend(ctx, true, intent)
+    if not backend then return nil end
+    local query = backend.query
+    local project, current_ref, refs = pick_project(ctx, backend)
     if project == nil then return nil end
-    local ref = pick_ref(project, current_ref, intent, refs)
+    local ref = pick_ref(query, project, current_ref, intent, refs)
     if ref == nil then return nil end
     intent = intent or pick_intent(ref)
     if intent == nil then return nil end
     local name
     if intent == "new" then
-      name = answer(rex.ui.input{ title = "New branch name", placeholder = "feature/…", confirm = "Continue" })
+      name = answer(rex.ui.input({ title = "New branch name", placeholder = "feature/…", confirm = "Continue" }))
       if name == nil then return nil end
     end
-    local plan = checked(request("plan", { project = project, action = intent, ref = ref.ref, name = name, checkout = ref.checkout }))
-    local launch = pick_program()
+    local plan = checked(
+      query("plan", { project = project, action = intent, ref = ref.ref, name = name, checkout = ref.checkout })
+    )
+    if not plan.reuse and backend.worktrunk == false then
+      error(backend.label .. ": Worktrunk (wt) is required to create a worktree.", 0)
+    end
+    local launch = pick_program(query)
     if launch == nil then return nil end
-    local confirmed = answer(rex.ui.pick{ title = "Confirm worktree launch", items = { {
-      id = "open", title = (plan.reuse and "Open " or "Create and open ") .. plan.name,
-      subtitle = plan.path, detail = launch.key, icon = "terminal",
-    } } })
+    local confirmed = answer(rex.ui.pick({
+      title = "Confirm worktree launch on " .. backend.label,
+      items = {
+        {
+          id = "open",
+          title = (plan.reuse and "Open " or "Create and open ") .. plan.name,
+          subtitle = plan.path,
+          detail = launch.key,
+          icon = "terminal",
+        },
+      },
+    }))
     if confirmed then
-      local spec = checked(request("launch", { launch = launch }))
-      return finish(ctx, host_id, plan, launch, spec)
+      local opened = checked(
+        query("finish", { plan = plan, launch = launch, preferred_session = backend.focused and ctx.session_id or nil })
+      )
+      return select_opened(ctx, opened)
     end
   end
 
-  local function automate(ctx, host_id, intent, args)
+  local function automate(ctx, intent, args)
+    if ctx.server then
+      error("Run this action directly on the selected Rex host, or use the interactive launcher.", 0)
+    end
+    local host_id = checked(rex.call("server.status", {})).host_id
     local launch = { key = args.execute, prompt = args.prompt }
     if args.target_session and args.target_session ~= ctx.session_id then
       error("Rex could not select the requested session. Supply its full session ID.", 0)
@@ -462,7 +770,7 @@ return function(config)
         error("Invalid prepared worktree.", 0)
       end
       local spec = checked(request("launch", { launch = launch }))
-      return finish(ctx, host_id, args.prepared, launch, spec, args.target_session)
+      return select_opened(ctx, finish(ctx, host_id, args.prepared, launch, spec, args.target_session))
     end
     if not args.branch or args.branch == "" then error("Supply branch=<branch name or ref>.", 0) end
     local path = args.checkout or current_directory(ctx, host_id)
@@ -474,88 +782,164 @@ return function(config)
     end
     local ref = args.branch
     if intent == "new" then ref = args.base end
-    local plan = checked(request("plan", { path = path, action = intent, ref = ref, name = args.branch, remote = args.fetch }))
+    local plan =
+      checked(request("plan", { path = path, action = intent, ref = ref, name = args.branch, remote = args.fetch }))
     if args.dry_run then
       return {
-        dry_run = true, path = plan.path, branch = plan.name, ref = plan.ref, commit = plan.commit,
-        worktree_action = plan.reuse and "reuse" or "create", program = spec.program, fetch = args.fetch,
+        dry_run = true,
+        path = plan.path,
+        branch = plan.name,
+        ref = plan.ref,
+        commit = plan.commit,
+        worktree_action = plan.reuse and "reuse" or "create",
+        program = spec.program,
+        fetch = args.fetch,
         session_id = args.target_session,
-        session_action = args.target_session and "fresh_tab_in_target_session" or "fresh_tab_in_matching_or_new_session",
+        session_action = args.target_session and "fresh_tab_in_target_session"
+          or "fresh_tab_in_matching_or_new_session",
       }
     end
-    return finish(ctx, host_id, plan, launch, spec, args.target_session)
+    return select_opened(ctx, finish(ctx, host_id, plan, launch, spec, args.target_session))
   end
 
   local function register(name, title, description, args, run)
-    rex.action{
-      name = "worktrees_" .. name, title = launcher_title .. ": " .. title, category = launcher_title,
-      description = description, keywords = "git worktree project branch", args = args,
-      run = function(ctx, parameters)
-        local server = checked(rex.call("server.status", {}))
-        return run(ctx, server.host_id, parameters, server)
-      end,
-    }
+    rex.action({
+      name = "worktrees_" .. name,
+      title = launcher_title .. ": " .. title,
+      category = launcher_title,
+      description = description,
+      keywords = "git worktree project branch",
+      args = args,
+      run = run,
+    })
   end
 
   local function branch_args(base)
     return {
-      checkout = "string?", branch = "string?", execute = "string?", prompt = "string?",
-      fetch = "string?", dry_run = "boolean?", base = base and "string?" or nil, prepared = "object?", target_session = "string?",
+      checkout = "string?",
+      branch = "string?",
+      execute = "string?",
+      prompt = "string?",
+      fetch = "string?",
+      dry_run = "boolean?",
+      base = base and "string?" or nil,
+      prepared = "object?",
+      target_session = "string?",
     }
   end
 
-  register("create", "Create Branch…", "Create a worktree from a local or fetched branch.", branch_args(true), function(ctx, host_id, args)
-    if next(args) then return automate(ctx, host_id, "new", args) end
-    return interactive(ctx, host_id, "new")
-  end)
-  register("launch", "Launch…", "Choose a project, branch, and terminal or agent.", nil, function(ctx, host_id)
-    return interactive(ctx, host_id)
-  end)
-  register("launch_panel", "Launch Panel…", "Open the graphical form on the Rex server's local desktop.", nil, function(ctx, host_id, _, server)
-    if not can_open_desktop_panel(ctx) then
-      error("Launch Panel is available on the Rex server's local desktop. Use Worktree Launcher: Launch… on this device.", 0)
+  register(
+    "create",
+    "Create Branch…",
+    "Create a worktree from a local or fetched branch.",
+    branch_args(true),
+    function(ctx, args)
+      if next(args) then return automate(ctx, "new", args) end
+      return interactive(ctx, "new")
     end
-    if not ctx.session_id then error("Open a Rex session first.", 0) end
-    local args = checked(rex.json.encode{
-      project_root = config.project_root, worktree_root = config.worktree_root, path = config.path,
-      current = current_directory(ctx, host_id), rex = config.rex, instance_id = server.instance_id,
-      session_id = ctx.session_id, client_id = ctx.client_id, palette = terminal_palette(ctx),
-    })
-    if config.panel_app then
-      -- Launch Services activates the bundle. A detached executable can ask
-      -- for activation, but macOS can leave the existing app in front.
-      local result = checked(rex.exec({
-        "/usr/bin/open", "-n", "-a", config.panel_app, "--args", "rex-panel", "--request", args,
-      }, { timeout = 10 }))
-      if not result.ok then
+  )
+  register(
+    "launch",
+    "Launch…",
+    "Choose a project, branch, and terminal or agent.",
+    nil,
+    function(ctx) return interactive(ctx) end
+  )
+  register(
+    "launch_panel",
+    "Launch Panel…",
+    "Open the graphical form on the Rex server's local desktop.",
+    nil,
+    function(ctx)
+      if config.headless or ctx.server or not can_open_desktop_panel(ctx) then
+        error(
+          "Launch Panel is available on the Rex server's local desktop. Use Worktree Launcher: Launch… on this device.",
+          0
+        )
+      end
+      if not ctx.session_id then error("Open a Rex session first.", 0) end
+      local server = checked(rex.call("server.status", {}))
+      local args = checked(rex.json.encode({
+        project_root = config.project_root,
+        worktree_root = config.worktree_root,
+        path = config.path,
+        current = current_directory(ctx, server.host_id),
+        rex = config.rex,
+        instance_id = server.instance_id,
+        session_id = ctx.session_id,
+        client_id = ctx.client_id,
+        palette = terminal_palette(ctx),
+      }))
+      if config.panel_app then
+        -- Launch Services activates the bundle. A detached executable can ask
+        -- for activation, but macOS can leave the existing app in front.
+        local result = checked(rex.exec({
+          "/usr/bin/open",
+          "-n",
+          "-a",
+          config.panel_app,
+          "--args",
+          "rex-panel",
+          "--request",
+          args,
+        }, { timeout = 10 }))
+        if not result.ok then
+          error(result.stderr ~= "" and result.stderr or "The Worktree Launcher window could not open.", 0)
+        end
+        return { opened = true }
+      end
+      local process = checked(rex.exec.start({ helper, "rex-panel", "--request", args }, { detach = true }))
+      local result = process:wait(0.3)
+      if result and not result.ok then
         error(result.stderr ~= "" and result.stderr or "The Worktree Launcher window could not open.", 0)
       end
-      return { opened = true }
+      return { pid = process.pid }
     end
-    local process = checked(rex.exec.start({ helper, "rex-panel", "--request", args }, { detach = true }))
-    local result = process:wait(0.3)
-    if result and not result.ok then
-      error(result.stderr ~= "" and result.stderr or "The Worktree Launcher window could not open.", 0)
-    end
-    return { pid = process.pid }
-  end)
-  register("new_tab", "New Tab in Current Checkout…", "Open a fresh terminal or agent in the focused checkout.",
-    { execute = "string?", prompt = "string?" }, function(ctx, host_id, args)
-      local cwd = current_directory(ctx, host_id)
-      if not cwd then error("Focus a running terminal on this Rex server and wait for its shell or agent to start.", 0) end
-      local selected = checked(request("selection", { path = cwd, explicit = true }))
+  )
+  register(
+    "new_tab",
+    "New Tab in Current Checkout…",
+    "Open a fresh terminal or agent in the focused checkout.",
+    { execute = "string?", prompt = "string?" },
+    function(ctx, args)
+      local backend = choose_backend(ctx, false)
+      if not backend then return nil end
+      local cwd = current_directory(ctx, backend.host_id)
+      if not cwd then
+        error("Focus a running terminal on this Rex server and wait for its shell or agent to start.", 0)
+      end
+      local selected = checked(backend.query("selection", { path = cwd, explicit = true }))
       local launch
-      if next(args) then launch = { key = args.execute, prompt = args.prompt } else launch = pick_program() end
+      if next(args) then
+        launch = { key = args.execute, prompt = args.prompt }
+      else
+        launch = pick_program(backend.query)
+      end
       if launch == nil then return nil end
-      local spec = checked(request("launch", { launch = launch }))
       local plan = {
-        path = selected.checkout, project = selected.project,
+        path = selected.checkout,
+        project = selected.project,
         name = selected.ref ~= "" and selected.ref:sub(12) or "detached HEAD",
       }
-      return finish(ctx, host_id, plan, launch, spec, ctx.session_id, true)
-    end)
-  register("open", "Open Branch…", "Open a branch in its existing or a new worktree.", branch_args(false), function(ctx, host_id, args)
-    if next(args) then return automate(ctx, host_id, "existing", args) end
-    return interactive(ctx, host_id, "existing")
-  end)
+      return select_opened(
+        ctx,
+        checked(
+          backend.query(
+            "finish",
+            { plan = plan, launch = launch, session_id = ctx.session_id, current_checkout_only = true }
+          )
+        )
+      )
+    end
+  )
+  register(
+    "open",
+    "Open Branch…",
+    "Open a branch in its existing or a new worktree.",
+    branch_args(false),
+    function(ctx, args)
+      if next(args) then return automate(ctx, "existing", args) end
+      return interactive(ctx, "existing")
+    end
+  )
 end

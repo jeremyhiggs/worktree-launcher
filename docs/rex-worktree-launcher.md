@@ -13,6 +13,14 @@ mise run install:rex -- --project-root /path/to/projects
 
 The installer builds and copies the helper, adds a managed registration to Rex's `init.lua`, and reloads Rex. Open the command palette with **⇧⌘P** and search for **Worktree Launcher**.
 
+For a headless Rex host, install the launcher on that host without desktop graphics dependencies:
+
+```sh
+mise run install:rex -- --headless --project-root /path/to/projects
+```
+
+Repeat `--headless` when updating a headless installation. Install or update the launcher on each host you want to use; the desktop and host must support the same launcher backend protocol.
+
 `--project-root` enables project discovery. You can also launch from the focused checkout or type an absolute checkout path. Use `--worktree-root` to place new worktrees under another existing directory. The default is `~/.rex/worktrees`. Each server uses its own configuration and filesystem.
 
 Use `--path` to prepend a colon-separated list of tool directories to the Rex server's `PATH`. Git, `wt`, and the agents need to be visible to the helper. Use `--rex FILE` to select a Rex CLI outside its usual locations, or `--binary FILE` to use a prebuilt helper from a compatible launcher build.
@@ -49,6 +57,10 @@ To remove the actions, remove the managed Worktree Launcher block from `init.lua
 
 **Launch…** offers **Use current checkout** and **Fetch remote branches…** when the focused terminal is in a Git checkout on the Rex server. Choose **Enter checkout path…** to type a path, or choose **Load projects…** to scan the configured project root. **Loading projects…** appears briefly during the scan, and the results open automatically.
 
+When Rex exposes other connected hosts to the palette, **Launch…**, **Create Branch…**, and **Open Branch…** first ask which device to use. The focused terminal's host appears first. Discovery, branch and agent choices, Git operations, notifications, and session creation all run on the selected host with its own paths and installed programs. **New Tab in Current Checkout…** uses the focused terminal's host directly. The confirmation names the destination device. If the selected host is unavailable or does not have a compatible launcher, the action stops rather than running on another host. If a remote call times out during creation, check that host for the worktree and session before retrying. The graphical panel remains local.
+
+The device picker checks each connected host before showing it. **Ready** lists the installed coding agents, or **Shell only** when none are present. **Launcher not configured**, **Update launcher**, **Launcher not ready**, or **Unavailable** identify hosts that need attention. A host without Git cannot launch. A host without Worktrunk can still open an existing checkout, but cannot create a new worktree. Older compatible launchers that do not report dependency status show **Tools unverified**. The selected host is checked again before proceeding. No separate CLI installation is needed for the palette because the Rex installer bundles its helper.
+
 In the graphical panel, click a field or use Tab and Shift+Tab to move. Type to filter the project or branch choices. Choose **Use existing branch** or **Create new branch**, then review the destination.
 
 A new worktree sends a desktop notification on the Rex server host. A phone can start the picker flow while the host receives the notification.
@@ -79,4 +91,4 @@ rex do worktrees_new_tab --json execute=shell
 
 From a Rex Git terminal, you can omit `checkout`. A new branch defaults to the selected checkout’s current branch when you omit `base`. `execute` defaults to `shell`. Agent keys are `codex`, `claude`, `pi`, `opencode`, and `agy` (Antigravity). `fetch=origin` refreshes that remote before an actual launch. A dry run uses current refs and reports the planned destination without fetching, creating a worktree, or opening a Rex tab.
 
-If creation succeeds and Rex reports an opening error, use **Worktree Launcher: Open Branch…** or `worktrees_open` to open the preserved checkout. If a fetch takes more than 15 seconds, fetch from a terminal and reopen the branch picker. A worktree creation that times out can leave Git artifacts. Check `git worktree list` and the reported path before retrying.
+If creation succeeds and Rex reports an opening error, use **Worktree Launcher: Open Branch…** or `worktrees_open` to open the preserved checkout. If a fetch times out, fetch from a terminal on that host and reopen the branch picker. Remote palette requests have a shorter deadline to fit Rex's 10-second relay budget. A worktree creation that times out can leave Git artifacts. Check `git worktree list` and the reported path on the selected host before retrying.

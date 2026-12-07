@@ -31,7 +31,7 @@ Open the panel in Herdr to select a local or connected machine, create a worktre
 
 ## Rex
 
-Use **Launch…** for keyboard-driven pickers, including from compatible mobile clients. Use **Launch Panel…** for the graphical form on the server's local desktop. The panel opens the selected checkout in Rex. Creation sends a desktop notification on the server host. The [Rex guide](docs/rex-worktree-launcher.md) covers installation, server settings, the panel, and automation.
+Use **Launch…** for keyboard-driven pickers, including from compatible mobile clients. Choose a connected Rex host that has Worktree Launcher installed to browse its projects and launch there. Use **Launch Panel…** for the graphical form on the server's local desktop. Creation sends a desktop notification on the selected server host. The [Rex guide](docs/rex-worktree-launcher.md) covers installation, server settings, the panel, and automation.
 
 ![Rex macOS panel showing project, branch, action, and launch program for a sample repository](docs/screenshots/rex/rex-launcher.png)
 

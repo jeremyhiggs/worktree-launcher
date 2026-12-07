@@ -12,6 +12,38 @@ import (
 	"worktree-launcher/packages/worktree"
 )
 
+func TestRexCapabilities(t *testing.T) {
+	bin := t.TempDir()
+	t.Setenv("PATH", bin)
+	capabilities := func() map[string]any {
+		t.Helper()
+		value, err := api(worktree.Input{Operation: "capabilities"}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return value.(map[string]any)
+	}
+	missing := capabilities()
+	if missing["protocol"] != 1 || missing["git"] != false || missing["worktrunk"] != false || len(missing["agents"].([]string)) != 0 {
+		t.Fatalf("unexpected missing-tool capabilities: %+v", missing)
+	}
+	for _, name := range []string{"git", "codex"} {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	partial := capabilities()
+	if partial["git"] != true || partial["worktrunk"] != false || strings.Join(partial["agents"].([]string), ",") != "Codex" {
+		t.Fatalf("unexpected partial capabilities: %+v", partial)
+	}
+	if err := os.WriteFile(filepath.Join(bin, "wt"), []byte("#!/bin/sh\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if ready := capabilities(); ready["worktrunk"] != true {
+		t.Fatalf("Worktrunk not detected: %+v", ready)
+	}
+}
+
 func TestRexPanelRejectsChangedDestination(t *testing.T) {
 	f := testfixture.Setup(t)
 	payload, err := json.Marshal(map[string]any{

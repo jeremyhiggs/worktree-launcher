@@ -1,0 +1,285 @@
+-- Test the palette's host dispatch without a desktop client. The native smoke
+-- separately exercises the backend through two real Rex servers.
+local actions, picks, requests, queued = {}, {}, {}, {}
+local remote_project = { id = "remote-project", path = "/remote/project", label = "project" }
+local ref = { ref = "refs/heads/main", label = "main" }
+local plan = { path = "/remote/worktrees/main", name = "main", project = remote_project, reuse = true }
+local opened = { session_id = "remote-session", window_id = "remote-window" }
+local remote_available = true
+local remote_reachable, remote_older, remote_helper_ready = true, false, true
+local on_device_pick
+local remote_capabilities = {
+  protocol = 1,
+  host_id = "remote-id",
+  instance_id = "instance",
+  browse = true,
+  git = true,
+  worktrunk = true,
+  agents = { "Codex" },
+}
+local device_items = {}
+local ctx = { client_id = "client", origin = "palette" }
+
+local function backend(args)
+  requests[#requests + 1] = args
+  if not remote_available then return nil, "action not found" end
+  if not remote_helper_ready then return nil, "helper unavailable" end
+  if args.operation == "capabilities" then return { result = remote_capabilities } end
+  assert(args.host_id == "remote-id" and args.instance_id == "instance")
+  local values = {
+    discover = { remote_project },
+    selection = { project = remote_project, ref = ref.ref, checkout = remote_project.path },
+    choices = { ref },
+    plan = plan,
+    programs = { { key = "shell", name = "Shell", installed = true } },
+    finish = opened,
+  }
+  assert(values[args.operation], "unexpected operation " .. args.operation)
+  return { result = values[args.operation] }
+end
+
+local exec_handler = function(...)
+  local argv, options = ...
+  assert(argv[2] == "rex-api" and options.stdin.operation == "capabilities" and options.timeout == 3)
+  return { ok = true, stdout = { protocol = 1, git = true, worktrunk = true, agents = {} } }
+end
+local mock_rex = {
+  action = function(action) actions[action.name] = action.run end,
+  servers = function() return { "devbox" } end,
+  server = function(label)
+    assert(label == "devbox")
+    return {
+      call = function(method, input)
+        if method == "client.keymap" then
+          if not remote_reachable then return nil, "unreachable" end
+          return {
+            actions = remote_available and { { name = "worktrees_backend" } }
+              or (remote_older and { { name = "worktrees_launch" } } or {}),
+          }
+        end
+        assert(method == "client.action" and input.action == "worktrees_backend")
+        return backend(input.args)
+      end,
+    }
+  end,
+  call = function(method, input)
+    assert(ctx.server == "devbox" and method == "com.superlogical.terminal.process")
+    assert(input.session_id == ctx.session_id and input.block_id == ctx.block_id)
+    return { foreground = { cwd = remote_project.path } }
+  end,
+  session = {
+    view = function()
+      assert(ctx.server == "devbox")
+      return {
+        windows = {
+          {
+            layers = {
+              {
+                blocks = {
+                  { host_id = "remote-id", creator_name = "com.superlogical.terminal", block_id = ctx.block_id },
+                },
+              },
+            },
+          },
+        },
+      }
+    end,
+  },
+  exec = function(...) return exec_handler(...) end,
+  json = { encode = function(value) return value end, decode = function(value) return value end },
+  ui = {
+    pick = function(options)
+      if options.title == "Worktree Launcher: Choose device" then
+        device_items = {}
+        for _, item in ipairs(options.items) do
+          device_items[item.id] = item
+        end
+        if on_device_pick then on_device_pick() end
+      end
+      local choice = table.remove(picks, 1)
+      if not choice then return nil, "cancelled" end
+      for _, item in ipairs(options.items) do
+        if item.id == choice then return choice end
+      end
+      error("missing picker option: " .. choice)
+    end,
+  },
+  client = {
+    queue = function(action, args)
+      assert(action == "session.select")
+      queued[#queued + 1] = args
+    end,
+  },
+}
+local chunk = assert(loadfile("apps/rex/worktree_launcher.lua"))
+setfenv(chunk, setmetatable({ rex = mock_rex }, { __index = _G }))
+chunk()({})
+
+-- Selecting DevBox while focused on the Mac only probes local readiness;
+-- it never consults local Git paths or performs local launch operations.
+picks = { "remote:devbox", "browse", remote_project.id, ref.ref, "existing", "shell", "open" }
+assert(actions.worktrees_launch(ctx, {}) == opened)
+assert(#picks == 0 and #queued == 1)
+assert(requests[#requests].operation == "finish")
+assert(requests[#requests].input.plan == plan)
+assert(requests[#requests].input.preferred_session == nil)
+assert(queued[1].session_id == opened.session_id)
+assert(device_items["local"].detail == "Ready")
+assert(device_items["remote:devbox"].detail == "Ready" and device_items["remote:devbox"].subtitle == "Agents: Codex")
+assert(requests[1].operation == "capabilities" and requests[2].operation == "capabilities")
+
+-- A focused remote terminal is the only host used for New Tab.
+ctx.server, ctx.session_id, ctx.block_id = "devbox", "remote-session", "remote-block"
+requests, queued = {}, {}
+assert(actions.worktrees_new_tab(ctx, { execute = "shell" }) == opened)
+assert(requests[2].operation == "selection" and requests[2].input.path == remote_project.path)
+assert(requests[3].input.session_id == ctx.session_id and requests[3].input.current_checkout_only)
+assert(#queued == 1)
+
+-- Missing Git is shown before selection and blocks launching; missing Worktrunk
+-- still permits reusing an existing checkout, but not creating a new one.
+ctx.server, ctx.session_id, ctx.block_id = nil, nil, nil
+remote_capabilities.git = false
+picks, requests, queued = { "remote:devbox" }, {}, {}
+local ok, err = pcall(actions.worktrees_launch, ctx, {})
+assert(not ok and err:find("Git is not installed", 1, true))
+assert(device_items["remote:devbox"].detail == "Missing Git" and #queued == 0)
+remote_capabilities.git, remote_capabilities.worktrunk = true, false
+picks, requests = { "remote:devbox" }, {}
+ok, err = pcall(actions.worktrees_create, ctx, {})
+assert(not ok and err:find("Worktrunk", 1, true))
+assert(device_items["remote:devbox"].detail == "Missing Worktrunk" and #queued == 0)
+plan.reuse = false
+picks = { "remote:devbox", "browse", remote_project.id, ref.ref, "existing" }
+ok, err = pcall(actions.worktrees_launch, ctx, {})
+assert(not ok and err:find("Worktrunk", 1, true) and #queued == 0)
+plan.reuse = true
+picks = { "remote:devbox", "browse", remote_project.id, ref.ref, "existing", "shell", "open" }
+assert(actions.worktrees_launch(ctx, {}) == opened)
+remote_capabilities.worktrunk = nil
+picks, requests, queued = {}, {}, {}
+assert(actions.worktrees_launch(ctx, {}) == nil)
+assert(device_items["remote:devbox"].detail == "Tools unverified")
+remote_capabilities.worktrunk = true
+
+-- Readiness may change while the picker is open: recheck the selected host.
+picks, requests, queued = { "remote:devbox" }, {}, {}
+on_device_pick = function() remote_capabilities.git = false end
+ok, err = pcall(actions.worktrees_launch, ctx, {})
+on_device_pick = nil
+assert(device_items["remote:devbox"].detail == "Ready" and not ok and err:find("Git is not installed", 1, true))
+assert(#queued == 0)
+remote_capabilities.git = true
+
+-- Cancelling the host picker only runs read-only readiness probes.
+requests, queued = {}, {}
+assert(actions.worktrees_launch(ctx, {}) == nil)
+assert(#requests == 1 and requests[1].operation == "capabilities" and #queued == 0)
+
+-- A missing launcher fails on the chosen host rather than falling back.
+remote_available = false
+picks, requests = { "remote:devbox" }, {}
+ok, err = pcall(actions.worktrees_launch, ctx, {})
+assert(not ok and err:find("devbox", 1, true) and err:find("Install or update", 1, true))
+assert(#requests == 1 and #queued == 0)
+assert(device_items["remote:devbox"].detail == "Launcher not configured")
+
+remote_older = true
+picks, requests = {}, {}
+assert(actions.worktrees_launch(ctx, {}) == nil)
+assert(device_items["remote:devbox"].detail == "Update launcher" and #requests == 0)
+remote_older, remote_reachable = false, false
+assert(actions.worktrees_launch(ctx, {}) == nil)
+assert(device_items["remote:devbox"].detail == "Unavailable" and #requests == 0)
+remote_reachable, remote_available, remote_helper_ready = true, true, false
+assert(actions.worktrees_launch(ctx, {}) == nil)
+assert(device_items["remote:devbox"].detail == "Launcher not ready")
+remote_available, remote_helper_ready = false, true
+
+-- Choosing the local device while a remote terminal is focused uses the
+-- installer's local endpoint, not the focused terminal's API connection.
+local local_project = { id = "local-project", path = "/local/project", label = "project" }
+local local_plan = { path = "/local/worktrees/main", name = "main", project = local_project, reuse = true }
+local local_opened = { session_id = "local-session", window_id = "local-window" }
+local local_requests = {}
+ctx.server, ctx.session_id, ctx.block_id = "devbox", "remote-session", "remote-block"
+mock_rex.ui.input = function() return local_project.path end
+exec_handler = function(argv, options)
+  assert(argv[1] == "local-rex" and argv[3] == "--server" and argv[4] == "unix:///local.sock")
+  local args = options.stdin
+  local_requests[#local_requests + 1] = args
+  local values = {
+    capabilities = {
+      protocol = 1,
+      host_id = "local-id",
+      instance_id = "local-instance",
+      browse = false,
+      git = true,
+      worktrunk = true,
+      agents = {},
+    },
+    selection = { project = local_project, ref = ref.ref },
+    choices = { ref },
+    plan = local_plan,
+    programs = { { key = "shell", name = "Shell", installed = true } },
+    finish = local_opened,
+  }
+  if args.operation ~= "capabilities" then
+    assert(args.host_id == "local-id" and args.instance_id == "local-instance")
+  end
+  return { ok = true, stdout = values[args.operation] }
+end
+chunk()({ rex = "local-rex", endpoint = "unix:///local.sock" })
+requests, queued = {}, {}
+picks = { "local", "path", ref.ref, "existing", "shell", "open" }
+assert(actions.worktrees_launch(ctx, {}) == local_opened)
+assert(#requests == 0 and #queued == 1 and #picks == 0)
+assert(local_requests[#local_requests].input.plan == local_plan)
+assert(queued[1].session_id == local_opened.session_id)
+
+exec_handler = function() return nil, "unavailable" end
+picks = { "local" }
+ok, err = pcall(actions.worktrees_launch, ctx, {})
+assert(not ok and err:find("local Rex command", 1, true))
+
+-- A local-only picker does not start a helper merely to show the checkout list.
+ctx.server, ctx.session_id, ctx.block_id = nil, nil, nil
+mock_rex.servers = function() return {} end
+mock_rex.call = function(method)
+  assert(method == "server.status")
+  return { host_id = "local-id", instance_id = "local-instance" }
+end
+exec_handler = function() error("local-only picker started an unnecessary helper") end
+picks, queued = {}, {}
+assert(actions.worktrees_launch(ctx, {}) == nil)
+
+-- Even palette/key automation with an explicit session must not focus it on dry run.
+ctx.session_id = "local-session"
+exec_handler = function(_, options)
+  local operation = options.stdin.operation
+  assert(options.timeout == 23)
+  if operation == "launch" then return { ok = true, stdout = { program = "shell", argv = {} } } end
+  assert(operation == "plan")
+  return { ok = true, stdout = local_plan }
+end
+assert(
+  actions.worktrees_create(
+    ctx,
+    { checkout = local_project.path, branch = "main", dry_run = true, target_session = ctx.session_id }
+  ).dry_run
+)
+assert(#queued == 0)
+
+-- A relayed query uses the shorter deadline and the Git fetch path which
+-- cancels its child before the relay's ten-second budget expires.
+exec_handler = function(_, options)
+  assert(options.timeout == 9 and options.stdin.operation == "relay_fetch")
+  return { ok = true, stdout = { ref } }
+end
+assert(actions.worktrees_backend({ origin = "api" }, {
+  operation = "fetch",
+  input = { project = local_project, remote = "origin" },
+  host_id = "local-id",
+  instance_id = "local-instance",
+})[1] == ref)
+print("Rex Lua palette routing tests passed")

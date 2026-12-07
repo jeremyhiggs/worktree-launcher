@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0
+
+- Choose any connected Rex host with a compatible Worktree Launcher from the command palette. Browse its projects, fetch branches, select installed agents, and create or reopen worktrees on that host.
+- See whether each connected host has a compatible launcher, Git, Worktrunk, and available coding agents before selecting it.
+- Open a new tab in the focused checkout on a remote Rex host. Confirm the destination device before creating or reopening a worktree; unavailable or changed hosts stop the launch instead of falling back locally.
+- Install the Rex launcher without desktop graphics dependencies using `mise run install:rex -- --headless`.
+- Add Lua formatting, linting, routing regression tests, and a two-server Rex smoke test.
+
 ## 0.2.0
 
 - Launch worktrees from Rex with keyboard-driven palette commands or a graphical panel. The palette offers the current checkout, manual path entry, and project discovery. The macOS panel uses SwiftUI and follows Rex's appearance.
