@@ -11,7 +11,11 @@ mise use -g github:jeremyhiggs/worktree-launcher@0.3.1
 mise x -- worktree-launcher register rex --project-root /path/to/projects
 ```
 
-Registration checks the bundled desktop panel without opening a window. If the panel or its runtime is unavailable, it registers the native palette only. It also reports Git and Worktrunk availability on the server. Registration extracts the embedded Lua module, adds a managed registration to Rex's `init.lua`, checks the proposed configuration, and reloads Rex. It references the installed executable rather than installing a separate CLI. Open the command palette with **⇧⌘P** and search for **Worktree Launcher**.
+The CLI contains the Lua module, and the release archive contains the optional desktop panel. No other UI download or compilation is needed.
+
+Registration extracts the Lua module, adds a managed registration to Rex's `init.lua`, validates the proposed configuration, and reloads Rex. It references the installed CLI rather than installing another copy. Both Rex registration commands report Git and Worktrunk availability on the server.
+
+`register rex` also checks the bundled desktop panel without opening a window. If the panel or its runtime is unavailable, it registers the native palette only. It reports missing requirements but does not install system packages. Open the command palette with **⇧⌘P** and search for **Worktree Launcher**.
 
 ### Remote and headless hosts
 

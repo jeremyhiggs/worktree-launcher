@@ -23,7 +23,14 @@ Choose one optional integration after installing the CLI:
 | [Rex](docs/rex-worktree-launcher.md) | `mise x -- worktree-launcher register rex` | Running local Rex server and `rex`; enables the desktop panel when its runtime check passes |
 | [Rex server](docs/rex-worktree-launcher.md#remote-and-headless-hosts) | `mise x -- worktree-launcher register rex-server` | Running local Rex server and `rex`; native palette only, no desktop requirements |
 
-Registration uses the already installed executable, validates and updates only its integration, and reloads configuration where supported. Repeat it after installing a new CLI version. Open Worktree Launcher from the application’s command palette; no Node, Go, compiler, or graphics SDK is needed to install release binaries. Only the optional Linux panel needs system graphics runtime libraries. Rex registration checks Git and Worktrunk on the server and reports missing tools; desktop registration falls back to the native palette if the panel cannot run.
+The release archive includes everything needed for registration:
+
+- **CLI:** one executable, shared by Herdr and Rex.
+- **Herdr:** embedded JavaScript mod. Registration extracts it and validates it with Herdr.
+- **Rex:** embedded Lua actions for the native command palette. Registration extracts them, validates the configuration, and reloads Rex.
+- **Rex desktop panel:** bundled native app or executable. `register rex` enables it if its runtime check passes; `register rex-server` skips it.
+
+Registration uses the existing CLI and preserves unrelated configuration. Repeat it after installing a new version. Search for **Worktree Launcher** in the application’s command palette. No separate UI download, Node, Go, compiler, or graphics SDK is required. Only the optional Linux panel needs system graphics runtime libraries. Rex reports missing Git and Worktrunk on the server rather than installing system packages.
 
 For manual downloads, checksums, macOS signing limitations, and source builds, see the [package guide](docs/packages.md). See the [changelog](CHANGELOG.md) for changes.
 

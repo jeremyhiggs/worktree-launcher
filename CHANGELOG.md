@@ -2,8 +2,10 @@
 
 ## 0.3.1
 
-- Publish platform release binaries for macOS and Linux (ARM64 and AMD64), with checksums. Install with mise, then register the Herdr UI, Rex (with desktop-panel detection), or Rex server (palette only) directly from the CLI without Go or Node. Report missing Git and Worktrunk tools during Rex registration.
-- Keep the CLI and Rex palette helper free of desktop graphics dependencies. Build and install the Linux Rex panel as a separate executable.
+- Publish verified release archives for macOS and Linux (ARM64 and AMD64) with SHA256 checksums. Install the shared CLI with mise; no Go or Node installation is needed.
+- Register the bundled UI with `worktree-launcher register herdr`, `worktree-launcher register rex` (native pickers and optional desktop panel), or `worktree-launcher register rex-server` (native pickers only). Repeat registration after upgrading.
+- Check desktop-panel availability before registering it in Rex; fall back to native pickers when unavailable. Report missing Git and Worktrunk on the target server.
+- Keep the CLI free of desktop graphics dependencies. The optional Rex desktop panel is a separate executable bundled in the release archive.
 - Go back one step in the Rex launcher with **← Back** in the pickers or Escape in text-entry prompts, without restarting the workflow.
 - Cache project discovery per host and project root for 24 hours. Refresh the project list manually to pick up newly added, renamed, or removed repositories sooner.
 - Show **Fetch remote branches…** in Rex only when the repository has configured Git remotes. Local branches with commits remain available as starting points without a remote.
