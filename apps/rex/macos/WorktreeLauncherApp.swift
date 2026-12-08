@@ -5,6 +5,7 @@ import SwiftUI
 enum WorktreeLauncherApp {
     @MainActor
     static func main() {
+        if CommandLine.arguments.dropFirst().elementsEqual(["--check"]) { return }
         do {
             let context = try RexContext.read(arguments: CommandLine.arguments)
             let directory = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()

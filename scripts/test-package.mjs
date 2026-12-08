@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { constants } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { access, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { access, mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
@@ -65,7 +65,7 @@ try {
   const emptyPath = { ...process.env, PATH: join(root, 'empty') };
   await execute(cli, ['--help'], { env: emptyPath });
   await execute(cli, ['--skill'], { env: emptyPath });
-  for (const target of ['herdr', 'rex', 'rex-desktop'])
+  for (const target of ['herdr', 'rex', 'rex-server'])
     await execute(cli, ['register', target, '--help'], { env: emptyPath });
   const { version } = JSON.parse(await readFile(join(repository, 'package.json'), 'utf8'));
   assert.equal((await execute(cli, ['--version'], { env: emptyPath })).stdout.trim(), `worktree-launcher ${version}`);
@@ -98,6 +98,9 @@ if(args[0] === 'config' && args[1] === 'reload') {
   }
   console.log('{}'); process.exit(0);
 }
+if(args[0] === 'api' && args[1] === 'call') {
+  console.log(JSON.stringify({result:{protocol:1,git:!process.env.WL_NO_GIT,worktrunk:!process.env.WL_NO_WT}})); process.exit(0);
+}
 const path = args[0] === 'config' && args[1] === 'check' ? (args[2] || config) : config;
 const source = fs.readFileSync(path,'utf8');
 const actions = source.includes('-- BEGIN Worktree Launcher for Rex') ? ${JSON.stringify(actions)}.map(name=>({name})) : [];
@@ -115,7 +118,9 @@ console.log(JSON.stringify({path:config,actions,diagnostics:[]}));
   await assert.rejects(access(join(home, '.local/bin/worktree-launcher')), { code: 'ENOENT' });
   const unrelated = '-- preserve user settings\n';
   await writeFile(config, unrelated);
-  await run('rex', ['--project-root', root]);
+  const detected = await run('rex-server', ['--project-root', root], { WL_NO_WT: '1' });
+  assert.match(detected.stdout, /Git: available/);
+  assert.match(detected.stderr, /Worktrunk .*missing/);
   const palette = await readFile(config, 'utf8');
   assert.ok(palette.includes(unrelated));
   assert.equal(palette.match(/-- BEGIN Worktree Launcher for Rex/g).length, 1);
@@ -125,11 +130,11 @@ console.log(JSON.stringify({path:config,actions,diagnostics:[]}));
   assert.equal(options(palette).panel_app ?? options(palette).panel, undefined);
   const module = palette.match(/dofile\(\[=\[(.*?)\]=\]\)/)[1];
   assert.match(await readFile(module, 'utf8'), /worktrees_/);
+  await run('rex-server');
+  assert.equal(await readFile(config, 'utf8'), palette);
+  await assert.rejects(run('rex', [], { WL_FAIL_RELOAD: '1' }), /injected reload failure/);
+  assert.equal(await readFile(config, 'utf8'), palette);
   await run('rex');
-  assert.equal(await readFile(config, 'utf8'), palette);
-  await assert.rejects(run('rex-desktop', [], { WL_FAIL_RELOAD: '1' }), /injected reload failure/);
-  assert.equal(await readFile(config, 'utf8'), palette);
-  await run('rex-desktop');
   const desktop = await readFile(config, 'utf8');
   const desktopOptions = options(desktop);
   assert.equal(desktopOptions.helper, cli);
@@ -143,10 +148,19 @@ console.log(JSON.stringify({path:config,actions,diagnostics:[]}));
     assert.equal(desktopOptions.panel, join(cli, '..', 'libexec/WorktreeLauncherPanel'));
     await access(desktopOptions.panel);
   }
-  await run('rex-desktop');
-  assert.equal(await readFile(config, 'utf8'), desktop);
   await run('rex');
+  assert.equal(await readFile(config, 'utf8'), desktop);
+  await run('rex-server');
   assert.equal(await readFile(config, 'utf8'), palette);
+  await rename(panel, `${panel}.unavailable`);
+  const fallback = await run('rex');
+  assert.match(fallback.stderr, /desktop panel unavailable/);
+  assert.equal(await readFile(config, 'utf8'), palette);
+  await rename(`${panel}.unavailable`, panel);
+  await assert.rejects(run('rex', ['--panel', join(root, 'missing')]), /Supplied Rex desktop panel is unavailable/);
+  assert.equal(await readFile(config, 'utf8'), palette);
+  const missingGit = await run('rex-server', [], { WL_NO_GIT: '1' });
+  assert.match(missingGit.stderr, /Git: missing/);
   console.log(
     'Extracted CLI registered Herdr, Rex palette, and Rex desktop without copying the CLI; repeat and rollback checks passed.',
   );

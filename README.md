@@ -20,10 +20,10 @@ Choose one optional integration after installing the CLI:
 | --- | --- | --- |
 | Terminal only | None | Running Herdr Core (`hc`) or Rex server for session launching; Rex requires palette registration |
 | [Herdr desktop](docs/herdr-worktree-launcher.md) | `mise x -- worktree-launcher register herdr` | Herdr app (`herdr-app`) and Core (`hc`) |
-| [Rex palette](docs/rex-worktree-launcher.md) | `mise x -- worktree-launcher register rex` | Running local Rex server and `rex`; works on desktop and headless hosts |
-| [Rex desktop panel](docs/rex-worktree-launcher.md#graphical-panel) | `mise x -- worktree-launcher register rex-desktop` | All Rex palette requirements plus a local graphical desktop (macOS 15+ or compatible Linux desktop runtime) |
+| [Rex](docs/rex-worktree-launcher.md) | `mise x -- worktree-launcher register rex` | Running local Rex server and `rex`; enables the desktop panel when its runtime check passes |
+| [Rex server](docs/rex-worktree-launcher.md#remote-and-headless-hosts) | `mise x -- worktree-launcher register rex-server` | Running local Rex server and `rex`; native palette only, no desktop requirements |
 
-Registration uses the already installed executable, validates and updates only its integration, and reloads configuration where supported. Repeat it after installing a new CLI version. Open Worktree Launcher from the application’s command palette; no Node, Go, compiler, or graphics SDK is needed to install release binaries. Only the optional Linux panel needs system graphics runtime libraries.
+Registration uses the already installed executable, validates and updates only its integration, and reloads configuration where supported. Repeat it after installing a new CLI version. Open Worktree Launcher from the application’s command palette; no Node, Go, compiler, or graphics SDK is needed to install release binaries. Only the optional Linux panel needs system graphics runtime libraries. Rex registration checks Git and Worktrunk on the server and reports missing tools; desktop registration falls back to the native palette if the panel cannot run.
 
 For manual downloads, checksums, macOS signing limitations, and source builds, see the [package guide](docs/packages.md). See the [changelog](CHANGELOG.md) for changes.
 

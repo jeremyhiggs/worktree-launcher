@@ -18,7 +18,7 @@ Keep session and UI behavior in each integration. In Rex, preserve the distincti
 
 ## Distribution and registration
 
-GitHub manages releases, mise manages binaries, and the application only registers its own integration. Prefer a version-pinned `mise use -g github:jeremyhiggs/worktree-launcher@VERSION` and a separate `worktree-launcher register herdr|rex|rex-desktop`. Register the currently installed executable, validate proposed configuration, preserve unrelated settings, make registration idempotent, and reload where supported. Embed UI integration source and agent instructions in the CLI; do not add runtime/build tool dependencies or separate shell installers for release downloads. Use the same pinned version on remote execution hosts. Run dependency audits daily at 00:00 UTC.
+GitHub manages releases, mise manages binaries, and the application only registers its own integration. Prefer a version-pinned `mise use -g github:jeremyhiggs/worktree-launcher@VERSION` and a separate `worktree-launcher register herdr|rex|rex-server`. Register the currently installed executable, validate proposed configuration, preserve unrelated settings, make registration idempotent, and reload where supported. Embed UI integration source and agent instructions in the CLI; do not add runtime/build tool dependencies or separate shell installers for release downloads. Use the same pinned version on remote execution hosts. Run dependency audits daily at 00:00 UTC.
 
 ## Screenshot and movie capture
 

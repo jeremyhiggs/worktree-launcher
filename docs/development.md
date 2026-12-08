@@ -31,8 +31,8 @@ Use the commands below. GitHub workflows call the same underlying validation scr
 | `mise run build:cli` | Standalone CLI with both adapters and the shared worktree package in `dist/worktree-launcher` |
 | `mise run build:rex` | Native Rex panel in `dist/libexec/`. Builds a SwiftUI app bundle with the macOS 26 SDK or newer, or the separate Fyne `WorktreeLauncherPanel` executable on Linux. The CLI and Rex helper never link Fyne or require CGO. |
 | `mise run register:herdr` | Build the local CLI and register the embedded Herdr mod |
-| `mise run register:rex` | Build the local CLI and register the native Rex pickers (desktop or headless) |
-| `mise run register:rex-desktop` | Build the local CLI and native panel, then register both in Rex |
+| `mise run register:rex-server` | Build the local CLI and register the native Rex pickers only |
+| `mise run register:rex` | Build the local CLI and native panel, then register Rex with desktop-runtime detection |
 | `mise run format` | Format JavaScript, TypeScript, and JSON with Biome, Go with gofmt, Lua with StyLua, and shell scripts with shfmt |
 | `mise run format:check` | Reject formatting drift without changing files |
 | `mise run lint` | Run `go mod tidy` to synchronize `go.mod` and `go.sum`, then run the lint checks |
@@ -223,7 +223,7 @@ The installer distributes the mod's README with its code. Keep that guide self-c
 
 Enable immutable releases under **Settings → General → Releases** and security/Dependabot alerts without automated Dependabot update PRs. Daily dependency checks run at 00:00 UTC. Rerun the version-bump workflow after a transient failure; the publisher checks the tag, resumes a matching draft, and refuses to alter a published release.
 
-For installations, prefer `mise use -g github:jeremyhiggs/worktree-launcher@VERSION`; manual verified downloads are supported without mise. Registration is a separate command using the current executable: `worktree-launcher register herdr|rex|rex-desktop`. It validates proposed configuration, preserves unrelated settings, is idempotent, and reloads the application where supported. Repeat registration after any version upgrade. The embedded agent guide is `worktree-launcher --skill`.
+For installations, prefer `mise use -g github:jeremyhiggs/worktree-launcher@VERSION`; manual verified downloads are supported without mise. Registration is a separate command using the current executable: `worktree-launcher register herdr|rex|rex-server`. It validates proposed configuration, preserves unrelated settings, is idempotent, and reloads the application where supported. Repeat registration after any version upgrade. The embedded agent guide is `worktree-launcher --skill`.
 
 On remote hosts, install the same pinned version on the actual execution machine. If mise or release access is unavailable, transfer the verified platform archive and register there. See [package installation and dependencies](packages.md).
 

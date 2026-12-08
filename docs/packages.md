@@ -23,12 +23,12 @@ Choose the registration command for the installed version, if any:
 | --- | --- | --- |
 | CLI only | None | The executable is ready to use |
 | Herdr | `mise x -- worktree-launcher register herdr` | Copy the embedded native mod; validate with `herdr-app check`; register the palette entry and shortcut |
-| Rex | `mise x -- worktree-launcher register rex` | Register the embedded Lua actions; validate and reload Rex. No graphical panel, including on headless hosts |
-| Rex desktop | `mise x -- worktree-launcher register rex-desktop` | Register the Lua actions and the bundled native panel |
+| Rex | `mise x -- worktree-launcher register rex` | Register the Lua actions and the bundled desktop panel if its executable and runtime are available; otherwise register the palette only |
+| Rex server | `mise x -- worktree-launcher register rex-server` | Register the embedded Lua actions; validate and reload Rex without checking or registering a graphical panel |
 
-Register on the actual machine running Herdr or the Rex server. A remote Herdr Core host only needs the CLI and runtime tools, not the desktop mod. A remote Rex host needs `register rex`, even if the connected client has a graphical desktop. Registration pins the currently installed version's absolute executable path, preserves unrelated configuration, and is idempotent. Upgrade with `mise use -g github:jeremyhiggs/worktree-launcher@NEW_VERSION`, then repeat the appropriate registration before removing the previous version.
+Register on the actual machine running Herdr or the Rex server. A remote Herdr Core host only needs the CLI and runtime tools, not the desktop mod. A remote Rex host normally needs `register rex-server`, even if the connected client has a graphical desktop. Registration pins the currently installed version's absolute executable path, preserves unrelated configuration, and is idempotent. Upgrade with `mise use -g github:jeremyhiggs/worktree-launcher@NEW_VERSION`, then repeat the appropriate registration before removing the previous version.
 
-Git must be available on the checkout host; Worktrunk (`wt`) is needed to create worktrees. Herdr also needs its running Core (`hc`); Herdr registration requires `herdr-app`. Rex requires a running local server and its `rex` command. Coding agents are optional and separately installed. For missing Worktrunk, use `mise use -g worktrunk@latest`. Rex registration captures the installing shell's PATH unless an explicit `--path` is configured.
+Git must be available on the checkout host; Worktrunk (`wt`) is needed to create worktrees. Herdr also needs its running Core (`hc`); Herdr registration requires `herdr-app`. Rex requires a running local server and its `rex` command. Coding agents are optional and separately installed. For missing Worktrunk, use `mise use -g worktrunk@latest`. Rex registration captures the installing shell's PATH unless an explicit `--path` is configured, then checks the registered helper for Git and Worktrunk availability. It reports missing tools without installing system packages.
 
 The CLI and both embedded integrations need **no Go, Node, Lua interpreter, compiler or graphical SDK** on the target. Rex's Lua runs inside the server, and Herdr renders the mod. Only the optional Rex desktop panel needs a graphical desktop: macOS 15 or later, or Linux with a compatible glibc, OpenGL and display runtime (built on Ubuntu 24.04). Linux desktop development headers are only needed to build from source.
 
@@ -58,7 +58,7 @@ mise install node
 mise run build:rex
 ```
 
-The output is `dist/worktree-launcher` with the optional panel in `dist/libexec/`. Keep these together, place the directory on PATH, and run the chosen registration command. For local development the tasks `mise run register:herdr`, `mise run register:rex` and `mise run register:rex-desktop` build and register from the checkout. These tasks are not release package managers.
+The output is `dist/worktree-launcher` with the optional panel in `dist/libexec/`. Keep these together, place the directory on PATH, and run the chosen registration command. For local development the tasks `mise run register:herdr`, `mise run register:rex-server` and `mise run register:rex` build and register from the checkout. These tasks are not release package managers.
 
 ## Test packaging
 

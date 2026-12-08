@@ -157,17 +157,23 @@ try {
   );
   const remoteConfigCheck = await execute(remoteRex, ['config', 'check', '--json'], { env: remoteEnv, cwd: root });
   assert.equal(JSON.parse(remoteConfigCheck.stdout).path, remoteConfig);
-  await execute(helper, ['register', 'rex', '--project-root', remoteProjects, '--worktree-root', remoteWorktrees], {
-    env: { ...remoteEnv, PATH: `${installerBin}:${remoteEnv.PATH}` },
-    cwd: root,
-    timeout: 30000,
-  });
+  const { stdout: registered } = await execute(
+    helper,
+    ['register', 'rex-server', '--project-root', remoteProjects, '--worktree-root', remoteWorktrees],
+    {
+      env: { ...remoteEnv, PATH: `${installerBin}:${remoteEnv.PATH}` },
+      cwd: root,
+      timeout: 30000,
+    },
+  );
+  assert.match(registered, /Git: available/);
+  assert.match(registered, /Worktrunk \(wt\): available/);
   // The worker must use the installed executable path even without the installer's PATH.
   const registration = await readFile(remoteConfig, 'utf8');
   assert.ok(registration.includes(remoteRex));
   assert.match(registration, /"headless":true/);
   assert.doesNotMatch(registration, /"panel_app":|"panel":/);
-  await execute(helper, ['register', 'rex'], {
+  await execute(helper, ['register', 'rex-server'], {
     env: { ...remoteEnv, PATH: `${installerBin}:${remoteEnv.PATH}` },
     cwd: root,
     timeout: 30000,

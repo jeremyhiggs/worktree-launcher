@@ -26,18 +26,18 @@ const targetExamples = "herdr:SESSION, herdr:/path/to/core.sock, or rex:unix:///
 func run(args []string) (any, bool, error) {
 	if len(args) > 0 && args[0] == "register" {
 		if len(args) == 1 || args[1] == "--help" || args[1] == "-h" {
-			fmt.Print("Usage: worktree-launcher register herdr|rex|rex-desktop [options]\n")
+			fmt.Print("Usage: worktree-launcher register herdr|rex|rex-server [options]\n")
 			return nil, false, nil
 		}
 		switch args[1] {
 		case "herdr":
 			return nil, false, herdr.Register(args[2:])
 		case "rex":
-			return nil, false, rex.Register(args[2:], false)
-		case "rex-desktop":
 			return nil, false, rex.Register(args[2:], true)
+		case "rex-server":
+			return nil, false, rex.Register(args[2:], false)
 		default:
-			return nil, false, errors.New("Choose herdr, rex, or rex-desktop. Run worktree-launcher register --help.")
+			return nil, false, errors.New("Choose herdr, rex, or rex-server. Run worktree-launcher register --help.")
 		}
 	}
 	values := map[string]string{}

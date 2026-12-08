@@ -11,16 +11,16 @@ mise use -g github:jeremyhiggs/worktree-launcher@0.3.1
 mise x -- worktree-launcher register rex --project-root /path/to/projects
 ```
 
-Registration extracts the embedded Lua module, adds a managed registration to Rex's `init.lua`, checks the proposed configuration, and reloads Rex. It references the installed executable rather than installing a separate CLI. Open the command palette with **⇧⌘P** and search for **Worktree Launcher**.
+Registration checks the bundled desktop panel without opening a window. If the panel or its runtime is unavailable, it registers the native palette only. It also reports Git and Worktrunk availability on the server. Registration extracts the embedded Lua module, adds a managed registration to Rex's `init.lua`, checks the proposed configuration, and reloads Rex. It references the installed executable rather than installing a separate CLI. Open the command palette with **⇧⌘P** and search for **Worktree Launcher**.
 
 ### Remote and headless hosts
 
-Use exactly the same `register rex` command on every host you want to use from Rex:
+Use `register rex-server` on remote or headless hosts to register the native pickers without any desktop checks:
 
 ```sh
 mise use -g github:jeremyhiggs/worktree-launcher@0.3.1
 mise use -g worktrunk@latest
-mise x -- worktree-launcher register rex --project-root "$HOME/projects"
+mise x -- worktree-launcher register rex-server --project-root "$HOME/projects"
 ```
 
 No desktop panel, graphical SDK, Go, Node, or standalone Lua interpreter is required. Connect from a compatible Rex client and open **Worktree Launcher: Launch…**. Its device row shows **Ready** when the required tools are available.
@@ -34,10 +34,10 @@ Registration captures the installing shell's PATH for runtime tools; use `--path
 For the optional native desktop window, register the same installed release with:
 
 ```sh
-mise x -- worktree-launcher register rex-desktop
+mise x -- worktree-launcher register rex
 ```
 
-This registers both the native pickers and the bundled SwiftUI (macOS) or Fyne (Linux) window. No separate binary installation or compilation is required. The local Rex server needs access to your desktop. **Launch…** still uses Rex's command palette. Use **Launch Panel…** on the server's local desktop; on mobile, remote connections, or palette-only registrations that action directs you to **Launch…**.
+This registers both the native pickers and the bundled SwiftUI (macOS) or Fyne (Linux) window when the panel runtime check passes. The app itself still checks for a connected local desktop at launch time. No separate binary installation or compilation is required. The local Rex server needs access to your desktop. **Launch…** still uses Rex's command palette. Use **Launch Panel…** on the server's local desktop; on mobile, remote connections, or palette-only registrations that action directs you to **Launch…**.
 
 On macOS, the panel reads Rex’s appearance and built-in theme colors each time it opens. The unified toolbar holds the launch action and remote fetch menu. On macOS 26 and later, the primary action uses Liquid Glass. If the selected theme is unavailable from the Rex app bundle, the panel uses the focused pane’s ANSI accent when available. The Fyne panel combines the pane’s palette with the system appearance.
 
@@ -79,7 +79,7 @@ The launcher skips Worktrunk hooks and leaves the primary checkout’s files, in
 
 ## Automate from a terminal
 
-The same installed CLI supports terminal commands after Rex registration. From a Rex terminal, `worktree-launcher new` and `worktree-launcher open` use `REX_BLOCK` to target that pane and use your current directory as the checkout. After upgrading the CLI with mise, repeat `register rex` or `register rex-desktop`.
+The same installed CLI supports terminal commands after Rex registration. From a Rex terminal, `worktree-launcher new` and `worktree-launcher open` use `REX_BLOCK` to target that pane and use your current directory as the checkout. After upgrading the CLI with mise, repeat `register rex-server` or `register rex`.
 
 Use `rex --autostart=false whoami --json` to find the intended local server's socket endpoint, then pass `--target rex:ENDPOINT` to select it explicitly. Append `#SESSION_ID` to open a new tab in that session. Get the full session ID with `rex --autostart=false --server ENDPOINT session ls --json`. Use `--checkout` to select another checkout. The CLI uses an existing Rex server, including for dry-run previews.
 

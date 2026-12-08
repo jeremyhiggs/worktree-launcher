@@ -45,13 +45,13 @@ run = "./scripts/install-cli.sh"
 description = "Build the local CLI and register the Herdr mod"
 run = ["mise run build:cli", "dist/worktree-launcher register herdr"]
 
-[tasks."register:rex"]
-description = "Build the local CLI and register the Rex native palette"
-run = ["mise run build:cli", "dist/worktree-launcher register rex"]
+[tasks."register:rex-server"]
+description = "Build the local CLI and register the Rex native palette only"
+run = ["mise run build:cli", "dist/worktree-launcher register rex-server"]
 
-[tasks."register:rex-desktop"]
+[tasks."register:rex"]
 description = "Build the local CLI and panel and register Rex desktop"
-run = ["mise run build", "dist/worktree-launcher register rex-desktop"]
+run = ["mise run build", "dist/worktree-launcher register rex"]
 
 [tasks.test]
 description = "Run all Go, JavaScript and Lua tests"

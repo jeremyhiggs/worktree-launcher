@@ -6,7 +6,7 @@ a core or server explicitly. If neither or both contexts are set, an interactive
 run asks for a target. Supply `--target` in scripts or with `--json` when the
 context is missing or ambiguous.
 
-For Rex, register the embedded launcher actions on the server host with `worktree-launcher register rex` or `worktree-launcher register rex-desktop`. From a Rex terminal,
+For Rex, register the embedded launcher actions on the server host with `worktree-launcher register rex-server` or `worktree-launcher register rex`. From a Rex terminal,
 the launcher targets the current pane. From another terminal, get the intended
 local socket endpoint from `rex --autostart=false whoami --json`, then pass
 `--target rex:ENDPOINT`. Append `#SESSION_ID` to open the worktree as a tab in

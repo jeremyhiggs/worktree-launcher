@@ -18,6 +18,9 @@ func main() {
 }
 
 func run(args []string) error {
+	if len(args) == 1 && args[0] == "--check" {
+		return nil
+	}
 	if len(args) != 3 || args[0] != "rex-panel" || args[1] != "--request" {
 		return fmt.Errorf("Usage: WorktreeLauncherPanel rex-panel --request '<JSON>'")
 	}

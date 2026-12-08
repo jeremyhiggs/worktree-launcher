@@ -115,9 +115,9 @@ func installRexModule(dir string) (string, error) {
 
 // Register registers the embedded Lua integration on the running local server.
 func Register(args []string, desktop bool) error {
-	name := "rex"
+	name := "rex-server"
 	if desktop {
-		name = "rex-desktop"
+		name = "rex"
 	}
 	f := flag.NewFlagSet("register "+name, flag.ContinueOnError)
 	project := f.String("project-root", "", "existing absolute project directory")
@@ -220,7 +220,7 @@ func Register(args []string, desktop bool) error {
 		return err
 	}
 	options := maps.Clone(settings)
-	options["helper"], options["rex"], options["endpoint"], options["headless"] = exe, binary, server.Endpoint, !desktop
+	options["helper"], options["rex"], options["endpoint"], options["headless"] = exe, binary, server.Endpoint, true
 	if _, configured := settings["path"]; !configured {
 		if path := os.Getenv("PATH"); path != "" {
 			options["path"] = path
@@ -243,14 +243,27 @@ func Register(args []string, desktop bool) error {
 		if runtime.GOOS == "darwin" {
 			executable = filepath.Join(panelPath, "Contents", "MacOS", "WorktreeLauncherPanel")
 		}
-		info, err := os.Stat(executable)
-		if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0100 == 0 {
-			return errors.New("Rex desktop panel is unavailable. Install the platform release archive with mise, or build the panel locally.")
+		info, checkErr := os.Stat(executable)
+		if checkErr == nil && (!info.Mode().IsRegular() || info.Mode().Perm()&0100 == 0) {
+			checkErr = errors.New("panel is not executable")
 		}
-		if runtime.GOOS == "darwin" {
-			options["panel_app"] = panelPath
+		if checkErr == nil {
+			// Start the panel only in its no-window check mode. This catches
+			// missing shared libraries, incompatible OS/architecture and loader errors.
+			_, checkErr = install.Run(5*time.Second, nil, executable, "--check")
+		}
+		if checkErr != nil {
+			if *panelFlag != "" {
+				return fmt.Errorf("Supplied Rex desktop panel is unavailable: %w", checkErr)
+			}
+			fmt.Fprintf(os.Stderr, "Rex desktop panel unavailable (%v); registering the native palette only. Install the platform release archive or missing desktop runtime libraries, then register rex again.\n", checkErr)
 		} else {
-			options["panel"] = panelPath
+			options["headless"] = false
+			if runtime.GOOS == "darwin" {
+				options["panel_app"] = panelPath
+			} else {
+				options["panel"] = panelPath
+			}
 		}
 	}
 	if err := install.EnsureDir(filepath.Dir(current.Path), 0700); err != nil {
@@ -320,6 +333,32 @@ func Register(args []string, desktop bool) error {
 			return errors.Join(err, call(nil, "config", "reload", "--json"))
 		}
 	}
-	fmt.Println("Installed Worktree Launcher for Rex. Open the command palette and search for Worktree Launcher.")
+	fmt.Println("Registered Worktree Launcher for Rex. Open the command palette and search for Worktree Launcher.")
+	if options["headless"] == false {
+		fmt.Println("Desktop panel: registered; requires a connected local desktop to open.")
+	} else {
+		fmt.Println("Desktop panel: not registered (native palette only).")
+	}
+	var probe struct {
+		Result struct {
+			Protocol  int
+			Git       bool
+			Worktrunk bool
+		}
+	}
+	if err := call(&probe, "api", "call", "client.action", `{"action":"worktrees_backend","args":{"operation":"capabilities"}}`); err != nil || probe.Result.Protocol != 1 {
+		fmt.Fprintln(os.Stderr, "Could not verify the registered Rex helper's runtime tools. Check Git and Worktrunk on the server.")
+	} else {
+		if probe.Result.Git {
+			fmt.Println("Git: available.")
+		} else {
+			fmt.Fprintln(os.Stderr, "Git: missing on the Rex server's launcher PATH; install Git to use the launcher.")
+		}
+		if probe.Result.Worktrunk {
+			fmt.Println("Worktrunk (wt): available.")
+		} else {
+			fmt.Fprintln(os.Stderr, "Worktrunk (wt): missing on the Rex server's launcher PATH; install it to create worktrees.")
+		}
+	}
 	return nil
 }
