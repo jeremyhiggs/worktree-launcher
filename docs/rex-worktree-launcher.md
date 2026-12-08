@@ -46,7 +46,7 @@ On macOS, the panel reads Rex’s appearance and built-in theme colors each time
 
 ![Rex macOS panel showing project, branch, action, and launch program for a sample repository](screenshots/rex/rex-launcher.png)
 
-The shared helper uses the Go version pinned in `mise.toml`. On macOS, install Xcode or Command Line Tools with the macOS 26 SDK or later to build the SwiftUI window. It runs on macOS 15 and later. Fyne builds use the version pinned in `go.mod` and need a platform C compiler and graphics SDK. See the [Fyne build requirements](https://docs.fyne.io/started/quick/) for the Fyne panel.
+The shared helper uses the Go version pinned in `mise.toml` and builds without CGO or graphics libraries. The desktop panel is a separate executable on both platforms. On macOS, install Xcode or Command Line Tools with the macOS 26 SDK or later to build the SwiftUI window. It runs on macOS 15 and later. Only the Linux Fyne panel build needs the platform C compiler and graphics SDK; its Fyne version is pinned in `go.mod`. See the [Fyne build requirements](https://docs.fyne.io/started/quick/) for the Fyne panel.
 
 To remove the actions, remove the managed Worktree Launcher block from `init.lua` and reload Rex. Your worktrees and Rex sessions remain available.
 

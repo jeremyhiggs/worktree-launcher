@@ -28,6 +28,14 @@ before(async () => {
 after(async () => {
   if (buildRoot) await rm(buildRoot, { recursive: true, force: true });
 });
+test('the CLI excludes desktop panel dependencies even when the panel build tag is enabled', async () => {
+  const { stdout } = await execute('go', ['list', '-deps', '-tags', 'rex_gui', './apps/cli'], { cwd: repository });
+  assert.doesNotMatch(stdout, /fyne\.io|github\.com\/go-gl|worktree-launcher\/apps\/rex\/panel/);
+  const build = await execute('go', ['version', '-m', cli]);
+  assert.match(build.stdout, /CGO_ENABLED=0/);
+  assert.doesNotMatch(build.stdout, /fyne\.io|github\.com\/go-gl/);
+});
+
 async function fixture(t) {
   const dir = await realpath(await mkdtemp('/tmp/wl-cli-'));
   t.after(() => rm(dir, { recursive: true, force: true }));

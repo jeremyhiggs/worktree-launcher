@@ -1,6 +1,6 @@
 //go:build rex_gui
 
-package rex
+package main
 
 import (
 	"encoding/hex"
@@ -18,6 +18,7 @@ import (
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
+	"worktree-launcher/apps/rex"
 	"worktree-launcher/packages/worktree"
 )
 
@@ -26,8 +27,8 @@ const (
 	createBranch      = "Create branch"
 )
 
-func runRexPanel(options rexPanelOptions) error {
-	if err := options.setup(); err != nil {
+func runRexPanel(options rex.PanelOptions) error {
+	if err := options.Setup(); err != nil {
 		return err
 	}
 	a := app.NewWithID("com.jeremyhiggs.rex-worktree-launcher")
@@ -180,7 +181,7 @@ func accessibleAccent(accent, background, foreground color.NRGBA) color.NRGBA {
 
 type fyneLauncher struct {
 	window  fyne.Window
-	options rexPanelOptions
+	options rex.PanelOptions
 
 	name, prompt          *widget.Entry
 	projects, branches    *widget.SelectEntry
@@ -208,7 +209,7 @@ type fyneLauncher struct {
 	opened       bool
 }
 
-func newFyneLauncher(window fyne.Window, opts rexPanelOptions) *fyneLauncher {
+func newFyneLauncher(window fyne.Window, opts rex.PanelOptions) *fyneLauncher {
 	f := &fyneLauncher{
 		options: opts, window: window, projectItems: map[string]worktree.Project{}, agentItems: map[string]string{},
 		projects: widget.NewSelectEntry(nil), branches: widget.NewSelectEntry(nil),
@@ -253,7 +254,7 @@ func newFyneLauncher(window fyne.Window, opts rexPanelOptions) *fyneLauncher {
 			return
 		}
 		f.run("Reading checkout…", func() (func(), error) {
-			project, err := rexProject(text, opts.ProjectRoot)
+			project, err := rex.Project(text, opts.ProjectRoot)
 			return func() { f.loadProject(project, "") }, err
 		})
 	}
@@ -453,7 +454,7 @@ func (f *fyneLauncher) run(status string, work func() (func(), error)) {
 func (f *fyneLauncher) discover() {
 	if current := f.options.Current; current != "" {
 		go func() {
-			project, err := rexProject(current, f.options.ProjectRoot)
+			project, err := rex.Project(current, f.options.ProjectRoot)
 			if err != nil {
 				return
 			}
@@ -566,7 +567,7 @@ func (f *fyneLauncher) fetchRefs() {
 		selected = f.selected.Ref
 	}
 	f.run("Fetching "+remote+"…", func() (func(), error) {
-		refs, err := worktree.Fetch(project, remote, rexGitTimeout)
+		refs, err := worktree.Fetch(project, remote, rex.GitTimeout)
 		return func() {
 			f.setRefs(refs, selected)
 			f.status.SetText("Fetched " + remote + ".")
@@ -590,7 +591,7 @@ func panelDestination(project worktree.Project, selected *worktree.Ref, intent, 
 	if name == "" {
 		return "", errors.New("Enter a new branch name.")
 	}
-	return worktree.Destination(project, name, rexWorktreeRoot(root))
+	return worktree.Destination(project, name, rex.WorktreeRoot(root))
 }
 
 func (f *fyneLauncher) open() {
@@ -606,7 +607,7 @@ func (f *fyneLauncher) open() {
 	}
 	options := f.options
 	f.run("Opening worktree…", func() (func(), error) {
-		opened, err := options.submit(in, destination)
+		opened, err := options.Submit(in, destination)
 		return func() {
 			if opened.Focused {
 				f.window.Close()

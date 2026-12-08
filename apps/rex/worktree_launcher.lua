@@ -108,7 +108,7 @@ end
 
 return function(config)
   config = config or {}
-  for _, field in ipairs({ "helper", "panel_app", "project_root", "worktree_root" }) do
+  for _, field in ipairs({ "helper", "panel", "panel_app", "project_root", "worktree_root" }) do
     local value = config[field]
     if value ~= nil and (type(value) ~= "string" or value:sub(1, 1) ~= "/") then
       error("Worktree Launcher: " .. field .. " must be an absolute path.", 0)
@@ -1070,7 +1070,12 @@ return function(config)
     "Open the graphical form on the Rex server's local desktop.",
     nil,
     function(ctx)
-      if config.headless or ctx.server or not can_open_desktop_panel(ctx) then
+      if
+        config.headless
+        or (not config.panel and not config.panel_app)
+        or ctx.server
+        or not can_open_desktop_panel(ctx)
+      then
         error(
           "Launch Panel is available on the Rex server's local desktop. Use Worktree Launcher: Launch… on this device.",
           0
@@ -1107,7 +1112,7 @@ return function(config)
         end
         return { opened = true }
       end
-      local process = checked(rex.exec.start({ helper, "rex-panel", "--request", args }, { detach = true }))
+      local process = checked(rex.exec.start({ config.panel, "rex-panel", "--request", args }, { detach = true }))
       local result = process:wait(0.3)
       if result and not result.ok then
         error(result.stderr ~= "" and result.stderr or "The Worktree Launcher window could not open.", 0)

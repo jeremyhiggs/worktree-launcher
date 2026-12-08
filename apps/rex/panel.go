@@ -14,16 +14,7 @@ import (
 	"worktree-launcher/packages/worktree"
 )
 
-// RunPanel opens the graphical launcher built for this platform.
-func RunPanel(request []byte) error {
-	var options rexPanelOptions
-	if err := json.Unmarshal(request, &options); err != nil {
-		return fmt.Errorf("Invalid Rex panel options: %w", err)
-	}
-	return runRexPanel(options)
-}
-
-type rexPanelOptions struct {
+type PanelOptions struct {
 	worktree.Config
 	Path       string            `json:"path"`
 	Current    string            `json:"current"`
@@ -34,7 +25,7 @@ type rexPanelOptions struct {
 	Palette    map[string]string `json:"palette"`
 }
 
-func (options *rexPanelOptions) setup() error {
+func (options *PanelOptions) Setup() error {
 	if options.SessionID == "" || options.InstanceID == "" {
 		return errors.New("Open the Worktree Launcher panel from a running Rex session.")
 	}
@@ -49,25 +40,25 @@ func (options *rexPanelOptions) setup() error {
 	return nil
 }
 
-type rexPanelOpenResult struct {
+type PanelOpenResult struct {
 	Name    string `json:"name"`
 	Focused bool   `json:"focused"`
 }
 
-func (options rexPanelOptions) submit(in worktree.Input, destination string) (rexPanelOpenResult, error) {
+func (options PanelOptions) Submit(in worktree.Input, destination string) (PanelOpenResult, error) {
 	in.Config = options.Config
 	plan, err := rexPlan(in)
 	if err != nil {
-		return rexPanelOpenResult{}, err
+		return PanelOpenResult{}, err
 	}
 	if plan.Path != destination {
-		return rexPanelOpenResult{}, errors.New("The destination changed. Review it before opening.")
+		return PanelOpenResult{}, errors.New("The destination changed. Review it before opening.")
 	}
 	focused, err := options.openWorktree(plan, in.Launch)
-	return rexPanelOpenResult{Name: plan.Name, Focused: focused}, err
+	return PanelOpenResult{Name: plan.Name, Focused: focused}, err
 }
 
-func (options rexPanelOptions) openWorktree(plan worktree.Request, launch worktree.Launch) (bool, error) {
+func (options PanelOptions) openWorktree(plan worktree.Request, launch worktree.Launch) (bool, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
 	defer cancel()
 	run := func(stdin []byte, args ...string) ([]byte, error) {

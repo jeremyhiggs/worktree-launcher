@@ -126,7 +126,7 @@ async function installBundle(configDir, module, helper, panel, metadata) {
   }
   await access(helperPath, constants.X_OK);
   if (panelPath) await access(panelPath, constants.X_OK);
-  return { modulePath, helperPath, panelApp: panelPath ? appBundle : undefined };
+  return { modulePath, helperPath, panelPath, panelApp: metadata ? appBundle : undefined };
 }
 
 async function buildBundle(configDir, prebuilt, headless) {
@@ -134,17 +134,14 @@ async function buildBundle(configDir, prebuilt, headless) {
   const mac = process.platform === 'darwin';
   const build = await mkdtemp(join(tmpdir(), 'worktree-launcher-rex-'));
   try {
-    let binary = prebuilt ? resolve(prebuilt) : join(build, 'worktree-launcher');
-    if (!prebuilt) {
-      if (mac || headless) await execute(join(root, 'scripts/build-cli.sh'), ['--output', binary], { cwd: root });
-      else binary = await buildRex(build);
-    }
+    const binary = prebuilt ? resolve(prebuilt) : join(build, 'worktree-launcher');
+    if (!prebuilt) await execute(join(root, 'scripts/build-cli.sh'), ['--output', binary], { cwd: root });
     await access(binary, constants.X_OK);
     let panel = null;
     let metadata = null;
-    if (mac && !headless) {
-      const executable = await buildRex(build);
-      [panel, metadata] = await Promise.all([readFile(executable), readFile(join(source, 'Info.plist'))]);
+    if (!headless) {
+      panel = await readFile(await buildRex(build));
+      if (mac) metadata = await readFile(join(source, 'Info.plist'));
     }
     const [module, helper] = await Promise.all([readFile(join(source, 'worktree_launcher.lua')), readFile(binary)]);
     return await installBundle(configDir, module, helper, panel, metadata);
@@ -249,8 +246,16 @@ async function main() {
   const configDir = dirname(configPath);
   await mkdir(configDir, { recursive: true, mode: 0o700 });
   const headless = values.headless ?? false;
-  const { modulePath, helperPath, panelApp } = await buildBundle(configDir, values.binary, headless);
-  const luaOptions = { ...options, helper: helperPath, panel_app: panelApp, rex: rexBinary, endpoint, headless };
+  const { modulePath, helperPath, panelPath, panelApp } = await buildBundle(configDir, values.binary, headless);
+  const luaOptions = {
+    ...options,
+    helper: helperPath,
+    panel: panelPath,
+    panel_app: panelApp,
+    rex: rexBinary,
+    endpoint,
+    headless,
+  };
   const install = [
     firstLine,
     `-- Settings: ${JSON.stringify(options)}`,

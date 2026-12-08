@@ -12,9 +12,13 @@ export async function buildRex(directory) {
     return output;
   }
 
-  const output = resolve(directory, 'worktree-launcher');
-  const buildCLI = resolve(import.meta.dirname, '../../scripts/build-cli.sh');
-  await promisify(execFile)(buildCLI, ['--rex-graphical', '--output', output]);
+  const output = resolve(directory, 'WorktreeLauncherPanel');
+  await mkdir(directory, { recursive: true });
+  await promisify(execFile)(
+    'go',
+    ['build', '-tags', 'rex_gui', '-trimpath', '-ldflags=-s -w', '-o', output, './apps/rex/panel'],
+    { cwd: resolve(import.meta.dirname, '../..'), env: { ...process.env, CGO_ENABLED: '1' } },
+  );
   return output;
 }
 

@@ -470,6 +470,11 @@ assert(not ok and err:find("local Rex command", 1, true))
 ctx.server, ctx.session_id, ctx.block_id = nil, nil, nil
 mock_rex.servers = function() return {} end
 mock_rex.call = function(method)
+  if method == "client.inspect" then
+    return {
+      client = { info = { kind = "app", platform = "linux" }, principal = { kind = "peer", transport = "unix" } },
+    }
+  end
   assert(method == "server.status")
   return { host_id = "local-id", instance_id = "local-instance" }
 end
@@ -541,4 +546,32 @@ assert(actions.worktrees_backend({ origin = "api" }, {
   host_id = "local-id",
   instance_id = "local-instance",
 })[1] == ref)
+-- The desktop panel is a separate executable. Palette-only installations
+-- must never try to launch the CLI as a graphical application.
+mock_rex.session.view = function() return nil end
+getfenv(chunk).os.getenv = function(key)
+  if key == "DISPLAY" then return ":0" end
+  return os.getenv(key)
+end
+local panel_starts = 0
+mock_rex.exec = setmetatable({
+  start = function(argv, options)
+    assert(argv[1] == "/bundle/WorktreeLauncherPanel" and argv[2] == "rex-panel" and argv[3] == "--request")
+    assert(argv[4].session_id == ctx.session_id and options.detach)
+    panel_starts = panel_starts + 1
+    return { pid = 42, wait = function() return nil end }
+  end,
+}, { __call = function() error("unexpected invocation") end })
+chunk()({ helper = "/bundle/worktree-launcher", panel = "/bundle/WorktreeLauncherPanel" })
+assert(actions.worktrees_launch_panel(ctx, {}).pid == 42)
+assert(panel_starts == 1)
+for _, config in ipairs({
+  { helper = "/bundle/worktree-launcher", headless = true },
+  { helper = "/bundle/worktree-launcher" },
+}) do
+  chunk()(config)
+  local ok, err = pcall(actions.worktrees_launch_panel, ctx, {})
+  assert(not ok and err:find("Use Worktree Launcher: Launch", 1, true))
+end
+assert(panel_starts == 1)
 print("Rex Lua palette routing tests passed")

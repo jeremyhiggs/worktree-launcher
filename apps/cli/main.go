@@ -69,9 +69,6 @@ func run(args []string) (any, bool, error) {
 		fmt.Printf("worktree-launcher %s\n", launcher.Version())
 		return nil, false, nil
 	}
-	if len(positionals) == 1 && positionals[0] == "rex-panel" && len(values) == 1 && len(flags) == 0 {
-		return nil, false, rex.RunPanel([]byte(values["request"]))
-	}
 	if len(positionals) > 0 && positionals[0] == "rex-api" {
 		if len(positionals) != 1 || len(values) != 1 || values["request"] != "-" || len(flags) != 0 {
 			return nil, true, errors.New("Usage: worktree-launcher rex-api --request -")
