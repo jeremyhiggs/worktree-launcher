@@ -33,6 +33,7 @@ const env = {
   HC_SOCKET: join(root, 'run/herdr-core/docs.sock'),
   ZDOTDIR: join(root, 'shell'),
   XDG_CONFIG_HOME: join(root, 'config'),
+  XDG_CACHE_HOME: join(root, 'cache'),
   XDG_DATA_HOME: join(root, 'data'),
   XDG_STATE_HOME: join(root, 'state'),
   XDG_RUNTIME_DIR: join(root, 'run'),

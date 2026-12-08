@@ -50,8 +50,12 @@ description = "Install the Rex Worktree Launcher actions and desktop panel"
 run = "node scripts/install-rex.mjs"
 
 [tasks.test]
-description = "Run all Go and JavaScript tests"
+description = "Run all Go, JavaScript and Lua tests"
 run = "./scripts/test.sh"
+
+[tasks."test:lua"]
+description = "Run Rex Lua palette tests"
+run = "./scripts/test-lua.sh"
 
 [tasks."test:app"]
 description = "Open or stop a disposable Herdr test app"
@@ -123,3 +127,15 @@ run = "node scripts/capture-screenshots.mjs"
 [tasks."screenshots:rex"]
 description = "Capture the macOS Rex launcher panel with sample checkouts"
 run = "node scripts/capture-rex-screenshots.mjs"
+
+[tasks."capture:permissions"]
+description = "Check the signed Peekaboo Bridge permissions"
+run = "mise -E capture exec -- peekaboo permissions status"
+
+[tasks."screenshots:palette:herdr"]
+description = "Capture the Worktree Launcher command in a disposable Herdr window"
+run = "mise -E capture exec -- node scripts/capture-screenshots.mjs --palette"
+
+[tasks."screenshots:palette:rex"]
+description = "Capture Worktree Launcher commands or local-only checkout and branch pickers in disposable Rex"
+run = "mise -E capture exec -- node scripts/capture-rex-palette.mjs"

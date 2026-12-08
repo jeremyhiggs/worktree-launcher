@@ -38,6 +38,7 @@ Use the commands below. GitHub workflows call the same underlying validation scr
 | `mise run audit:deps` | Scan Go code and dependencies with govulncheck, including the Fyne build on Linux |
 | `mise run audit` | Redacted Gitleaks scan of committed history, then dependency checks |
 | `mise run test` | All automated tests across the workspace. Runs Go tests with the race detector, then Node tests, including CLI integration tests, and Lua palette tests. |
+| `mise run test:lua` | Run only the Rex Lua palette tests using the pinned Lua runtime |
 | `mise run validate` | Run `lint:check`, audit, test, and build for the current host |
 | `mise run package` | Four CLI archives, a desktop mod archive, and SHA256SUMS in `dist/packages/` |
 | `mise run test:package` | Verify archive checksums, install an extracted CLI, and run the packaged mod's install-script help |
@@ -115,6 +116,10 @@ This stops only the test app and core. It preserves files and logs for inspectio
 
 Install the CLI and Worktrunk on the connected machine. Use the desktop launcher's machine picker to exercise remote discovery, fetch, creation, and session opening with disposable projects. This native remote check is separate from CI's local fixtures.
 
+## Project discovery cache
+
+The launcher stores project lists in the host’s user cache directory, keyed by hostname and resolved project root. The first project discovery and the first discovery after 24 hours scan the directory. Select **Refresh projects…** in the Rex palette, the refresh control next to the Rex panel’s Project field, or **Refresh** in Herdr to scan immediately. Branches and repository identity are always checked live. No background service is needed.
+
 ## Capture launcher screenshots
 
 Run these tasks on macOS:
@@ -132,17 +137,20 @@ The tasks build the CLI from this checkout and save the PNGs in `.artifacts/scre
 
 Grant Screen Recording and Accessibility to Peekaboo.app. Open the app before capturing and quit it when finished. Run the capture tasks from the checkout with the Mac display unlocked.
 
-To check permissions from the terminal, run `mise -E capture exec -- peekaboo permissions status`. This uses the version pinned by the project.
+To check permissions from the terminal, run `mise run capture:permissions`. This uses the version pinned by the project.
 
 ```sh
 mise -E capture install
-mise -E capture run screenshots:palette:herdr
-mise -E capture run screenshots:palette:rex
+mise run screenshots:palette:herdr
+mise run screenshots:palette:rex
+mise run screenshots:palette:rex -- --scene checkout --output docs/screenshots/rex
 ```
 
-Add `-- --output DIRECTORY` to change where the PNG files are saved. The capture environment and tasks are local to macOS and do not run in CI. The palette tasks launch disposable app copies in the background and leave the active window alone. If an app needs focus to open its palette, run the task with `-- --foreground` when you can switch away from your current window.
+Add `-- --output DIRECTORY` to change where the PNG files are saved. The macOS-only palette tasks load the pinned capture environment internally and do not run in CI. The palette tasks launch disposable app copies in the background and leave the active window alone. If an app needs focus to open its palette, run the task with `-- --foreground` when you can switch away from your current window.
 
-Add `-- --record` for a silent MP4 alongside the PNG. The clip shows the unfiltered palette followed by the filtered results. Start navigating those results when the task says it is recording, and keep the demo palette open for the rest of the clip. Each frame comes from the same window, even when Rex resizes the palette.
+The default Rex scene (`--scene commands`) captures the command palette. `--scene checkout` initializes a local-only sample repository and captures its checkout picker, including **Refresh projects…**, without creating a worktree. `--scene branch` preselects that sample checkout and captures the starting branch picker with the Back row.
+
+Add `-- --record` to the command palette scene for a silent MP4 alongside the PNG. The clip shows the unfiltered palette followed by the filtered results. Start navigating those results when the task says it is recording, and keep the demo palette open for the rest of the clip. Each frame comes from the same window, even when Rex resizes the palette.
 
 Rex's palette search supports Accessibility input. If a palette field does not support it, the task uses Event Synthesizing when Peekaboo has that optional grant. Otherwise it waits for you to enter `Worktree Launcher` in the isolated app window.
 

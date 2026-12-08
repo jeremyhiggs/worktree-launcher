@@ -209,3 +209,87 @@ export async function capturePalette({ app, root, output, name, foreground, reco
 
   if (record) await saveMovie({ root, output, name, target, firstFrame });
 }
+
+// Capture a local-only picker from the actual Rex action.
+export async function captureRexPicker({ scene, app, root, output, foreground, open }) {
+  const filename = scene === 'branch' ? 'local-only-base-branch.png' : 'local-only-checkout.png';
+  const required =
+    scene === 'branch' ? ['Choose starting branch', 'main', 'Back'] : ['Use current checkout', 'Refresh projects'];
+  const pid = String(app.pid);
+  await waitForWindow(app, 'AXStandardWindow', foreground);
+  // A newly connected client can still be creating or resizing its window.
+  await delay(1300);
+  for (let attempt = 0; attempt < 4; attempt++) {
+    let main = await waitForWindow(app, 'AXStandardWindow', foreground);
+    if (foreground) {
+      for (let tries = 0; tries < 3; tries++) {
+        main = await waitForWindow(app, 'AXStandardWindow', foreground);
+        try {
+          await peekaboo('window', 'focus', '--pid', pid, '--window-id', String(main.window_id), '--verify');
+          break;
+        } catch (error) {
+          if (tries === 2) {
+            // No keyboard or mouse input follows. The action targets the private
+            // Rex server, and the screenshot still verifies the exact app PID.
+            console.warn(`Could not verify focus: ${error.message}`);
+          } else {
+            await delay(400);
+          }
+        }
+      }
+    }
+    // The Rex action waits for the user's picker choice. Capture while it is
+    // pending; do not select a checkout or create a worktree in this scene.
+    let finished = false;
+    let actionError;
+    void open()
+      .catch((error) => {
+        actionError = error;
+      })
+      .finally(() => {
+        finished = true;
+      });
+    const deadline = Date.now() + 10000;
+    while (Date.now() < deadline) {
+      const inventory = await peekaboo('window', 'list', '--pid', pid);
+      if (inventory.target_application_info?.pid !== app.pid) throw new Error('Disposable Rex app identity changed.');
+      for (const window of inventory.windows.filter((w) => w.is_on_screen && w.window_id !== main.window_id)) {
+        const path = join(root, filename);
+        let observation;
+        try {
+          observation = await peekaboo(
+            'see',
+            '--pid',
+            pid,
+            '--window-id',
+            String(window.window_id),
+            '--capture-engine',
+            'modern',
+            '--retina',
+            '--ocr',
+            '--path',
+            path,
+          );
+        } catch {
+          // A popup can disappear or resize between enumeration and capture.
+          continue;
+        }
+        const labels = JSON.stringify(observation.ui_elements ?? []);
+        if (!required.every((label) => labels.includes(label))) continue;
+        if (/Fetch remote branches/i.test(labels))
+          throw new Error('Local-only repository must not offer remote fetch.');
+        await mkdir(output, { recursive: true });
+        const destination = join(output, basename(path));
+        await copyFile(path, destination);
+        console.log(destination);
+        return;
+      }
+      if (finished) break;
+      await delay(100);
+    }
+    if (actionError) throw actionError;
+    if (!finished) throw new Error('The picker stayed open but could not be captured.');
+    await delay(500);
+  }
+  throw new Error('The disposable Rex picker dismissed before capture. Try --foreground with the display unlocked.');
+}

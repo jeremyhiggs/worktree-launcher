@@ -18,6 +18,4 @@ Keep session and UI behavior in each integration. In Rex, preserve the distincti
 
 ## Screenshot and movie capture
 
-Use the shared `screenshot-capture` skill when available. Run `mise run screenshots:rex` or `mise run screenshots:herdr` for launcher panels. Run `mise -E capture run screenshots:palette:rex` or `mise -E capture run screenshots:palette:herdr` for command palettes. Append `-- --record` to a palette task to save an MP4 alongside the PNG.
-
-Use the disposable app and server from the task. Keep palette capture in the background unless the user asks to bring the demo forward. The panel tasks activate a sample window. Run these desktop capture tasks locally on macOS. See [capture onboarding and output paths](docs/development.md#capture-launcher-screenshots).
+Use the user-level `screen-capture` skill for general Peekaboo capture guidance. Run the launcher’s documented macOS capture tasks (`mise run screenshots:rex`, `mise run screenshots:herdr`, or `mise run screenshots:palette:rex` / `mise run screenshots:palette:herdr`). See [capture onboarding, arguments, and output paths](docs/development.md#capture-launcher-screenshots). The panel tasks briefly activate a disposable window.

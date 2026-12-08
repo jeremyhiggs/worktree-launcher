@@ -18,6 +18,4 @@ done
 go test -race -count=1 ./...
 node --test apps/*/tests/*.test.mjs scripts/*.test.mjs
 
-for file in apps/rex/tests/*.test.lua; do
-  lua "$file"
-done
+./scripts/test-lua.sh

@@ -6,12 +6,27 @@ import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs, promisify } from 'node:util';
-import { acquireCaptureDesktop, capturePalette, copyCaptureApp } from './peekaboo-capture.mjs';
+import { acquireCaptureDesktop, capturePalette, captureRexPicker, copyCaptureApp } from './peekaboo-capture.mjs';
 import { clearGitEnvironment } from './sample-cli.mjs';
 
 const { values } = parseArgs({
-  options: { output: { type: 'string' }, foreground: { type: 'boolean' }, record: { type: 'boolean' } },
+  options: {
+    output: { type: 'string' },
+    foreground: { type: 'boolean' },
+    record: { type: 'boolean' },
+    scene: { type: 'string', default: 'commands' },
+    help: { type: 'boolean' },
+  },
 });
+if (values.help) {
+  console.log(
+    'Usage: mise run screenshots:palette:rex -- [--scene commands|checkout|branch] [--output DIRECTORY] [--foreground] [--record]',
+  );
+  process.exit(0);
+}
+if (!['commands', 'checkout', 'branch'].includes(values.scene))
+  throw new Error('Choose --scene commands, checkout or branch.');
+if (values.scene !== 'commands' && values.record) throw new Error('--record is supported for the commands scene only.');
 const repository = fileURLToPath(new URL('..', import.meta.url));
 const output = resolve(values.output ?? join(repository, '.artifacts/screenshots/rex'));
 const installed = '/Applications/Rex.app';
@@ -66,11 +81,48 @@ try {
   await clearGitEnvironment(env);
   await Promise.all([env.HOME, worktrees, join(root, 'runtime/rex')].map((path) => mkdir(path, { recursive: true })));
   await run(join(repository, 'scripts/build-cli.sh'), ['--output', helper], 120000);
-  await run('git', ['clone', '--quiet', '--no-hardlinks', '--single-branch', repository, project]);
+  if (values.scene !== 'commands') {
+    await mkdir(project);
+    await run('git', ['-C', project, 'init', '-b', 'main']);
+    await run('git', [
+      '-C',
+      project,
+      '-c',
+      'user.name=Sample',
+      '-c',
+      'user.email=sample@example.invalid',
+      '-c',
+      'commit.gpgsign=false',
+      'commit',
+      '--allow-empty',
+      '-m',
+      'Initial commit',
+    ]);
+  } else {
+    await run('git', ['clone', '--quiet', '--no-hardlinks', '--single-branch', repository, project]);
+  }
   await copyFile(join(repository, 'apps/rex/worktree_launcher.lua'), module);
+  // The branch scene starts one step later in the real action. Preselect the
+  // current checkout only in this disposable server; every later picker is native.
+  const preselect =
+    values.scene === 'branch'
+      ? `
+local native_pick = rex.ui.pick
+rex.ui.pick = function(options)
+  if options.title == "Worktree Launcher: Choose checkout" then
+    for _, item in ipairs(options.items) do
+      if item.id == "current" then return item.id end
+    end
+    error("The sample checkout was not offered")
+  end
+  return native_pick(options)
+end
+`
+      : '';
   await writeFile(
     config,
-    `dofile(${JSON.stringify(module)}){helper=${JSON.stringify(helper)}, project_root=${JSON.stringify(root)}, worktree_root=${JSON.stringify(worktrees)}}\n`,
+    preselect +
+      `dofile(${JSON.stringify(module)}){helper=${JSON.stringify(helper)}, project_root=${JSON.stringify(root)}, worktree_root=${JSON.stringify(worktrees)}}\n`,
   );
 
   const appBinary = await copyCaptureApp(installed, app, 'org.worktree-launcher.rex-demo', values.foreground);
@@ -126,20 +178,22 @@ try {
     throw new Error('Rex server identity did not match.');
 
   // The private server is already up before the app starts and holds only this sample session.
-  await run(rex, [
-    '--autostart=false',
-    '--server',
-    endpoint,
-    'new',
-    'Sample API',
-    '--cwd',
-    project,
-    '--shell=none',
-    '--',
-    '/bin/sh',
-    '-c',
-    'printf "Sample API workspace\\n"; exec /bin/sleep 120',
-  ]);
+  const session = (
+    await run(rex, [
+      '--autostart=false',
+      '--server',
+      endpoint,
+      'new',
+      'Sample API',
+      '--cwd',
+      project,
+      '--shell=none',
+      '--',
+      '/bin/sh',
+      '-c',
+      'printf "Sample API workspace\\n"; exec /bin/sleep 120',
+    ])
+  ).trim();
   desktop = await launch(
     '/usr/bin/sandbox-exec',
     [
@@ -169,18 +223,48 @@ try {
     }
     await delay(200);
   }
-  await capturePalette({
-    app: desktop,
-    root,
-    output,
-    name: 'rex-command-palette',
-    foreground: values.foreground,
-    record: values.record,
-    canType,
-    dialog: true,
-    open: () =>
-      run(rex, ['--autostart=false', '--server', endpoint, '-C', client.client_id, 'do', 'client.palette.toggle']),
-  });
+  if (values.scene !== 'commands') {
+    await captureRexPicker({
+      scene: values.scene,
+      app: desktop,
+      root,
+      output,
+      foreground: values.foreground,
+      open: () =>
+        run(
+          rex,
+          [
+            '--autostart=false',
+            '--server',
+            endpoint,
+            '-C',
+            client.client_id,
+            '--timeout',
+            '45s',
+            'do',
+            '-s',
+            session,
+            '--origin',
+            'palette',
+            'worktrees_create',
+          ],
+          50000,
+        ),
+    });
+  } else {
+    await capturePalette({
+      app: desktop,
+      root,
+      output,
+      name: 'rex-command-palette',
+      foreground: values.foreground,
+      record: values.record,
+      canType,
+      dialog: true,
+      open: () =>
+        run(rex, ['--autostart=false', '--server', endpoint, '-C', client.client_id, 'do', 'client.palette.toggle']),
+    });
+  }
   saved = true;
 } catch (error) {
   if (root) console.error(`Rex capture fixture and logs: ${root}`);
