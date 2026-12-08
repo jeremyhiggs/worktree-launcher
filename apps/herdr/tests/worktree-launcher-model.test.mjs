@@ -142,6 +142,21 @@ test('deferred project scans are cached, preserve editing, report errors locally
   }
 });
 
+test('opening uses cached project discovery and explicit refresh requests a new scan', async () => {
+  const scans = [];
+  const f = setup({
+    git: {
+      discover: async (_config, refresh) => {
+        scans.push(refresh);
+        return [a, b];
+      },
+    },
+  });
+  await f.model.refresh();
+  await f.model.refresh(() => {}, false, true);
+  assert.deepEqual(scans, [false, true]);
+});
+
 test('recovery guards only the requested repository branch or destination, without blocking the form', async () => {
   for (const [label, project, name, path, conflict] of [
     ['unrelated worktree in the same repo', a, 'other', '/other/worktree', false],

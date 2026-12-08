@@ -25,6 +25,7 @@ struct LauncherPanel: View {
     @Environment(\.launcherAccent) private var accent
     @State private var projects: [RexProject] = []
     @State private var discovering = false
+    @State private var discoveryRevision = 0
     @State private var discoveryError: String?
     @State private var selection: RexSelection?
     @State private var touchedProject = false
@@ -81,7 +82,7 @@ struct LauncherPanel: View {
         .onExitCommand {
             if !submitting { close() }
         }
-        .task { await discoverProjects() }
+        .task(id: discoveryRevision) { await discoverProjects(refresh: discoveryRevision > 0) }
         .task { await loadCurrentCheckout() }
         .task { await loadPrograms() }
         .task(id: checkoutPath) { await readCheckout(checkoutPath) }
@@ -162,23 +163,31 @@ struct LauncherPanel: View {
     private var projectPicker: some View {
         let current = selection?.project
         let choices = projects.contains { $0.id == current?.id } ? projects : [current].compactMap { $0 } + projects
-        return SearchPicker(
-            title: "Project", value: current?.label, placeholder: "Choose a project",
-            filterPrompt: "Filter projects or enter a checkout path",
-            items: choices.map { SearchItem(id: $0.id, title: $0.label, detail: $0.path) },
-            loading: discovering, emptyMessage: discoveryError ?? "Enter an absolute checkout path.",
-            usePath: { path in
-                touchedProject = true
-                operationError = nil
-                checkoutPath = path
-            },
-            select: { id in
-                if let project = choices.first(where: { $0.id == id }) {
+        return HStack(spacing: 8) {
+            SearchPicker(
+                title: "Project", value: current?.label, placeholder: "Choose a project",
+                filterPrompt: "Filter projects or enter a checkout path",
+                items: choices.map { SearchItem(id: $0.id, title: $0.label, detail: $0.path) },
+                loading: discovering, emptyMessage: discoveryError ?? "Enter an absolute checkout path.",
+                usePath: { path in
                     touchedProject = true
-                    use(RexSelection(project: project, ref: ""))
+                    operationError = nil
+                    checkoutPath = path
+                },
+                select: { id in
+                    if let project = choices.first(where: { $0.id == id }) {
+                        touchedProject = true
+                        use(RexSelection(project: project, ref: ""))
+                    }
                 }
+            )
+            if backend.context.projectRoot != nil {
+                Button("Refresh projects", systemImage: "arrow.clockwise") { discoveryRevision += 1 }
+                    .labelStyle(.iconOnly)
+                    .help("Refresh project list")
+                    .disabled(discovering)
             }
-        )
+        }
     }
 
     private var branchPicker: some View {
@@ -280,7 +289,7 @@ struct LauncherPanel: View {
             progress("Fetching \(fetchRemote)…")
         } else if checkoutPath != nil || loadingBranches {
             progress(checkoutPath != nil ? "Reading checkout…" : "Loading branches…")
-        } else if let message = operationError ?? planningError {
+        } else if let message = operationError ?? planningError ?? discoveryError {
             Label(message, systemImage: "exclamationmark.circle")
                 .font(.callout)
                 .foregroundStyle(.primary)
@@ -333,12 +342,13 @@ struct LauncherPanel: View {
         selection = next
     }
 
-    private func discoverProjects() async {
+    private func discoverProjects(refresh: Bool) async {
         guard backend.context.projectRoot != nil else { return }
         discovering = true
+        discoveryError = nil
         defer { discovering = false }
         do {
-            projects = try await backend.call(.init(operation: "discover"), as: [RexProject].self)
+            projects = try await backend.call(.init(operation: "discover", refresh: refresh), as: [RexProject].self)
         } catch is CancellationError {
         } catch {
             discoveryError = error.localizedDescription

@@ -20,7 +20,11 @@ local remote_capabilities = {
   worktrunk = true,
   agents = { "Codex" },
 }
-local device_items = {}
+local device_items, picker_items = {}, {}
+local remote_refs, remote_remotes = { ref }, {}
+local shell_program = { key = "shell", name = "Shell", installed = true }
+local remote_programs = { shell_program }
+local input_options = {}
 local ctx = { client_id = "client", origin = "palette" }
 
 local function backend(args)
@@ -42,9 +46,11 @@ local function backend(args)
   local values = {
     discover = { remote_project },
     selection = { project = remote_project, ref = ref.ref, checkout = remote_project.path },
-    choices = { ref },
+    choices = remote_refs,
+    remotes = remote_remotes,
+    fetch = remote_refs,
     plan = plan,
-    programs = { { key = "shell", name = "Shell", installed = true } },
+    programs = remote_programs,
     finish = opened,
   }
   assert(values[args.operation], "unexpected operation " .. args.operation)
@@ -103,7 +109,18 @@ local mock_rex = {
   exec = function(...) return exec_handler(...) end,
   json = { encode = function(value) return value end, decode = function(value) return value end },
   ui = {
+    input = function(options)
+      input_options[#input_options + 1] = { title = options.title, value = options.value }
+      local value = table.remove(picks, 1)
+      if not value then return nil, "cancelled" end
+      return value
+    end,
     pick = function(options)
+      picker_items[options.title] = {}
+      for _, item in ipairs(options.items) do
+        picker_items[options.title][item.id] = item
+      end
+      if picker_items[options.title][":back"] then assert(options.items[1].id == ":back") end
       if options.title == "Worktree Launcher: Choose device" then
         device_items = {}
         for _, item in ipairs(options.items) do
@@ -151,6 +168,20 @@ assert(device_items["remote:devbox"].detail == "Ready" and device_items["remote:
 assert(requests[1].operation == "capabilities" and requests[2].operation == "capabilities")
 assert(confirmation_title == "Confirm worktree launch on Remote host: devbox")
 
+-- Browsing reads the selected server's daily cache; explicit refresh bypasses it.
+local function discovery_request()
+  for _, request in ipairs(requests) do
+    if request.operation == "discover" then return request end
+  end
+  error("No discovery request")
+end
+assert(discovery_request().input.refresh == false)
+picks, requests, queued =
+  { "remote:devbox", "refresh", remote_project.id, ref.ref, "existing", "shell", "open" }, {}, {}
+assert(actions.worktrees_launch(ctx, {}) == opened)
+assert(discovery_request().input.refresh == true)
+assert(discovery_request().host_id == "remote-id")
+
 -- The new backend returns a receipt promptly and the picker polls its status
 -- instead of repeating the mutating launch call.
 remote_capabilities.async_launch = true
@@ -168,6 +199,147 @@ assert(actions.worktrees_new_tab(ctx, { execute = "shell" }) == opened)
 assert(requests[2].operation == "selection" and requests[2].input.path == remote_project.path)
 assert(requests[3].input.session_id == ctx.session_id and requests[3].input.current_checkout_only)
 assert(#queued == 1)
+
+-- A local-only project with an initial commit offers the checked-out branch,
+-- never a fetch action, at either the checkout or branch picker.
+picks, picker_items = { "remote:devbox", "current", ref.ref, "existing", "shell", "open" }, {}
+assert(actions.worktrees_launch(ctx, {}) == opened)
+assert(picker_items["Worktree Launcher: Choose checkout"].current)
+assert(not picker_items["Worktree Launcher: Choose checkout"].fetch_current, "fetch offered without remotes")
+assert(picker_items["Choose branch or starting point"][ref.ref])
+assert(not picker_items["Choose branch or starting point"].fetch, "fetch offered without remotes")
+
+-- Before the initial commit, symbolic HEAD still names main but there are
+-- no usable refs; explain why instead of offering an impossible fetch.
+remote_refs = {}
+picks, picker_items = { "remote:devbox", "current" }, {}
+local empty_ok, empty_error = pcall(actions.worktrees_create, ctx, {})
+assert(not empty_ok and empty_error:find("initial commit", 1, true))
+remote_refs = { ref }
+
+-- Configured remotes retain both fetch routes.
+remote_remotes = { { name = "upstream", label = "upstream" } }
+picks, picker_items =
+  { "remote:devbox", "fetch_current", "upstream", "fetch", "upstream", ref.ref, "existing", "shell", "open" }, {}
+assert(actions.worktrees_launch(ctx, {}) == opened)
+assert(picker_items["Worktree Launcher: Choose checkout"].fetch_current)
+assert(picker_items["Choose branch or starting point"].fetch)
+remote_remotes = {}
+
+-- Returning through confirmation, program, intent and branch choices reopens
+-- each previous screen and keeps the original project list without rescanning.
+local function operations(operation)
+  local matches = {}
+  for _, request in ipairs(requests) do
+    if request.operation == operation then matches[#matches + 1] = request end
+  end
+  return matches
+end
+local back = ":back"
+picks, requests, queued =
+  {
+    "remote:devbox",
+    "browse",
+    remote_project.id,
+    ref.ref,
+    "existing",
+    "shell",
+    back,
+    back,
+    back,
+    back,
+    remote_project.id,
+    ref.ref,
+    "existing",
+    "shell",
+    "open",
+  }, {}, {}
+assert(actions.worktrees_launch(ctx, {}) == opened)
+assert(#picks == 0 and #queued == 1)
+assert(#operations("discover") == 1 and #operations("finish") == 1)
+assert(#operations("plan") == 2)
+assert(not picker_items["Worktree Launcher: Choose device"][back])
+
+-- A checkout-source back action returns to device selection, which checks
+-- the chosen host again. An explicit Back from a project list does not scan.
+picks, requests, queued =
+  {
+    "remote:devbox",
+    "browse",
+    back,
+    back,
+    "remote:devbox",
+    "current",
+    ref.ref,
+    "existing",
+    "shell",
+    "open",
+  }, {}, {}
+assert(actions.worktrees_launch(ctx, {}) == opened)
+assert(#operations("discover") == 1 and #operations("finish") == 1)
+assert(#operations("capabilities") >= 4)
+
+-- Returning to a remote picker never automatically fetches again; cancelling
+-- a branch-level fetch returns to the branch choices without side effects.
+remote_remotes = { { name = "upstream", label = "upstream" } }
+picks, requests, queued =
+  {
+    "remote:devbox",
+    "fetch_current",
+    "upstream",
+    back,
+    back,
+    "current",
+    "fetch",
+    back,
+    ref.ref,
+    "existing",
+    "shell",
+    "open",
+  }, {}, {}
+assert(actions.worktrees_launch(ctx, {}) == opened)
+assert(#operations("fetch") == 1 and #operations("finish") == 1)
+remote_remotes = {}
+
+-- Text-entry steps use Escape to go back. Reopening a previously submitted
+-- name/prompt restores its value, while a changed name is planned again.
+remote_programs = { shell_program, { key = "codex", name = "Codex", installed = true } }
+picks, requests, queued, input_options =
+  {
+    "remote:devbox",
+    "browse",
+    remote_project.id,
+    ref.ref,
+    "new",
+    false,
+    "new",
+    "feature/first",
+    "shell",
+    back,
+    back,
+    "feature/changed",
+    "codex",
+    false,
+    "codex",
+    "first prompt",
+    back,
+    "changed prompt",
+    "open",
+  }, {}, {}, {}
+assert(actions.worktrees_launch(ctx, {}) == opened)
+assert(#picks == 0 and #queued == 1 and #operations("finish") == 1)
+assert(operations("plan")[1].input.name == "feature/first")
+assert(operations("plan")[2].input.name == "feature/changed")
+assert(input_options[3].title == "New branch name" and input_options[3].value == "feature/first")
+assert(input_options[6].title == "Initial prompt (optional)" and input_options[6].value == "first prompt")
+assert(operations("finish")[1].input.launch.prompt == "changed prompt")
+
+-- Cancelling text entry when opening a tab in the focused checkout returns to
+-- its program picker instead of opening a stale agent prompt.
+picks, requests, queued = { "codex", false, "shell" }, {}, {}
+assert(actions.worktrees_new_tab(ctx, {}) == opened)
+assert(#operations("finish") == 1 and operations("finish")[1].input.launch.key == "shell")
+remote_programs = { shell_program }
 
 -- Missing Git is shown before selection and blocks launching; missing Worktrunk
 -- still permits reusing an existing checkout, but not creating a new one.
@@ -270,6 +442,7 @@ exec_handler = function(argv, options)
     },
     selection = { project = local_project, ref = ref.ref },
     choices = { ref },
+    remotes = {},
     plan = local_plan,
     programs = { { key = "shell", name = "Shell", installed = true } },
     finish = local_opened,
@@ -303,6 +476,41 @@ end
 exec_handler = function() error("local-only picker started an unnecessary helper") end
 picks, queued = {}, {}
 assert(actions.worktrees_launch(ctx, {}) == nil)
+
+-- A warm local discovery finishes during the short wait without opening the
+-- one-second loading picker; both local source options reach the helper.
+local local_scans = {}
+local proxy_exec = setmetatable({
+  start = function(argv, options)
+    assert(argv[2] == "rex-api" and options.stdin == true)
+    return {
+      write = function(_, payload)
+        assert(payload.operation == "discover")
+        local_scans[#local_scans + 1] = payload.refresh
+        return true
+      end,
+      close_stdin = function() end,
+      wait = function(_, timeout)
+        assert(timeout == 0.1)
+        return { ok = true, stdout = { local_project } }
+      end,
+    }
+  end,
+}, { __call = function(_, ...) return exec_handler(...) end })
+local direct_exec = mock_rex.exec
+mock_rex.exec = proxy_exec
+chunk()({ project_root = "/local" })
+for _, source in ipairs({ "browse", "refresh" }) do
+  picks, picker_items = { source }, {}
+  assert(actions.worktrees_launch(ctx, {}) == nil)
+  assert(picker_items["Worktree Launcher: Choose checkout"].refresh.icon == "folder")
+  assert(not picker_items["Worktree Launcher: Choose checkout"][back])
+  assert(picker_items["Worktree Launcher: Choose project"][local_project.id])
+  assert(not picker_items["Worktree Launcher"])
+end
+assert(local_scans[1] == false and local_scans[2] == true)
+mock_rex.exec = direct_exec
+chunk()({ rex = "local-rex", endpoint = "unix:///local.sock" })
 
 -- Even palette/key automation with an explicit session must not focus it on dry run.
 ctx.session_id = "local-session"

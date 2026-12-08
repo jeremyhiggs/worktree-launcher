@@ -42,6 +42,7 @@ const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !ke
 env.HOME = join(root, 'home');
 env.ZDOTDIR = env.HOME;
 env.XDG_CONFIG_HOME = join(root, 'config');
+env.XDG_CACHE_HOME = join(root, 'cache');
 env.XDG_DATA_HOME = join(root, 'data');
 env.XDG_STATE_HOME = join(root, 'xdg-state');
 const run = async (command, args, timeout = 30000) =>
@@ -131,6 +132,7 @@ try {
     ...env,
     HOME: join(root, 'remote-home'),
     XDG_CONFIG_HOME: join(root, 'remote-config'),
+    XDG_CACHE_HOME: join(root, 'remote-cache'),
     XDG_STATE_HOME: join(root, 'remote-xdg-state'),
     XDG_DATA_HOME: join(root, 'remote-data'),
   };

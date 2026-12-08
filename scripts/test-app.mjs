@@ -15,7 +15,7 @@ if (Number.parseInt(process.versions.node, 10) < 24) {
 }
 
 const execute = promisify(execFile);
-const inheritedEnvironment = { ...process.env };
+const inheritedEnvironment = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('REX_')));
 await clearGitEnvironment(inheritedEnvironment);
 const repository = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const marker = '.worktree-launcher-test.json';
@@ -29,6 +29,7 @@ const environment = (root) => {
     HC_SOCKET: join(root, 'run/herdr-core/hw.sock'),
     ZDOTDIR: join(root, 'shell'),
     XDG_CONFIG_HOME: join(root, 'config'),
+    XDG_CACHE_HOME: join(root, 'cache'),
     XDG_DATA_HOME: join(root, 'data'),
     XDG_STATE_HOME: join(root, 'state'),
     XDG_RUNTIME_DIR: join(root, 'run'),
@@ -91,7 +92,15 @@ async function start(smoke = false) {
     const quote = (value) => `'${value.replaceAll("'", "'\\''")}'`;
     const restore = [];
     if (!smoke) {
-      for (const key of ['HOME', 'ZDOTDIR', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_STATE_HOME', 'XDG_RUNTIME_DIR'])
+      for (const key of [
+        'HOME',
+        'ZDOTDIR',
+        'XDG_CACHE_HOME',
+        'XDG_CONFIG_HOME',
+        'XDG_DATA_HOME',
+        'XDG_STATE_HOME',
+        'XDG_RUNTIME_DIR',
+      ])
         restore.push(process.env[key] === undefined ? `unset ${key}` : `export ${key}=${quote(process.env[key])}`);
       const startup = join(process.env.ZDOTDIR ?? process.env.HOME, '.zshenv');
       restore.push(`if [[ -r ${quote(startup)} ]]; then source ${quote(startup)}; fi`);

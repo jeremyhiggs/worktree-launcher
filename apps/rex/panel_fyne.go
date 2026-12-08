@@ -187,6 +187,7 @@ type fyneLauncher struct {
 	intent                *widget.RadioGroup
 	remotes, agents       *widget.Select
 	fetch, submit, cancel *widget.Button
+	refreshProjects       *widget.Button
 	status, hint          *widget.Label
 	destination           *widget.Label
 	fields, footer        *fyne.Container
@@ -202,6 +203,7 @@ type fyneLauncher struct {
 	projectItems map[string]worktree.Project
 	agentItems   map[string]string
 	updating     bool
+	discovering  bool
 	busy         bool
 	opened       bool
 }
@@ -302,6 +304,7 @@ func newFyneLauncher(window fyne.Window, opts rexPanelOptions) *fyneLauncher {
 	}
 	f.agents = widget.NewSelect(names, func(string) { f.refresh() })
 	f.fetch = widget.NewButton("Fetch branches", f.fetchRefs)
+	f.refreshProjects = widget.NewButton("Refresh", func() { f.discoverProjects(true) })
 	f.submit = widget.NewButton("Open worktree", f.open)
 	f.submit.Importance = widget.HighImportance
 	f.cancel = widget.NewButton("Cancel", window.Close)
@@ -323,8 +326,12 @@ func (f *fyneLauncher) content() fyne.CanvasObject {
 	}
 	f.branchNameLabel, f.promptLabel, f.remoteLabel = label("New branch"), label("Prompt"), label("Git remote")
 	f.remoteControls = container.NewBorder(nil, nil, nil, f.fetch, f.remotes)
+	var projectControls fyne.CanvasObject = f.projects
+	if f.options.ProjectRoot != "" {
+		projectControls = container.NewBorder(nil, nil, nil, f.refreshProjects, f.projects)
+	}
 	f.fields = container.New(layout.NewFormLayout(),
-		label("Project"), f.projects,
+		label("Project"), projectControls,
 		label("Branch"), f.branches,
 		f.remoteLabel, f.remoteControls,
 		label("Action"), f.intent,
@@ -390,7 +397,7 @@ func (f *fyneLauncher) refresh() {
 		f.footer.Refresh()
 	}
 	if f.opened {
-		for _, control := range []fyne.Disableable{f.projects, f.branches, f.intent, f.name, f.remotes, f.fetch, f.agents, f.prompt, f.submit} {
+		for _, control := range []fyne.Disableable{f.projects, f.branches, f.intent, f.name, f.remotes, f.fetch, f.agents, f.prompt, f.submit, f.refreshProjects} {
 			control.Disable()
 		}
 		f.cancel.SetText("Close")
@@ -398,6 +405,7 @@ func (f *fyneLauncher) refresh() {
 		return
 	}
 	setEnabled(f.projects, !f.busy)
+	setEnabled(f.refreshProjects, !f.busy && !f.discovering && f.options.ProjectRoot != "")
 	setEnabled(f.branches, !f.busy && len(f.refs) > 0)
 	setEnabled(f.intent, !f.busy && f.selected != nil)
 	setEnabled(f.name, !f.busy && intent == "new")
@@ -457,27 +465,40 @@ func (f *fyneLauncher) discover() {
 			})
 		}()
 	}
-	if root := f.options.ProjectRoot; root != "" {
-		f.setStatus("Discovering projects…")
-		go func() {
-			projects, err := worktree.Discover(root)
-			fyne.Do(func() {
-				if err != nil {
-					if !f.busy {
-						f.setStatus(err.Error())
-					}
-					return
-				}
-				for _, project := range projects {
-					f.projectItems[project.Label] = project
-				}
-				f.filterProjects(f.projects.Text)
-				if f.status.Text == "Discovering projects…" {
-					f.setStatus("")
-				}
-			})
-		}()
+	f.discoverProjects(false)
+}
+
+func (f *fyneLauncher) discoverProjects(refresh bool) {
+	root := f.options.ProjectRoot
+	if root == "" || f.discovering {
+		return
 	}
+	f.discovering = true
+	f.setStatus("Discovering projects…")
+	go func() {
+		projects, err := worktree.CachedDiscover(root, refresh)
+		fyne.Do(func() {
+			f.discovering = false
+			if err != nil {
+				if !f.busy {
+					f.setStatus(err.Error())
+				} else {
+					f.refresh()
+				}
+				return
+			}
+			clear(f.projectItems)
+			for _, project := range projects {
+				f.projectItems[project.Label] = project
+			}
+			f.filterProjects(f.projects.Text)
+			if f.status.Text == "Discovering projects…" {
+				f.setStatus("")
+			} else {
+				f.refresh()
+			}
+		})
+	}()
 }
 
 func (f *fyneLauncher) filterProjects(text string) {

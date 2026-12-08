@@ -818,7 +818,7 @@ export default class WorktreeLauncher extends View {
                 this.inputs.project.set_value('');
                 this.filters.project = '';
                 this.field = 'project';
-                this.task(cx, (_open, changed) => m.refresh(changed));
+                this.task(cx, (_open, changed) => m.refresh(changed, false, true));
               },
               m.busy,
               false,

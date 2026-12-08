@@ -1,6 +1,8 @@
 local terminal = "com.superlogical.terminal"
 local shell = terminal .. ".shell"
 local picker_limit = 2000
+-- A colon cannot occur in a Git ref or remote name.
+local back = ":back"
 local launcher_title = "Worktree Launcher"
 
 local function checked(value, err)
@@ -183,14 +185,6 @@ return function(config)
     return query("selection", { path = cwd })
   end
 
-  local function enter_checkout(query)
-    local path =
-      answer(rex.ui.input({ title = "Checkout path", placeholder = "/path/to/checkout", confirm = "Use checkout" }))
-    if path == nil then return nil end
-    local selected = checked(query("selection", { path = path, explicit = true }))
-    return selected.project, selected.ref
-  end
-
   local function next_project_picker(options)
     local id, reason, detail = rex.ui.pick(options)
     if reason == "busy" then
@@ -201,47 +195,74 @@ return function(config)
     return id, reason, detail
   end
 
-  local function fetch_refs(query, project)
-    local remotes = checked(query("remotes", { project = project }))
-    local items = {}
-    for _, remote in ipairs(remotes) do
-      if #items >= picker_limit then break end
-      items[#items + 1] = { id = remote.name, title = remote.label, icon = "globe" }
-    end
-    if #items == 0 then error("This project has no configured Git remotes.", 0) end
-    local remote = answer(rex.ui.pick({ title = "Fetch Git remote", items = items }))
-    if remote == nil then return nil end
-    return checked(query("fetch", { project = project, remote = remote }))
+  local function pick(options, can_back)
+    if can_back then table.insert(options.items, 1, { id = back, title = "← Back" }) end
+    return answer(next_project_picker(options))
   end
 
-  local function pick_project(ctx, backend)
-    local query = backend.query
-    local current = backend.focused and current_selection(ctx, backend.host_id, query) or nil
-    local path_item = { id = "path", title = "Enter checkout path…", icon = "folder" }
-    local sources = {}
-    if current then
-      sources[#sources + 1] =
-        { id = "current", title = "Use current checkout", subtitle = current.checkout, icon = "folder" }
-      sources[#sources + 1] =
-        { id = "fetch_current", title = "Fetch remote branches…", subtitle = current.checkout, icon = "globe" }
+  -- Each screen closes over the choices made before it. Revisiting a screen
+  -- doesn't replay a downstream fetch or commit a stale launch plan.
+  local function run_steps(first)
+    local steps = { first }
+    while #steps > 0 do
+      local result, replace = steps[#steps](#steps > 1)
+      if result == back then
+        steps[#steps] = nil
+      elseif type(result) == "function" then
+        if replace then
+          steps[#steps] = result
+        else
+          steps[#steps + 1] = result
+        end
+      else
+        return result
+      end
     end
-    if backend.browse then sources[#sources + 1] = { id = "browse", title = "Load projects…", icon = "folder" } end
-    sources[#sources + 1] = path_item
-    local source = answer(next_project_picker({ title = launcher_title .. ": Choose checkout", items = sources }))
-    if source == nil then return nil end
-    if source == "current" and current then return current.project, current.ref end
-    if source == "fetch_current" and current then
-      local refs = fetch_refs(query, current.project)
-      if refs then return current.project, current.ref, refs end
-      return nil
-    end
-    if source == "path" then return enter_checkout(query) end
+  end
 
+  local function input_step(options, submit)
+    return function()
+      local value = answer(rex.ui.input(options))
+      -- Native text prompts have no list rows; Escape returns to the previous screen.
+      if value == nil then return back end
+      options.value = value
+      return submit(value)
+    end
+  end
+
+  local function enter_checkout_step(query, select_project)
+    return input_step({
+      title = "Checkout path",
+      placeholder = "/path/to/checkout (Esc to go back)",
+      confirm = "Use checkout",
+    }, function(path)
+      local selected = checked(query("selection", { path = path, explicit = true }))
+      return select_project(selected.project, selected.ref)
+    end)
+  end
+
+  local function fetch_step(query, project, fetched, cancel_back)
+    return function(can_back)
+      local remotes = checked(query("remotes", { project = project }))
+      local items = {}
+      for _, remote in ipairs(remotes) do
+        if #items >= picker_limit - 1 then break end
+        items[#items + 1] = { id = remote.name, title = remote.label, icon = "globe" }
+      end
+      if #items == 0 then error("This project has no configured Git remotes.", 0) end
+      local remote = pick({ title = "Fetch Git remote", items = items }, can_back)
+      if remote == nil then return cancel_back and back or nil end
+      if remote == back then return back end
+      return fetched(checked(query("fetch", { project = project, remote = remote })))
+    end
+  end
+
+  local function discover_projects(backend, refresh)
     local projects, err
     if not backend.local_context then
-      projects, err = query("discover")
+      projects, err = backend.query("discover", { refresh = refresh })
     else
-      local argv, opts = request_command("discover")
+      local argv, opts = request_command("discover", { refresh = refresh })
       local payload = opts.stdin
       opts.stdin = true
       local scan
@@ -251,8 +272,10 @@ return function(config)
         written, err = scan:write(payload)
         scan:close_stdin()
         if written then
+          -- Cached discovery normally completes before the loading picker is needed.
+          local result, wait_err = scan:wait(0.1)
           -- Show feedback once. Reopening a timed picker repeatedly toggles the iOS keyboard.
-          if scan:running() then
+          if not result and wait_err == "timeout" then
             local id, reason, detail = next_project_picker({
               title = launcher_title,
               placeholder = "Press Esc to cancel",
@@ -268,55 +291,106 @@ return function(config)
             })
             if id == nil and reason ~= "timeout" then
               if scan:running() then scan:kill() end
-              return answer(nil, reason, detail)
+              answer(nil, reason, detail)
+              return nil, nil, true
             end
+            result, wait_err = scan:wait()
           end
-          projects, err = response(scan:wait())
+          projects, err = response(result, wait_err)
         elseif scan:running() then
           scan:kill()
         end
       end
     end
-    local items, by_id = {}, {}
-    if current then
-      local project = current.project
-      items[1] = {
-        id = project.id,
-        title = project.label,
-        subtitle = project.path,
-        detail = "Current checkout",
-        icon = "folder",
-      }
-      by_id[project.id] = project
-    end
-    for _, project in ipairs(projects or {}) do
-      if #items >= picker_limit - 1 then break end
-      if not by_id[project.id] then
-        items[#items + 1] = { id = project.id, title = project.label, subtitle = project.path, icon = "folder" }
-        by_id[project.id] = project
-      end
-    end
-    path_item.subtitle = not projects and err or nil
-    items[#items + 1] = path_item
-    local id = answer(next_project_picker({
-      title = launcher_title .. ": Choose project",
-      placeholder = "Filter projects",
-      items = items,
-    }))
-    if id == nil then return nil end
-    if id == "path" then return enter_checkout(query) end
-    return by_id[id], current and current.project.id == id and current.ref or nil
+    return projects, err
   end
 
-  local function pick_ref(query, project, default_ref, intent, refs)
-    refs = refs or checked(query("choices", { project = project }))
+  local function project_list_step(query, current, projects, err, select_project)
+    return function(can_back)
+      local items, by_id = {}, {}
+      if current then
+        local project = current.project
+        items[1] = {
+          id = project.id,
+          title = project.label,
+          subtitle = project.path,
+          detail = "Current checkout",
+          icon = "folder",
+        }
+        by_id[project.id] = project
+      end
+      for _, project in ipairs(projects or {}) do
+        if #items >= picker_limit - 2 then break end
+        if not by_id[project.id] then
+          items[#items + 1] = { id = project.id, title = project.label, subtitle = project.path, icon = "folder" }
+          by_id[project.id] = project
+        end
+      end
+      items[#items + 1] = {
+        id = "path",
+        title = "Enter checkout path…",
+        icon = "folder",
+        subtitle = not projects and err or nil,
+      }
+      local id = pick({
+        title = launcher_title .. ": Choose project",
+        placeholder = "Filter projects",
+        items = items,
+      }, can_back)
+      if id == nil or id == back then return id end
+      if id == "path" then return enter_checkout_step(query, select_project) end
+      return select_project(by_id[id], current and current.project.id == id and current.ref or nil)
+    end
+  end
+
+  local function checkout_step(ctx, backend, select_project)
+    local query = backend.query
+    return function(can_back)
+      local current = backend.focused and current_selection(ctx, backend.host_id, query) or nil
+      local sources = {}
+      if current then
+        sources[#sources + 1] =
+          { id = "current", title = "Use current checkout", subtitle = current.checkout, icon = "folder" }
+        if #checked(query("remotes", { project = current.project })) > 0 then
+          sources[#sources + 1] =
+            { id = "fetch_current", title = "Fetch remote branches…", subtitle = current.checkout, icon = "globe" }
+        end
+      end
+      if backend.browse then
+        sources[#sources + 1] = { id = "browse", title = "Load projects…", icon = "folder" }
+        sources[#sources + 1] = { id = "refresh", title = "Refresh projects…", icon = "folder" }
+      end
+      sources[#sources + 1] = { id = "path", title = "Enter checkout path…", icon = "folder" }
+      local source = pick({ title = launcher_title .. ": Choose checkout", items = sources }, can_back)
+      if source == nil or source == back then return source end
+      if source == "current" and current then return select_project(current.project, current.ref) end
+      if source == "fetch_current" and current then
+        return fetch_step(
+          query,
+          current.project,
+          function(refs) return select_project(current.project, current.ref, refs) end
+        )
+      end
+      if source == "path" then return enter_checkout_step(query, select_project) end
+      local projects, err, cancelled = discover_projects(backend, source == "refresh")
+      if cancelled then return nil end
+      return project_list_step(query, current, projects, err, select_project)
+    end
+  end
+
+  local function ref_step(query, project, default_ref, intent, refs, select_ref)
     local title = ({ new = "Choose starting branch", existing = "Choose branch to open" })[intent]
       or "Choose branch or starting point"
-    while true do
+    return function(can_back)
+      refs = refs or checked(query("choices", { project = project }))
+      local can_fetch = #checked(query("remotes", { project = project })) > 0
+      if #refs == 0 and not can_fetch then
+        error("No branches with commits are available. Create an initial commit before creating a worktree.", 0)
+      end
       local items, by_ref = {}, {}
       for _, ref in ipairs(refs) do
         by_ref[ref.ref] = ref
-        if #items < picker_limit - 1 then
+        if #items < picker_limit - 1 - (can_fetch and 1 or 0) then
           local item = {
             id = ref.ref,
             title = ref.label,
@@ -331,52 +405,69 @@ return function(config)
           end
         end
       end
-      table.insert(items, math.min(2, #items + 1), { id = "fetch", title = "Fetch remote branches…", icon = "globe" })
-      local id = answer(rex.ui.pick({
+      if can_fetch then
+        table.insert(
+          items,
+          math.min(2, #items + 1),
+          { id = "fetch", title = "Fetch remote branches…", icon = "globe" }
+        )
+      end
+      local id = pick({
         title = title,
         placeholder = "Filter branches or enter a full Git ref",
         items = items,
         allow_other = true,
-      }))
-      if id == nil then return nil end
-      if type(id) == "table" then return by_ref[id.text] or { ref = id.text } end
-      if id ~= "fetch" then return by_ref[id] end
-      refs = fetch_refs(query, project) or refs
-    end
-  end
-
-  local function pick_intent(ref)
-    return answer(rex.ui.pick({
-      title = "What do you want to open?",
-      items = {
-        {
-          id = "existing",
-          title = "Use existing branch",
-          subtitle = ref.reason ~= "" and ref.reason or ref.checkout or ref.ref,
-          icon = "branch",
-        },
-        { id = "new", title = "Create new branch", subtitle = "Start from " .. ref.ref, icon = "plus" },
-      },
-    }))
-  end
-
-  local function pick_program(query)
-    local programs = checked(query("programs"))
-    local items = {}
-    for _, program in ipairs(programs) do
-      if program.installed then
-        items[#items + 1] =
-          { id = program.key, title = program.name, icon = program.key == "shell" and "terminal" or "code" }
+      }, can_back)
+      if id == nil or id == back then return id end
+      if id == "fetch" then
+        return fetch_step(query, project, function(fetched)
+          refs = fetched
+          return back -- Return to the same branch picker with the newly fetched refs.
+        end, true)
       end
+      if type(id) == "table" then return select_ref(by_ref[id.text] or { ref = id.text }) end
+      return select_ref(by_ref[id])
     end
-    local program = answer(rex.ui.pick({ title = "Open with", items = items }))
-    if program == nil then return nil end
-    local launch = { key = program }
-    if program ~= "shell" then
-      launch.prompt = answer(rex.ui.input({ title = "Initial prompt (optional)", confirm = "Continue" }))
-      if launch.prompt == nil then return nil end
+  end
+
+  local function intent_step(ref, select_intent)
+    return function(can_back)
+      local intent = pick({
+        title = "What do you want to open?",
+        items = {
+          {
+            id = "existing",
+            title = "Use existing branch",
+            subtitle = ref.reason ~= "" and ref.reason or ref.checkout or ref.ref,
+            icon = "branch",
+          },
+          { id = "new", title = "Create new branch", subtitle = "Start from " .. ref.ref, icon = "plus" },
+        },
+      }, can_back)
+      if intent == nil or intent == back then return intent end
+      return select_intent(intent)
     end
-    return launch
+  end
+
+  local function program_step(query, select_launch)
+    return function(can_back)
+      local programs = checked(query("programs"))
+      local items = {}
+      for _, program in ipairs(programs) do
+        if program.installed then
+          items[#items + 1] =
+            { id = program.key, title = program.name, icon = program.key == "shell" and "terminal" or "code" }
+        end
+      end
+      local program = pick({ title = "Open with", items = items }, can_back)
+      if program == nil or program == back then return program end
+      if program == "shell" then return select_launch({ key = program }) end
+      return input_step({
+        title = "Initial prompt (optional)",
+        placeholder = "Esc to go back",
+        confirm = "Continue",
+      }, function(prompt) return select_launch({ key = program, prompt = prompt }) end)
+    end
   end
 
   local function matching_session(ctx, host_id, plan)
@@ -781,7 +872,8 @@ return function(config)
           if operation == "finish" then return finish_request(ctx, host_id, input) end
           return request(operation, input)
         end,
-      }
+      },
+        picking
     end
     local function call(operation, input)
       return call_backend(
@@ -811,50 +903,76 @@ return function(config)
         end
         return result
       end,
-    }
+    },
+      picking
   end
 
-  local function interactive(ctx, intent)
-    local backend = choose_backend(ctx, true, intent)
-    if not backend then return nil end
-    local query = backend.query
-    local project, current_ref, refs = pick_project(ctx, backend)
-    if project == nil then return nil end
-    local ref = pick_ref(query, project, current_ref, intent, refs)
-    if ref == nil then return nil end
-    intent = intent or pick_intent(ref)
-    if intent == nil then return nil end
-    local name
-    if intent == "new" then
-      name = answer(rex.ui.input({ title = "New branch name", placeholder = "feature/…", confirm = "Continue" }))
-      if name == nil then return nil end
-    end
-    local plan = checked(
-      query("plan", { project = project, action = intent, ref = ref.ref, name = name, checkout = ref.checkout })
-    )
-    if not plan.reuse and backend.worktrunk == false then
-      error(backend.label .. ": Worktrunk (wt) is required to create a worktree.", 0)
-    end
-    local launch = pick_program(query)
-    if launch == nil then return nil end
-    local confirmed = answer(rex.ui.pick({
-      title = "Confirm worktree launch on " .. backend.label,
-      items = {
-        {
-          id = "open",
-          title = (plan.reuse and "Open " or "Create and open ") .. plan.name,
-          subtitle = plan.path,
-          detail = launch.key,
-          icon = "terminal",
+  local function confirm_step(ctx, backend, plan, launch)
+    return function(can_back)
+      local confirmed = pick({
+        title = "Confirm worktree launch on " .. backend.label,
+        items = {
+          {
+            id = "open",
+            title = (plan.reuse and "Open " or "Create and open ") .. plan.name,
+            subtitle = plan.path,
+            detail = launch.key,
+            icon = "terminal",
+          },
         },
-      },
-    }))
-    if confirmed then
-      local opened = checked(
-        query("finish", { plan = plan, launch = launch, preferred_session = backend.focused and ctx.session_id or nil })
+      }, can_back)
+      if confirmed ~= "open" then return confirmed end
+      return select_opened(
+        ctx,
+        checked(
+          backend.query(
+            "finish",
+            { plan = plan, launch = launch, preferred_session = backend.focused and ctx.session_id or nil }
+          )
+        )
       )
-      return select_opened(ctx, opened)
     end
+  end
+
+  local function launch_step(ctx, backend, project, ref, intent)
+    local function select_name(name)
+      local plan = checked(backend.query("plan", {
+        project = project,
+        action = intent,
+        ref = ref.ref,
+        name = name,
+        checkout = ref.checkout,
+      }))
+      if not plan.reuse and backend.worktrunk == false then
+        error(backend.label .. ": Worktrunk (wt) is required to create a worktree.", 0)
+      end
+      return program_step(backend.query, function(launch) return confirm_step(ctx, backend, plan, launch) end)
+    end
+    if intent == "new" then
+      return input_step(
+        { title = "New branch name", placeholder = "feature/… (Esc to go back)", confirm = "Continue" },
+        select_name
+      )
+    end
+    return select_name(nil)
+  end
+
+  local function interactive(ctx, fixed_intent)
+    local function choose_device()
+      local backend, picking = choose_backend(ctx, true, fixed_intent)
+      if not backend then return nil end
+      local function select_project(project, current_ref, refs)
+        local function select_ref(ref)
+          local function select_intent(intent) return launch_step(ctx, backend, project, ref, intent) end
+          if fixed_intent then return select_intent(fixed_intent) end
+          return intent_step(ref, select_intent)
+        end
+        return ref_step(backend.query, project, current_ref, fixed_intent, refs, select_ref)
+      end
+      -- On one device, no device screen was shown, so checkout is the root.
+      return checkout_step(ctx, backend, select_project), not picking
+    end
+    return run_steps(choose_device)
   end
 
   local function automate(ctx, intent, args)
@@ -1014,7 +1132,7 @@ return function(config)
       if next(args) then
         launch = { key = args.execute, prompt = args.prompt }
       else
-        launch = pick_program(backend.query)
+        launch = run_steps(program_step(backend.query, function(value) return value end))
       end
       if launch == nil then return nil end
       local plan = {

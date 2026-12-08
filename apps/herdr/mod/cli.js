@@ -76,7 +76,7 @@ export async function connectCLI(exec, machine = null) {
     userHome: context.userHome,
     validateRoot: (config) => invoke('validateRoot', { config }),
     directories: (path) => invoke('directories', { path }),
-    discover: async (config) => (await invoke('discover', { config })).map(project),
+    discover: async (config, refresh = false) => (await invoke('discover', { config, refresh })).map(project),
     project: async (path) => project(await invoke('project', { path })),
     selection: async (path, config = {}) => {
       const value = await invoke('selection', { path, config });

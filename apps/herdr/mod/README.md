@@ -96,7 +96,7 @@ The CLI reuses a space for the exact checkout, or assigns a new space to its ter
 | Tab / Shift+Tab | Move between controls |
 | Esc | Close when no operation is in progress |
 
-**Refresh** reloads settings and scans for projects. The UI follows Herdr's theme. Error messages and destination paths support text selection.
+Project lists are cached for 24 hours on each host. **Refresh** reloads settings and forces a new project scan. The UI follows Herdr's theme. Error messages and destination paths support text selection.
 
 ## Paths and settings
 

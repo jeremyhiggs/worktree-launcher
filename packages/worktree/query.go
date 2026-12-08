@@ -28,6 +28,7 @@ type Input struct {
 	Launch    Launch    `json:"launch"`
 	Explicit  bool      `json:"explicit"`
 	Recover   bool      `json:"recover"`
+	Refresh   bool      `json:"refresh"`
 	Agents    []Program `json:"agents"`
 }
 
@@ -57,7 +58,7 @@ func Query(in Input) (any, error) {
 		}
 		return map[string]any{"path": root, "entries": rows}, nil
 	case "discover":
-		return Discover(in.Config.ProjectRoot)
+		return CachedDiscover(in.Config.ProjectRoot, in.Refresh)
 	case "project":
 		return LookupProject(in.Path, "")
 	case "selection":

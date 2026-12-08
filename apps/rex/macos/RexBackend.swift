@@ -81,6 +81,7 @@ struct RexRequest: Encodable, Sendable {
     var request: RexDestination?
     var launch: Launch?
     var explicit: Bool?
+    var refresh: Bool?
     var panel: RexContext?
 }
 
