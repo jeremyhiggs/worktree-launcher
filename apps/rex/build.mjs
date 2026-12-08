@@ -1,15 +1,18 @@
 import { execFile } from 'node:child_process';
-import { mkdir } from 'node:fs/promises';
+import { copyFile, mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { promisify } from 'node:util';
+import { parseArgs, promisify } from 'node:util';
 import { compilePanel } from './macos/build-panel.mjs';
 
 export async function buildRex(directory) {
   if (process.platform === 'darwin') {
-    const output = resolve(directory, 'WorktreeLauncherPanel');
-    await mkdir(directory, { recursive: true });
-    await compilePanel({ output });
-    return output;
+    const bundle = resolve(directory, 'Worktree Launcher.app');
+    const contents = resolve(bundle, 'Contents');
+    const bin = resolve(contents, 'MacOS');
+    await mkdir(bin, { recursive: true });
+    await compilePanel({ output: resolve(bin, 'WorktreeLauncherPanel') });
+    await copyFile(resolve(import.meta.dirname, 'Info.plist'), resolve(contents, 'Info.plist'));
+    return bundle;
   }
 
   const output = resolve(directory, 'WorktreeLauncherPanel');
@@ -23,16 +26,12 @@ export async function buildRex(directory) {
 }
 
 if (import.meta.main) {
-  const [argument] = process.argv.slice(2);
-  if (argument) {
-    console.error('Usage: mise run build:rex');
-    process.exitCode = argument === '--help' && process.argv.length === 3 ? 0 : 1;
-  } else {
-    try {
-      console.log(await buildRex(resolve(import.meta.dirname, '../../dist/rex')));
-    } catch (error) {
-      console.error(error.stderr?.trim() || error.message);
-      process.exitCode = typeof error.code === 'number' ? error.code : 1;
-    }
+  try {
+    const { values } = parseArgs({ options: { output: { type: 'string' }, help: { type: 'boolean' } } });
+    if (values.help) console.log('Usage: mise run build:rex -- [--output DIRECTORY]');
+    else console.log(await buildRex(resolve(values.output ?? resolve(import.meta.dirname, '../../dist/libexec'))));
+  } catch (error) {
+    console.error(error.stderr?.trim() || error.message);
+    process.exitCode = typeof error.code === 'number' ? error.code : 1;
   }
 }

@@ -122,10 +122,7 @@ local mock_rex = {
       end
       if picker_items[options.title][":back"] then assert(options.items[1].id == ":back") end
       if options.title == "Worktree Launcher: Choose device" then
-        device_items = {}
-        for _, item in ipairs(options.items) do
-          device_items[item.id] = item
-        end
+        device_items = picker_items[options.title]
         if on_device_pick then on_device_pick() end
       end
       if options.title:find("Confirm worktree launch on", 1, true) then confirmation_title = options.title end

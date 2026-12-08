@@ -157,22 +157,22 @@ try {
   );
   const remoteConfigCheck = await execute(remoteRex, ['config', 'check', '--json'], { env: remoteEnv, cwd: root });
   assert.equal(JSON.parse(remoteConfigCheck.stdout).path, remoteConfig);
-  await execute(
-    process.execPath,
-    [
-      join(repository, 'scripts/install-rex.mjs'),
-      '--headless',
-      '--binary',
-      helper,
-      '--project-root',
-      remoteProjects,
-      '--worktree-root',
-      remoteWorktrees,
-    ],
-    { env: { ...remoteEnv, PATH: `${installerBin}:${remoteEnv.PATH}` }, cwd: root, timeout: 30000 },
-  );
+  await execute(helper, ['register', 'rex', '--project-root', remoteProjects, '--worktree-root', remoteWorktrees], {
+    env: { ...remoteEnv, PATH: `${installerBin}:${remoteEnv.PATH}` },
+    cwd: root,
+    timeout: 30000,
+  });
   // The worker must use the installed executable path even without the installer's PATH.
-  assert.ok((await readFile(remoteConfig, 'utf8')).includes(remoteRex));
+  const registration = await readFile(remoteConfig, 'utf8');
+  assert.ok(registration.includes(remoteRex));
+  assert.match(registration, /"headless":true/);
+  assert.doesNotMatch(registration, /"panel_app":|"panel":/);
+  await execute(helper, ['register', 'rex'], {
+    env: { ...remoteEnv, PATH: `${installerBin}:${remoteEnv.PATH}` },
+    cwd: root,
+    timeout: 30000,
+  });
+  assert.equal(await readFile(remoteConfig, 'utf8'), registration);
   await startServer(config, endpoint, socket, join(root, 'state'), env);
   assert.equal(JSON.parse(await rex('whoami', '--json')).endpoint, endpoint);
   const { actions } = JSON.parse(await rex('actions', '--json'));

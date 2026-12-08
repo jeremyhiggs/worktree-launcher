@@ -1,14 +1,22 @@
-import { test } from 'node:test';
+import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile, readFile, readdir, rm, symlink } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, readFile, readdir, realpath, rm, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
 const execute = promisify(execFile);
-const installer = resolve(import.meta.dirname, '../../../scripts/install-mod.mjs');
 const modManifest = resolve(import.meta.dirname, '../mod/mod.json');
+let buildRoot, cli;
+before(async () => {
+  buildRoot = await realpath(await mkdtemp(join(tmpdir(), 'worktree-launcher-install-build-')));
+  cli = join(buildRoot, 'worktree-launcher');
+  await execute(resolve(import.meta.dirname, '../../../scripts/build-cli.sh'), ['--output', cli], { timeout: 60000 });
+});
+after(async () => {
+  if (buildRoot) await rm(buildRoot, { recursive: true, force: true });
+});
 async function fixture(t) {
   const root = await mkdtemp(join(tmpdir(), 'worktree-launcher-install-'));
   t.after(() => rm(root, { recursive: true, force: true }));
@@ -29,6 +37,7 @@ if (args[0] === '--version' && process.env.WL_CONFIG_DURING_VERSION) {
 }
 if (args[0] === 'check') {
   if (!existsSync(join(args[1], 'main.js'))) process.exit(2);
+  if (process.env.WL_KEYS_DURING_CHECK) writeFileSync(join(process.env.HERDR_APP_HOME, 'keys.json'), process.env.WL_KEYS_DURING_CHECK, { flag: 'wx' });
   if (process.env.WL_FAIL_CHECK) { console.error('injected native failure'); process.exit(1); }
 }
 `,
@@ -42,7 +51,7 @@ if (args[0] === 'check') {
     WL_EVENTS: join(root, 'events'),
   };
   const run = (args = [], extra = {}) =>
-    execute(process.execPath, [installer, ...args], { cwd: root, env: { ...env, ...extra }, timeout: 10000 });
+    execute(cli, ['register', 'herdr', ...args], { cwd: root, env: { ...env, ...extra }, timeout: 10000 });
   return { root, app, projects, env, run, target: join(app, 'mods/worktree-launcher'), keys: join(app, 'keys.json') };
 }
 
@@ -54,6 +63,8 @@ test('install copies a standalone mod, merges and backs up keys, and checks with
   const recovery = join(f.app, 'data/worktree-launcher-operation.json');
   await writeFile(recovery, 'preserve recovery');
   await f.run(['--project-root', f.projects]);
+  await assert.rejects(readFile(join(f.env.HOME, '.local/bin/worktree-launcher')), { code: 'ENOENT' });
+  assert.ok((await readFile(join(f.target, 'cli.js'), 'utf8')).includes(`const localCLI = ${JSON.stringify(cli)};`));
   assert.equal(JSON.parse(await readFile(join(f.app, 'data/worktree-launcher-config.json'))).project_root, f.projects);
   assert.deepEqual(JSON.parse(await readFile(f.keys)), {
     global: { 'cmd-k': 'app.palette', 'cmd-shift-g': 'mod.open:worktree-launcher' },
@@ -199,31 +210,10 @@ test('a failed replacement check preserves installed code, settings and shortcut
   assert.deepEqual(await readdir(join(f.app, 'mods')), ['worktree-launcher']);
 });
 
-test('concurrent shortcut creation at the final write is preserved', async (t) => {
+test('concurrent shortcut creation after the installer reads settings is preserved', async (t) => {
   const f = await fixture(t);
-  const hook = join(f.root, 'concurrent-keys.mjs');
   const original = '{"global":{"cmd-k":"app.palette"}}';
-  await writeFile(
-    hook,
-    `
-import fs from 'node:fs';
-import { syncBuiltinESMExports } from 'node:module';
-const write = fs.promises.writeFile;
-fs.promises.writeFile = async (path, value, options) => {
-  if (path === process.env.WL_RACE_KEYS) await write(path, process.env.WL_RACE_CONTENT, { flag: 'wx' });
-  return write(path, value, options);
-};
-syncBuiltinESMExports();
-`,
-  );
-  await assert.rejects(
-    f.run([], {
-      NODE_OPTIONS: `--import=${hook}`,
-      WL_RACE_KEYS: f.keys,
-      WL_RACE_CONTENT: original,
-    }),
-    /Keybindings changed during installation/,
-  );
+  await assert.rejects(f.run([], { WL_KEYS_DURING_CHECK: original }), /Keybindings changed during installation/);
   assert.equal(await readFile(f.keys, 'utf8'), original);
 });
 
@@ -231,7 +221,7 @@ test('default installation home follows HOME, and symlinked destinations are ref
   const f = await fixture(t);
   const env = { ...f.env };
   delete env.HERDR_APP_HOME;
-  await execute(process.execPath, [installer, '--project-root', f.projects], { env, timeout: 10000 });
+  await execute(cli, ['register', 'herdr', '--project-root', f.projects], { env, timeout: 10000 });
   assert.equal(
     JSON.parse(await readFile(join(env.HOME, '.config/herdr-app/data/worktree-launcher-config.json'))).project_root,
     f.projects,

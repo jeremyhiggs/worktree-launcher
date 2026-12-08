@@ -1,4 +1,11 @@
 Usage: worktree-launcher new|open BRANCH [--target TARGET] [options]
+       worktree-launcher register herdr|rex|rex-desktop [options]
+
+Install or update the embedded integration for the local app/server:
+  register herdr       Herdr desktop mod
+  register rex         Rex native palette (desktop or headless host)
+  register rex-desktop Rex native palette plus optional graphical panel
+  Install the CLI itself using mise or a source build; no Node runtime needed.
 
   new feature/name --checkout /code/project --base main
   open origin/feature/name --checkout /code/project --fetch origin --execute codex

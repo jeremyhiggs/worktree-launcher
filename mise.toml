@@ -34,24 +34,24 @@ description = "Build the CLI with both integrations and the shared worktree pack
 run = "./scripts/build-cli.sh"
 
 [tasks."build:rex"]
-description = "Build the Rex desktop panel in dist/rex"
+description = "Build the Rex desktop panel in dist/libexec"
 run = "node apps/rex/build.mjs"
 
 [tasks."install:cli"]
 description = "Install the standalone Worktree Launcher CLI"
 run = "./scripts/install-cli.sh"
 
-[tasks."install:herdr"]
-description = "Install the Herdr Worktree Launcher mod"
-run = "node scripts/install-mod.mjs"
+[tasks."register:herdr"]
+description = "Build the local CLI and register the Herdr mod"
+run = ["mise run build:cli", "dist/worktree-launcher register herdr"]
 
-[tasks."install:rex"]
-description = "Install the Rex Worktree Launcher actions and desktop panel"
-run = "node scripts/install-rex.mjs"
+[tasks."register:rex"]
+description = "Build the local CLI and register the Rex native palette"
+run = ["mise run build:cli", "dist/worktree-launcher register rex"]
 
-[tasks."install:rex-headless"]
-description = "Install Rex actions and the shared CLI helper without the desktop panel"
-run = "node scripts/install-rex.mjs --headless"
+[tasks."register:rex-desktop"]
+description = "Build the local CLI and panel and register Rex desktop"
+run = ["mise run build", "dist/worktree-launcher register rex-desktop"]
 
 [tasks.test]
 description = "Run all Go, JavaScript and Lua tests"
@@ -86,12 +86,12 @@ description = "Run lint checks, audit, and tests, then build for this host"
 run = ["mise run lint:check", "mise run audit", "mise run test", "mise run build"]
 
 [tasks.package]
-description = "Build the CLI and Herdr mod archives and generate their checksums"
+description = "Build the platform CLI and Rex panel release archive and checksum"
 run = "./scripts/package.sh"
 
 [tasks."test:package"]
 description = "Verify package checksums and extracted installers"
-run = "./scripts/test-package.sh"
+run = "node scripts/test-package.mjs"
 
 [tasks.lint]
 description = "Synchronize Go module files, then run lint checks"

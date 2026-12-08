@@ -6,6 +6,7 @@ struct RexContext: Codable, Sendable {
     let path: String?
     let current: String?
     let rex: String?
+    let helper: String?
     let instanceId: String
     let sessionId: String
     let clientId: String?

@@ -241,15 +241,13 @@ return function(config)
     end)
   end
 
-  local function fetch_step(query, project, fetched, cancel_back)
+  local function fetch_step(query, project, remotes, fetched, cancel_back)
     return function(can_back)
-      local remotes = checked(query("remotes", { project = project }))
       local items = {}
       for _, remote in ipairs(remotes) do
         if #items >= picker_limit - 1 then break end
         items[#items + 1] = { id = remote.name, title = remote.label, icon = "globe" }
       end
-      if #items == 0 then error("This project has no configured Git remotes.", 0) end
       local remote = pick({ title = "Fetch Git remote", items = items }, can_back)
       if remote == nil then return cancel_back and back or nil end
       if remote == back then return back end
@@ -348,10 +346,12 @@ return function(config)
     return function(can_back)
       local current = backend.focused and current_selection(ctx, backend.host_id, query) or nil
       local sources = {}
+      local remotes
       if current then
         sources[#sources + 1] =
           { id = "current", title = "Use current checkout", subtitle = current.checkout, icon = "folder" }
-        if #checked(query("remotes", { project = current.project })) > 0 then
+        remotes = checked(query("remotes", { project = current.project }))
+        if #remotes > 0 then
           sources[#sources + 1] =
             { id = "fetch_current", title = "Fetch remote branches…", subtitle = current.checkout, icon = "globe" }
         end
@@ -368,6 +368,7 @@ return function(config)
         return fetch_step(
           query,
           current.project,
+          remotes,
           function(refs) return select_project(current.project, current.ref, refs) end
         )
       end
@@ -383,7 +384,8 @@ return function(config)
       or "Choose branch or starting point"
     return function(can_back)
       refs = refs or checked(query("choices", { project = project }))
-      local can_fetch = #checked(query("remotes", { project = project })) > 0
+      local remotes = checked(query("remotes", { project = project }))
+      local can_fetch = #remotes > 0
       if #refs == 0 and not can_fetch then
         error("No branches with commits are available. Create an initial commit before creating a worktree.", 0)
       end
@@ -420,7 +422,7 @@ return function(config)
       }, can_back)
       if id == nil or id == back then return id end
       if id == "fetch" then
-        return fetch_step(query, project, function(fetched)
+        return fetch_step(query, project, remotes, function(fetched)
           refs = fetched
           return back -- Return to the same branch picker with the newly fetched refs.
         end, true)
@@ -1089,6 +1091,7 @@ return function(config)
         path = config.path,
         current = current_directory(ctx, server.host_id),
         rex = config.rex,
+        helper = helper,
         instance_id = server.instance_id,
         session_id = ctx.session_id,
         client_id = ctx.client_id,

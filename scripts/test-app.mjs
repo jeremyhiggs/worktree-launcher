@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { access, copyFile, lstat, mkdir, mkdtemp, open, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { access, lstat, mkdir, mkdtemp, open, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -7,7 +7,7 @@ import { execFile, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { promisify } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
-import { clearGitEnvironment, pinSampleCLI } from './sample-cli.mjs';
+import { clearGitEnvironment } from './sample-cli.mjs';
 
 if (Number.parseInt(process.versions.node, 10) < 24) {
   console.error('Node.js 24 or newer is required for the isolated test launcher.');
@@ -22,7 +22,7 @@ const marker = '.worktree-launcher-test.json';
 const environment = (root) => {
   const env = {
     ...inheritedEnvironment,
-    PATH: `${join(repository, 'dist')}:${process.env.PATH}`,
+    PATH: `${root}:${process.env.PATH}`,
     HOME: join(root, 'home'),
     HERDR_APP_HOME: join(root, 'app'),
     HC_SESSION: 'hw',
@@ -83,7 +83,6 @@ async function start(smoke = false) {
   await writeFile(join(root, marker), JSON.stringify({ kind: 'worktree-launcher-test', ...binaries }));
   let child;
   try {
-    const mod = join(root, 'app/mods/worktree-launcher');
     await Promise.all(
       ['home', 'shell', 'projects', 'config', 'data', 'state', 'run', 'app/mods/worktree-launcher', 'app/data'].map(
         (path) => mkdir(join(root, path), { recursive: true }),
@@ -107,28 +106,15 @@ async function start(smoke = false) {
     }
     restore.push(`export HC_SOCKET=${quote(join(root, 'run/herdr-core/hw.sock'))}`);
     await writeFile(join(root, 'shell/.zshenv'), `${restore.join('\n')}\n`, { mode: 0o600 });
-    for (const name of [
-      'main.js',
-      'model.js',
-      'cli.js',
-      'config.js',
-      'journal.js',
-      'mod.json',
-      'config.example.json',
-      'keys.json',
-      'README.md',
-    ])
-      await copyFile(join(repository, 'apps/herdr/mod', name), join(mod, name));
-    const cli = smoke ? join(root, 'worktree-launcher') : join(repository, 'dist/worktree-launcher');
-    if (smoke) await run(root, join(repository, 'scripts/build-cli.sh'), ['--output', cli], 60000);
-    await pinSampleCLI(mod, cli);
-    await copyFile(join(mod, 'keys.json'), join(root, 'app/keys.json'));
+    const cli = join(root, 'worktree-launcher');
+    await execute(join(repository, 'scripts/build-cli.sh'), ['--output', cli], {
+      cwd: repository,
+      env: inheritedEnvironment,
+      timeout: 60000,
+    });
     await writeFile(join(root, 'app/settings.json'), JSON.stringify({ core: binaries.core, telemetry: false }));
     await writeFile(join(root, 'app/shared.json'), JSON.stringify({ 'frame.welcomed': 'skipped' }));
-    await writeFile(
-      join(root, 'app/data/worktree-launcher-config.json'),
-      JSON.stringify({ project_root: join(root, 'projects') }, null, 2),
-    );
+    await run(root, cli, ['register', 'herdr', '--project-root', join(root, 'projects')]);
 
     await run(root, 'git', ['clone', '--quiet', '--no-hardlinks', repository, join(root, 'seed')]);
     const seed = join(root, 'seed');
@@ -140,7 +126,6 @@ async function start(smoke = false) {
       await run(root, 'git', ['clone', '--quiet', '--no-hardlinks', seed, project]);
       await run(root, 'git', ['-C', project, 'branch', '--no-track', 'available', 'refs/remotes/origin/available']);
     }
-    await run(root, binaries.app, ['check', mod]);
     const log = await open(join(root, 'app.log'), 'a');
     try {
       child = spawn(binaries.app, [], {

@@ -5,7 +5,7 @@ import { resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { acquireCaptureDesktop, capturePalette, copyCaptureApp } from './peekaboo-capture.mjs';
-import { clearGitEnvironment, pinSampleCLI } from './sample-cli.mjs';
+import { clearGitEnvironment } from './sample-cli.mjs';
 
 if (Number.parseInt(process.versions.node, 10) < 24) throw new Error('Node.js 24 or newer is required.');
 const repository = fileURLToPath(new URL('..', import.meta.url));
@@ -102,11 +102,10 @@ try {
       await run('git', ['--git-dir', remote, 'branch', 'feature/from-remote', 'main']);
     }
   }
-  await run(process.execPath, [join(repository, 'scripts/install-mod.mjs'), '--project-root', join(root, 'projects')]);
+  await run(cli, ['register', 'herdr', '--project-root', join(root, 'projects')]);
   const version = (await app(['--version'])).trim().split(' ').at(-1);
   await writeFile(join(root, 'app/update-notes.json'), JSON.stringify({ last_run: version, presented: [version] }));
   const mod = join(root, 'app/mods/worktree-launcher');
-  await pinSampleCLI(mod, cli);
   await copyFile(join(mod, 'main.js'), join(mod, 'launcher.js'));
   await copyFile(join(repository, 'scripts/fixtures/screenshot-launcher.js'), join(mod, 'main.js'));
   await app(['check', mod]);

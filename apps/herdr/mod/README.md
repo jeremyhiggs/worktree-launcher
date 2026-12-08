@@ -4,30 +4,18 @@ A native Herdr overlay for Git worktrees on local and connected Linux or macOS m
 
 ## Install or update
 
-From the source repository, run:
+Install the shared CLI on macOS or Linux, then register the Herdr UI:
 
 ```sh
-mise trust
-mise install
-mise run install:cli
-mise run install:herdr
+mise use -g github:jeremyhiggs/worktree-launcher@0.3.1
+mise x -- worktree-launcher register herdr
 ```
 
-These mise tasks use the declared Go, Node, and Worktrunk tools. Herdr.app and your existing Herdr Core installation remain separate. Git is already available on macOS. For launches outside this checkout, `wt` and `hc` must also be on PATH there. Global defaults are optional if those commands already work.
+The mod uses the already installed CLI; no Go or Node runtime is needed. Registration requires `herdr-app` and copies the embedded mod into `${HERDR_APP_HOME:-$HOME/.config/herdr-app}/mods/worktree-launcher`, validates it, and preserves unrelated settings and recovery records. Repeat registration after installing a new CLI version.
 
-For an existing installation, run:
+Git, Worktrunk (`wt`), and Herdr Core (`hc`) must be available on each target machine. Install Worktrunk with `mise use -g worktrunk@latest` if needed. Remote Core hosts need the CLI, not the desktop mod.
 
-```sh
-mise run install:herdr
-```
-
-The installer requires Node 24 or newer and `herdr-app` in your terminal. The installed mod needs no Node process or additional mod.
-
-It copies files into `${HERDR_APP_HOME:-$HOME/.config/herdr-app}/mods/worktree-launcher` and runs a native loading check. Updates preserve saved roots and recovery records.
-
-Avoid editing project roots or keybindings during installation. Existing-file conflict checks are not atomic with other writers, so concurrent edits can be overwritten. New files use exclusive creation; shortcut changes also back up existing keybindings.
-
-The installer adds **⌘⇧G** (Command+Shift+G) unless it already has another action. To preserve a conflicting shortcut, add `--no-shortcut`.
+Avoid editing project roots or keybindings during registration. New files use exclusive creation, and shortcut changes back up existing keybindings. The registration adds **⌘⇧G** (Command+Shift+G) unless it already has another action. To preserve a conflicting shortcut, add `--no-shortcut`.
 
 Open with **⌘⇧G**, choose **Worktree Launcher: Launch Panel…** in Herdr's command palette (**⌘⇧P**), or run:
 

@@ -53,12 +53,8 @@ if [ -e "$destination" ] || [ -L "$destination" ]; then
   esac
 fi
 if [ -z "$binary" ]; then
-  if [ -f "$root/worktree-launcher" ] && [ -x "$root/worktree-launcher" ]; then
-    binary="$root/worktree-launcher"
-  else
-    "$root/scripts/build-cli.sh"
-    binary="$root/dist/worktree-launcher"
-  fi
+  "$root/scripts/build-cli.sh"
+  binary="$root/dist/worktree-launcher"
 fi
 [ -f "$binary" ] && [ -x "$binary" ] || {
   echo "Not an executable file: $binary" >&2

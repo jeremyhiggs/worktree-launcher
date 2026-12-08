@@ -8,7 +8,7 @@ enum WorktreeLauncherApp {
         do {
             let context = try RexContext.read(arguments: CommandLine.arguments)
             let directory = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
-            let helper = directory.appendingPathComponent("worktree-launcher")
+            let helper = context.helper.map { URL(fileURLWithPath: $0) } ?? directory.appendingPathComponent("worktree-launcher")
             guard FileManager.default.isExecutableFile(atPath: helper.path) else {
                 throw BackendError(message: "The Worktree Launcher helper is missing. Reinstall the Rex launcher.")
             }

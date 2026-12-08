@@ -25,11 +25,13 @@ async function call(exec, machine, command, operation, args = {}) {
   return value;
 }
 
-async function withAvailableCLI(probe) {
+const localCLI = 'worktree-launcher';
+
+async function withAvailableCLI(probe, machine) {
   try {
-    return await probe('worktree-launcher');
+    return await probe(machine ? 'worktree-launcher' : localCLI);
   } catch (error) {
-    if (error.kind) throw error;
+    if (error.kind || (!machine && localCLI !== 'worktree-launcher')) throw error;
     return probe('herdr-worktree-launcher').catch(() => {
       throw error;
     });
@@ -37,13 +39,13 @@ async function withAvailableCLI(probe) {
 }
 
 export const listCLIPrograms = (exec, machine, agents) =>
-  withAvailableCLI((command) => call(exec, machine, command, 'programs', { agents }));
+  withAvailableCLI((command) => call(exec, machine, command, 'programs', { agents }), machine);
 
 export async function connectCLI(exec, machine = null) {
   const { context, invoke } = await withAvailableCLI(async (command) => {
     const invoke = (operation, args) => call(exec, machine, command, operation, args);
     return { context: await invoke('context'), invoke };
-  });
+  }, machine);
   const opening = new Map();
   function open(request) {
     if (!request.attempt) return invoke('open', { request });
