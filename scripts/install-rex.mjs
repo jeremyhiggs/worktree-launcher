@@ -215,7 +215,8 @@ async function main() {
   });
   if (values.help) {
     console.log(
-      'Usage: mise run install:rex -- [--project-root DIR] [--worktree-root DIR] [--path DIRECTORIES] [--rex FILE] [--binary FILE] [--headless]',
+      'Usage: mise run install:rex [-- OPTIONS] or mise run install:rex-headless [-- OPTIONS]\n' +
+        'Options: --project-root DIR --worktree-root DIR --path DIRECTORIES --rex FILE --binary FILE',
     );
     return;
   }

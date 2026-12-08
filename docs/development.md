@@ -30,6 +30,7 @@ Use the commands below. GitHub workflows call the same underlying validation scr
 | `mise run build` | Build the standalone CLI and the Rex panel for the current host |
 | `mise run build:cli` | Standalone CLI with both adapters and the shared worktree package in `dist/worktree-launcher` |
 | `mise run build:rex` | Native Rex panel in `dist/rex/`. Builds `WorktreeLauncherPanel` with the macOS 26 SDK or newer, or the separate Fyne `WorktreeLauncherPanel` executable on Linux. The CLI and Rex helper never link Fyne or require CGO. |
+| `mise run install:rex-headless` | Install or update the Rex Lua module and shared CLI helper on the local server, without building the desktop panel |
 | `mise run format` | Format JavaScript, TypeScript, and JSON with Biome, Go with gofmt, Lua with StyLua, and shell scripts with shfmt |
 | `mise run format:check` | Reject formatting drift without changing files |
 | `mise run lint` | Run `go mod tidy` to synchronize `go.mod` and `go.sum`, then run the lint checks |

@@ -2,6 +2,7 @@
 
 ## 0.3.1
 
+- Install or update a headless Rex host with `mise run install:rex-headless`.
 - Keep the CLI and Rex palette helper free of desktop graphics dependencies. Build and install the Linux Rex panel as a separate executable.
 - Go back one step in the Rex launcher with **← Back** in the pickers or Escape in text-entry prompts, without restarting the workflow.
 - Cache project discovery per host and project root for 24 hours. Refresh the project list manually to pick up newly added, renamed, or removed repositories sooner.

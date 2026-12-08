@@ -21,20 +21,20 @@ Open a terminal on the target Rex host and obtain the same release's source arch
 ```sh
 mise trust
 mise install go node worktrunk
-mise run install:rex -- --headless \
+mise run install:rex-headless -- \
   --project-root "$HOME/projects" \
   --path "$(dirname "$(mise which wt)"):$HOME/.local/bin"
 ```
 
 Replace `$HOME/projects` with an existing repository directory on that host. The `--path` option makes the pinned Worktrunk executable available even if the Rex server was started outside a mise-managed shell. Add directories containing other installed agents if needed. No graphical SDK, Lua development tools, or separate standalone CLI installation is required for the headless palette.
 
-Repeat `--headless` when updating a headless installation. Install or update the launcher on each host you want to use; the desktop and host must support the same launcher backend protocol. Connect to the host from Rex and open **Worktree Launcher: Launch…**. Its device row shows **Ready** when the required tools are available.
+Rerun `mise run install:rex-headless` when updating a headless installation. Install or update the launcher on each host you want to use; the desktop and host must support the same launcher backend protocol. Connect to the host from Rex and open **Worktree Launcher: Launch…**. Its device row shows **Ready** when the required tools are available.
 
 `--project-root` enables project discovery. You can also launch from the focused checkout or type an absolute checkout path. Use `--worktree-root` to place new worktrees under another existing directory. The default is `~/.rex/worktrees`. Each server uses its own configuration and filesystem.
 
 Use `--path` to prepend a colon-separated list of tool directories to the Rex server's `PATH`. Git, `wt`, and the agents need to be visible to the helper. Use `--rex FILE` to select a Rex CLI outside its usual locations, or `--binary FILE` to use a prebuilt helper from a compatible launcher build.
 
-Rerun `mise run install:rex` to update the module and helper. It retains its previous settings unless you pass new options. To bind a shortcut, add a separate `rex.bind` for `worktrees_launch` in your Rex config. Rex uses **⇧⌘G** for **Go to Directory** by default.
+Rerun `mise run install:rex` (desktop) or `mise run install:rex-headless` to update the module and helper. It retains its previous settings unless you pass new options. To bind a shortcut, add a separate `rex.bind` for `worktrees_launch` in your Rex config. Rex uses **⇧⌘G** for **Go to Directory** by default.
 
 ### Graphical panel
 
@@ -82,7 +82,7 @@ The launcher skips Worktrunk hooks and leaves the primary checkout’s files, in
 
 ## Automate from a terminal
 
-Install the optional standalone CLI with `mise run install:cli` on the Rex server host. When updating, rerun both `mise run install:cli` and `mise run install:rex` (with `--headless` on headless hosts) to update the executable and actions together. From a Rex terminal, `worktree-launcher new` and `worktree-launcher open` use `REX_BLOCK` to target that pane and use your current directory as the checkout.
+Install the optional standalone CLI with `mise run install:cli` on the Rex server host. When updating, rerun `mise run install:cli` and the appropriate Rex installer (`mise run install:rex` or `mise run install:rex-headless`) to update the executable and actions together. From a Rex terminal, `worktree-launcher new` and `worktree-launcher open` use `REX_BLOCK` to target that pane and use your current directory as the checkout.
 
 Use `rex --autostart=false whoami --json` to find the intended local server's socket endpoint, then pass `--target rex:ENDPOINT` to select it explicitly. Append `#SESSION_ID` to open a new tab in that session. Get the full session ID with `rex --autostart=false --server ENDPOINT session ls --json`. Use `--checkout` to select another checkout. The CLI uses an existing Rex server, including for dry-run previews.
 

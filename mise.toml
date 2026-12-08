@@ -49,6 +49,10 @@ run = "node scripts/install-mod.mjs"
 description = "Install the Rex Worktree Launcher actions and desktop panel"
 run = "node scripts/install-rex.mjs"
 
+[tasks."install:rex-headless"]
+description = "Install Rex actions and the shared CLI helper without the desktop panel"
+run = "node scripts/install-rex.mjs --headless"
+
 [tasks.test]
 description = "Run all Go, JavaScript and Lua tests"
 run = "./scripts/test.sh"
