@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.1
+
+- Go back one step in the Rex launcher with **← Back** in the pickers or Escape in text-entry prompts, without restarting the workflow.
+- Cache project discovery per host and project root for 24 hours. Refresh the project list manually to pick up newly added, renamed, or removed repositories sooner.
+- Show **Fetch remote branches…** in Rex only when the repository has configured Git remotes. Local branches with commits remain available as starting points without a remote.
+- Explain that an initial commit is required when a newly initialized repository has no available branches or remotes.
+
 ## 0.3.0
 
 - Choose any connected Rex host with a compatible Worktree Launcher from the command palette. Browse its projects, fetch branches, select installed agents, and create or reopen worktrees on that host.
