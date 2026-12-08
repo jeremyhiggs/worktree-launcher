@@ -4,49 +4,46 @@ Open a Git branch in a Rex session or start a fresh tab in an existing checkout.
 
 ## Install
 
-Start Rex, then use the repository's mise toolchain to install the Lua module and its helper. Run the installer on the machine hosting the Rex server. Rex needs custom UI support, Git, and Worktrunk (`wt`).
+Start Rex and install the matching CLI on the machine hosting the Rex server. Git must be available; Worktrunk (`wt`) is needed to create worktrees. Use [mise](https://mise.jdx.dev/getting-started.html):
 
 ```sh
-mise trust
-mise install
-mise run install:rex -- --project-root /path/to/projects
+mise use -g github:jeremyhiggs/worktree-launcher@0.3.1
+mise x -- worktree-launcher register rex --project-root /path/to/projects
 ```
 
-The installer builds and copies the helper, adds a managed registration to Rex's `init.lua`, and reloads Rex. Open the command palette with **⇧⌘P** and search for **Worktree Launcher**.
+Registration extracts the embedded Lua module, adds a managed registration to Rex's `init.lua`, checks the proposed configuration, and reloads Rex. It references the installed executable rather than installing a separate CLI. Open the command palette with **⇧⌘P** and search for **Worktree Launcher**.
 
 ### Remote and headless hosts
 
-Open a terminal on the target Rex host and obtain the same release's source archive or Git tag. With Git, mise, and a running Rex server installed, enter the source directory and install only the tools needed for a headless build:
+Use exactly the same `register rex` command on every host you want to use from Rex:
 
 ```sh
-mise trust
-mise install go node worktrunk
-mise run install:rex-headless -- \
-  --project-root "$HOME/projects" \
-  --path "$(dirname "$(mise which wt)"):$HOME/.local/bin"
+mise use -g github:jeremyhiggs/worktree-launcher@0.3.1
+mise use -g worktrunk@latest
+mise x -- worktree-launcher register rex --project-root "$HOME/projects"
 ```
 
-Replace `$HOME/projects` with an existing repository directory on that host. The `--path` option makes the pinned Worktrunk executable available even if the Rex server was started outside a mise-managed shell. Add directories containing other installed agents if needed. No graphical SDK, Lua development tools, or separate standalone CLI installation is required for the headless palette.
-
-Rerun `mise run install:rex-headless` when updating a headless installation. Install or update the launcher on each host you want to use; the desktop and host must support the same launcher backend protocol. Connect to the host from Rex and open **Worktree Launcher: Launch…**. Its device row shows **Ready** when the required tools are available.
+No desktop panel, graphical SDK, Go, Node, or standalone Lua interpreter is required. Connect from a compatible Rex client and open **Worktree Launcher: Launch…**. Its device row shows **Ready** when the required tools are available.
 
 `--project-root` enables project discovery. You can also launch from the focused checkout or type an absolute checkout path. Use `--worktree-root` to place new worktrees under another existing directory. The default is `~/.rex/worktrees`. Each server uses its own configuration and filesystem.
 
-Use `--path` to prepend a colon-separated list of tool directories to the Rex server's `PATH`. Git, `wt`, and the agents need to be visible to the helper. Use `--rex FILE` to select a Rex CLI outside its usual locations, or `--binary FILE` to use a prebuilt helper from a compatible launcher build.
-
-Rerun `mise run install:rex` (desktop) or `mise run install:rex-headless` to update the module and helper. It retains its previous settings unless you pass new options. To bind a shortcut, add a separate `rex.bind` for `worktrees_launch` in your Rex config. Rex uses **⇧⌘G** for **Go to Directory** by default.
+Registration captures the installing shell's PATH for runtime tools; use `--path DIRECTORIES` to override it. Use `--rex FILE` to select a local Rex CLI outside its usual locations. Rerun the registration after a mise version upgrade. Previous explicit settings are preserved unless new options are supplied. To bind a shortcut, add a separate `rex.bind` for `worktrees_launch` in your Rex config. Rex uses **⇧⌘G** for **Go to Directory** by default.
 
 ### Graphical panel
 
-`mise run install:rex` installs a SwiftUI window on macOS and a Fyne window on other supported systems. The local Rex server needs access to your desktop. **Launch…** still uses Rex’s command palette.
+For the optional native desktop window, register the same installed release with:
 
-**Launch Panel…** is available on the Rex server's local desktop. Rex lists the same actions on all clients, so the panel entry also appears on mobile, remote connections, and headless hosts. On those devices it directs you to **Launch…**, which uses the native picker. Rex sends picker prompts to connected apps that support them.
+```sh
+mise x -- worktree-launcher register rex-desktop
+```
+
+This registers both the native pickers and the bundled SwiftUI (macOS) or Fyne (Linux) window. No separate binary installation or compilation is required. The local Rex server needs access to your desktop. **Launch…** still uses Rex's command palette. Use **Launch Panel…** on the server's local desktop; on mobile, remote connections, or palette-only registrations that action directs you to **Launch…**.
 
 On macOS, the panel reads Rex’s appearance and built-in theme colors each time it opens. The unified toolbar holds the launch action and remote fetch menu. On macOS 26 and later, the primary action uses Liquid Glass. If the selected theme is unavailable from the Rex app bundle, the panel uses the focused pane’s ANSI accent when available. The Fyne panel combines the pane’s palette with the system appearance.
 
 ![Rex macOS panel showing project, branch, action, and launch program for a sample repository](screenshots/rex/rex-launcher.png)
 
-The shared helper uses the Go version pinned in `mise.toml` and builds without CGO or graphics libraries. The desktop panel is a separate executable on both platforms. On macOS, install Xcode or Command Line Tools with the macOS 26 SDK or later to build the SwiftUI window. It runs on macOS 15 and later. Only the Linux Fyne panel build needs the platform C compiler and graphics SDK; its Fyne version is pinned in `go.mod`. See the [Fyne build requirements](https://docs.fyne.io/started/quick/) for the Fyne panel.
+The shared CLI has no graphics dependencies. The bundled macOS panel runs on macOS 15 and later; the Linux panel needs a compatible graphics runtime. For source builds and release signing details, see the [package guide](packages.md).
 
 To remove the actions, remove the managed Worktree Launcher block from `init.lua` and reload Rex. Your worktrees and Rex sessions remain available.
 
@@ -82,7 +79,7 @@ The launcher skips Worktrunk hooks and leaves the primary checkout’s files, in
 
 ## Automate from a terminal
 
-Install the optional standalone CLI with `mise run install:cli` on the Rex server host. When updating, rerun `mise run install:cli` and the appropriate Rex installer (`mise run install:rex` or `mise run install:rex-headless`) to update the executable and actions together. From a Rex terminal, `worktree-launcher new` and `worktree-launcher open` use `REX_BLOCK` to target that pane and use your current directory as the checkout.
+The same installed CLI supports terminal commands after Rex registration. From a Rex terminal, `worktree-launcher new` and `worktree-launcher open` use `REX_BLOCK` to target that pane and use your current directory as the checkout. After upgrading the CLI with mise, repeat `register rex` or `register rex-desktop`.
 
 Use `rex --autostart=false whoami --json` to find the intended local server's socket endpoint, then pass `--target rex:ENDPOINT` to select it explicitly. Append `#SESSION_ID` to open a new tab in that session. Get the full session ID with `rex --autostart=false --server ENDPOINT session ls --json`. Use `--checkout` to select another checkout. The CLI uses an existing Rex server, including for dry-run previews.
 

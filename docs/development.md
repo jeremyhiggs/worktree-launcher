@@ -29,8 +29,10 @@ Use the commands below. GitHub workflows call the same underlying validation scr
 | --- | --- |
 | `mise run build` | Build the standalone CLI and the Rex panel for the current host |
 | `mise run build:cli` | Standalone CLI with both adapters and the shared worktree package in `dist/worktree-launcher` |
-| `mise run build:rex` | Native Rex panel in `dist/rex/`. Builds `WorktreeLauncherPanel` with the macOS 26 SDK or newer, or the separate Fyne `WorktreeLauncherPanel` executable on Linux. The CLI and Rex helper never link Fyne or require CGO. |
-| `mise run install:rex-headless` | Install or update the Rex Lua module and shared CLI helper on the local server, without building the desktop panel |
+| `mise run build:rex` | Native Rex panel in `dist/libexec/`. Builds a SwiftUI app bundle with the macOS 26 SDK or newer, or the separate Fyne `WorktreeLauncherPanel` executable on Linux. The CLI and Rex helper never link Fyne or require CGO. |
+| `mise run register:herdr` | Build the local CLI and register the embedded Herdr mod |
+| `mise run register:rex` | Build the local CLI and register the native Rex pickers (desktop or headless) |
+| `mise run register:rex-desktop` | Build the local CLI and native panel, then register both in Rex |
 | `mise run format` | Format JavaScript, TypeScript, and JSON with Biome, Go with gofmt, Lua with StyLua, and shell scripts with shfmt |
 | `mise run format:check` | Reject formatting drift without changing files |
 | `mise run lint` | Run `go mod tidy` to synchronize `go.mod` and `go.sum`, then run the lint checks |
@@ -41,8 +43,8 @@ Use the commands below. GitHub workflows call the same underlying validation scr
 | `mise run test` | All automated tests across the workspace. Runs Go tests with the race detector, then Node tests, including CLI integration tests, and Lua palette tests. |
 | `mise run test:lua` | Run only the Rex Lua palette tests using the pinned Lua runtime |
 | `mise run validate` | Run `lint:check`, audit, test, and build for the current host |
-| `mise run package` | Four CLI archives, a desktop mod archive, and SHA256SUMS in `dist/packages/` |
-| `mise run test:package` | Verify archive checksums, install an extracted CLI, and run the packaged mod's install-script help |
+| `mise run package` | One host-platform release archive and SHA256SUMS in `dist/packages/` |
+| `mise run test:package` | Verify archive checksums, signatures on macOS, and extracted CLI registration against disposable fixtures |
 
 Packaging supports `--output DIRECTORY`. It includes only distribution files; personal configuration, recovery records, generated API files, and screenshot fixtures are excluded.
 
@@ -50,9 +52,9 @@ If `lint:check` prints a diff for `go.mod` or `go.sum`, run `mise run lint` and 
 
 CI runs `mise run validate` on Ubuntu 24.04 and macOS 26 for pushes, pull requests, and manual runs. Both runners check formatting, lint, secrets, dependencies, and tests, and build the CLI and the host's Rex panel. macOS also type-checks the SwiftUI screenshot build. Linux also audits the Fyne build for reachable vulnerabilities.
 
-On those same events, the Linux package job builds four CLI archives and the Herdr mod archive, verifies the extracted installers and checksums, and uploads them as a workflow artifact.
+On nonscheduled events, four native package runners build and verify the platform archives (macOS/Linux, ARM64/AMD64), including the native Rex panel and extracted CLI registration. They upload separate artifacts and checksums.
 
-CI uses full-history checkouts without retained credentials. The weekly validation starts on Monday at 00:00 UTC. All workflow actions use full commit SHA pins. Lua, StyLua, Lua Language Server, Biome, shfmt, ShellCheck, actionlint, Gitleaks, and govulncheck have exact versions in `mise.toml`.
+CI uses full-history checkouts without retained credentials. Daily validation and dependency vulnerability audits start at 00:00 UTC. All workflow actions use full commit SHA pins. Lua, StyLua, Lua Language Server, Biome, shfmt, ShellCheck, actionlint, Gitleaks, and govulncheck have exact versions in `mise.toml`.
 
 Missing tools and scanner errors fail validation. Gitleaks findings fail the scan, with matched secrets redacted. It scans committed history, including the code checked out by CI. It does not scan uncommitted files.
 
@@ -202,7 +204,8 @@ Review every image before committing. Check the form, menu contents, sidebar, te
 | `scripts/install-cli.sh` | Install the standalone binary, or build it with Go first |
 | `apps/herdr/mod/config.js` | Saved project roots |
 | `apps/herdr/mod/journal.js` | Recovery records, conflict matching, and stale-write protection |
-| `scripts/install-mod.mjs` | Copy, native check, and shortcut merge |
+| `apps/herdr/install.go` | Embedded Herdr mod registration, native check, and shortcut merge |
+| `apps/rex/install.go` | Embedded Lua registration, configuration validation and reload |
 | `scripts/test-app.mjs` | Interactive sample app |
 | `scripts/capture-screenshots.mjs` | Herdr screenshots in a disposable app profile |
 | `scripts/capture-rex-screenshots.mjs` | Rex panel screenshots with sample Git checkouts |
@@ -211,15 +214,18 @@ The installer distributes the mod's README with its code. Keep that guide self-c
 
 ## Release
 
-`mise run package` builds local archives and checksums for testing. The GitHub release job tags the tested source and publishes the changelog notes. GitHub provides the source downloads for that tag.
+**General principle: GitHub manages releases, mise manages binaries, and the application manages only its integration.** Keep the CLI self-contained. Do not introduce custom package managers, release shell installers, or separate agent-skill installations.
 
-1. Increase the stable version in `package.json`.
-2. Add a nonempty `## VERSION` section to [CHANGELOG.md](../CHANGELOG.md). GitHub uses that section as the release notes.
-3. Run validation and smoke-test the affected integration in a sample installation. Merge the version bump and notes to `main`.
+1. Maintain a single manually updated version in `package.json`, exposed through `worktree-launcher --version`, and a matching nonempty `## VERSION` section in [CHANGELOG.md](../CHANGELOG.md).
+2. Run formatting, linting, tests, security/dependency audits and a native smoke test for affected integrations. Merge the version bump and notes to `main`.
+3. CI detects a version increase against the commit immediately before the push. Fresh GitHub-hosted native Linux and macOS ARM64/AMD64 runners build the standalone CLI and optional Rex panel using pinned mise tooling, verify the platform archive, and upload it with its SHA256 checksum. Windows is not supported by this project.
+4. The separate release job verifies those exact CI artifacts, creates the `vVERSION` tag and draft, attaches the four platform archives and combined `SHA256SUMS`, then publishes an immutable release. GitHub also supplies source ZIP and tar.gz downloads. Never attach local builds as official release assets.
 
-CI compares the version with the commit immediately before the push to `main`. When the version increases and both validation runners and packaging pass, the release job tags the tested commit as `vVERSION` and publishes the matching changelog notes. Downloads use GitHub’s generated source archives for that tag. CI packages and checksums are workflow artifacts for verification.
+Enable immutable releases under **Settings → General → Releases** and security/Dependabot alerts without automated Dependabot update PRs. Daily dependency checks run at 00:00 UTC. Rerun the version-bump workflow after a transient failure; the publisher checks the tag, resumes a matching draft, and refuses to alter a published release.
 
-Rerun the version-bump workflow after a transient failure. The publisher can reuse a tag that points to the tested commit and finish a draft with no uploaded assets. It stops if the tag points elsewhere or the release has uploaded assets. GitHub can enforce release immutability under **Settings → General → Releases**.
+For installations, prefer `mise use -g github:jeremyhiggs/worktree-launcher@VERSION`; manual verified downloads are supported without mise. Registration is a separate command using the current executable: `worktree-launcher register herdr|rex|rex-desktop`. It validates proposed configuration, preserves unrelated settings, is idempotent, and reloads the application where supported. Repeat registration after any version upgrade. The embedded agent guide is `worktree-launcher --skill`.
+
+On remote hosts, install the same pinned version on the actual execution machine. If mise or release access is unavailable, transfer the verified platform archive and register there. See [package installation and dependencies](packages.md).
 
 ## CLI builds
 
@@ -233,7 +239,7 @@ For another platform, set Go's build variables:
 GOOS=linux GOARCH=amd64 mise run build:cli -- --output dist/worktree-launcher-linux-amd64
 ```
 
-Build outputs are ignored. Node remains a development tool for the UI tests and mod installation. CLI tests build the actual Go executable and use real Git/Worktrunk with a core protocol fixture. Go tests cover Git safety and core session matching.
+Build outputs are ignored. Node remains a development tool for UI tests, panel builds, and packaging fixtures; registration uses Go only. CLI tests build the actual Go executable and use real Git/Worktrunk with a core protocol fixture. Go tests cover Git safety and core session matching.
 
 Standalone Herdr commands use `HC_SOCKET` or `HC_SESSION`. The Herdr UI reads `core_id` from the context API and supplies it in creation and opening requests. The CLI checks that the running core still has that ID, including when environment selectors are absent. A mismatched ID fails before mutation. Standalone Rex commands use the current `REX_BLOCK` or a verified local endpoint supplied via `--target`.
 

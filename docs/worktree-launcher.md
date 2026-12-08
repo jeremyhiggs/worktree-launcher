@@ -30,7 +30,7 @@ Paths in the settings file must be absolute. The launcher does not expand `~` or
 To set the local root during installation, run:
 
 ```sh
-mise run install:herdr -- --project-root /work/projects
+mise x -- worktree-launcher register herdr --project-root /work/projects
 ```
 
 An update preserves roots unless you supply `--project-root` again.
@@ -220,21 +220,7 @@ Closing the window does not roll back Git.
 
 ## Manual installation
 
-Install the standalone CLI first with `mise run install:cli`, or add `--binary FILE` for a prebuilt executable. For CLI installation without Node or mise, see the [package guide](packages.md). The app loads the copied mod directly. From the repository root, copy these files:
-
-```sh
-app_home="${HERDR_APP_HOME:-$HOME/.config/herdr-app}"
-mkdir -p "$app_home/mods/worktree-launcher"
-cp apps/herdr/mod/main.js apps/herdr/mod/model.js \
-  apps/herdr/mod/cli.js \
-  apps/herdr/mod/config.js apps/herdr/mod/journal.js \
-  apps/herdr/mod/mod.json apps/herdr/mod/config.example.json \
-  apps/herdr/mod/keys.json apps/herdr/mod/README.md \
-  "$app_home/mods/worktree-launcher/"
-herdr-app check "$app_home/mods/worktree-launcher"
-```
-
-Merge the shortcut into your app-home `keys.json`, or use the direct open command. Then set each project root in the launcher.
+Install the standalone CLI from the [package guide](packages.md), then run `worktree-launcher register herdr`. It extracts the embedded UI, preserves unrelated settings, and performs the native mod check. For a manual gallery-style mod installation, copy the files from `apps/herdr/mod/` into your app-home `mods/worktree-launcher/` and merge the shortcut; the source mod uses the CLI on PATH.
 
 The native check validates initial module loading. It does not test live discovery or grant folder permissions.
 

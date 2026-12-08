@@ -1,68 +1,67 @@
-# Build and test packages locally
+# Release binaries and installation
 
-Worktree Launcher releases contain source code. Start with the [installation commands](https://github.com/jeremyhiggs/worktree-launcher#readme) for your integration.
+Every GitHub release from v0.3.1 contains one platform archive for each supported system plus `SHA256SUMS`. The CLI embeds the Herdr JavaScript mod, Rex Lua module and agent instructions; the same archive contains the optional native Rex panel under `libexec/`. The panel is not launched or registered on headless hosts.
 
-For local package testing, run `mise run package`. It builds four standalone CLI archives, a Herdr mod archive, and `SHA256SUMS` in `dist/packages/`. From that directory, run `sha256sum -c SHA256SUMS` on Linux, or `shasum -a 256 -c SHA256SUMS` on macOS, before extracting the archives.
+| Archive | Platform |
+| --- | --- |
+| `worktree-launcher-darwin-arm64.tar.gz` | Apple Silicon Mac |
+| `worktree-launcher-darwin-amd64.tar.gz` | Intel Mac |
+| `worktree-launcher-linux-arm64.tar.gz` | ARM64 Linux |
+| `worktree-launcher-linux-amd64.tar.gz` | AMD64 Linux |
 
-When preparing a release, use a fresh output directory to avoid mixing archives from different versions. For example, run `mise run package -- --output dist/releases/vVERSION`, then `mise run test:package -- dist/releases/vVERSION`, replacing `VERSION` with the release version.
+## Install and register
 
-## CLI
+Install the CLI with [mise](https://mise.jdx.dev/getting-started.html):
 
-Choose `darwin` for macOS or `linux` for Linux. Choose `arm64` for Apple Silicon or ARM Linux, and `amd64` for Intel or AMD machines.
+```sh
+mise use -g github:jeremyhiggs/worktree-launcher@0.3.1
+```
 
-Extract the archive and enter its directory. Then run:
+Choose the registration command for the installed version, if any:
+
+| Target | Command | What it does |
+| --- | --- | --- |
+| CLI only | None | The executable is ready to use |
+| Herdr | `mise x -- worktree-launcher register herdr` | Copy the embedded native mod; validate with `herdr-app check`; register the palette entry and shortcut |
+| Rex | `mise x -- worktree-launcher register rex` | Register the embedded Lua actions; validate and reload Rex. No graphical panel, including on headless hosts |
+| Rex desktop | `mise x -- worktree-launcher register rex-desktop` | Register the Lua actions and the bundled native panel |
+
+Register on the actual machine running Herdr or the Rex server. A remote Herdr Core host only needs the CLI and runtime tools, not the desktop mod. A remote Rex host needs `register rex`, even if the connected client has a graphical desktop. Registration pins the currently installed version's absolute executable path, preserves unrelated configuration, and is idempotent. Upgrade with `mise use -g github:jeremyhiggs/worktree-launcher@NEW_VERSION`, then repeat the appropriate registration before removing the previous version.
+
+Git must be available on the checkout host; Worktrunk (`wt`) is needed to create worktrees. Herdr also needs its running Core (`hc`); Herdr registration requires `herdr-app`. Rex requires a running local server and its `rex` command. Coding agents are optional and separately installed. For missing Worktrunk, use `mise use -g worktrunk@latest`. Rex registration captures the installing shell's PATH unless an explicit `--path` is configured.
+
+The CLI and both embedded integrations need **no Go, Node, Lua interpreter, compiler or graphical SDK** on the target. Rex's Lua runs inside the server, and Herdr renders the mod. Only the optional Rex desktop panel needs a graphical desktop: macOS 15 or later, or Linux with a compatible glibc, OpenGL and display runtime (built on Ubuntu 24.04). Linux desktop development headers are only needed to build from source.
+
+## Manual installation without mise
+
+Download the matching archive and `SHA256SUMS` from the [release](https://github.com/jeremyhiggs/worktree-launcher/releases). Verify the selected archive against its manifest entry, then extract it:
+
+- Linux: `sha256sum --check --ignore-missing SHA256SUMS`
+- macOS: `shasum -a 256 -c --ignore-missing SHA256SUMS`
+
+Keep the extracted directory in a stable location and add it to your PATH. Run `worktree-launcher --version` and then the appropriate `worktree-launcher register ...` command directly. Keep `libexec/` adjacent to the CLI if using the Rex desktop panel. Registration does not copy or manage the CLI binary. The embedded agent guide is available with `worktree-launcher --skill`.
+
+For hosts without release access, transfer the same verified platform archive to the checkout host, extract it, and register there.
+
+macOS release executables and the app bundle are ad-hoc signed by CI, not Developer ID-signed or Apple-notarized. Gatekeeper may block downloaded code. Use a local source build if your system does not allow the release; do not disable system security checks.
+
+## Build from source
+
+Check out the release tag and use the locked mise toolchain. The CLI needs Go only; the optional panel additionally needs Node for its build script, plus Xcode or Command Line Tools with the macOS 26 SDK, or the Linux Fyne development libraries.
 
 ```sh
 mise trust
-mise run install:cli
+mise install go
+mise run build:cli
+# Optional, for Rex desktop:
+mise install node
+mise run build:rex
 ```
 
-The installer detects the bundled executable. It needs no Go installation. It installs the command in `~/.local/bin`; add that directory to PATH. Run the same command again to update it. An unrelated existing command is preserved.
+The output is `dist/worktree-launcher` with the optional panel in `dist/libexec/`. Keep these together, place the directory on PATH, and run the chosen registration command. For local development the tasks `mise run register:herdr`, `mise run register:rex` and `mise run register:rex-desktop` build and register from the checkout. These tasks are not release package managers.
 
-The archive also includes `./scripts/install-cli.sh` for shells without mise or Node.
+## Test packaging
 
-Use `worktree-launcher` in scripts. Reinstalling removes the symlink created by earlier installers for `herdr-worktree-launcher`. The executable needs no Go or Node runtime. It uses Git and Worktrunk (`wt`). Herdr session commands also need Herdr Core (`hc`) on PATH. The Rex installer bundles its own copy of the helper.
+Run `mise run package` on the host platform. It builds the CLI and native Rex panel, creates a platform archive, and writes its checksum in `dist/packages/`. Run `mise run test:package` to verify and execute the extracted binary against disposable integration fixtures. To use a fresh output directory, run `mise run package -- --output dist/releases/vVERSION` and `mise run test:package -- dist/releases/vVERSION`.
 
-If Worktrunk is not already on PATH, [mise](https://mise.jdx.dev/getting-started.html) can supply a personal default:
-
-```sh
-mise use --global worktrunk@latest
-```
-
-No global change is needed if `wt` already works. Activate mise in the shell used by Herdr to use a mise-managed default. Git is already available on macOS. Use your existing `hc`, or obtain it through Herdr's installer. Mise's `herdr` registry entry installs the separate TUI, not `hc`.
-
-The CLI detects Herdr from `HC_SOCKET` or `HC_SESSION` and Rex from `REX_BLOCK`. Pass `--target` to choose a core or server explicitly. If neither or both contexts are set, the CLI asks for a target in an interactive terminal. Scripts and `--json` require `--target` in that case. Rex launches require the installed [Rex actions](https://github.com/jeremyhiggs/worktree-launcher/blob/main/docs/rex-worktree-launcher.md#automate-from-a-terminal).
-
-```sh
-worktree-launcher --help
-worktree-launcher --skill
-```
-
-`new` and `open` infer the repository from your current directory. Use `--checkout PATH` to select a checkout explicitly or run from elsewhere. Add `--fetch origin` (or another configured remote) to refresh branches before creation or opening. Fetch failure stops the command. `USAGE.txt` lists commands and options.
-
-## Rex launcher
-
-Use the release source archive or Git tag to install the Rex actions and their bundled helper on each Rex server. A headless host does not need the graphical panel or the standalone CLI; follow the [remote and headless installation steps](https://github.com/jeremyhiggs/worktree-launcher/blob/main/docs/rex-worktree-launcher.md#remote-and-headless-hosts).
-
-## Herdr desktop mod
-
-Install the CLI and its dependencies on each target machine first. Extract `worktree-launcher-mod.tar.gz` and enter its directory.
-
-With Node 24 or newer and `herdr-app` on PATH, run:
-
-```sh
-mise trust
-mise run install:herdr
-```
-
-To provide Node through mise for a single installation, run `mise exec node@24 -- node scripts/install-mod.mjs`. The mod archive contains the installer and source files.
-
-Run the same command again to update the mod. Saved roots and existing settings are preserved. The installer checks native loading before replacing installed code or settings and assigns Command+Shift+G. Use `--no-shortcut` to preserve a different binding.
-
-Avoid editing project roots or keybindings while installation is running. Concurrent edits to existing settings files can be overwritten because the conflict check and write are separate.
-
-You can also run `node scripts/install-mod.mjs` directly with Node 24 or newer.
-
-Node is required only for this installer. The running mod calls the standalone CLI. The mod supplies a verified running core ID automatically. No manual core environment export is required for the desktop UI.
-
-The installed mod's README describes project roots, branch selection, remote fetch, agents, and recovery. Packages contain no personal settings or saved operation records.
+Official release assets are built only by GitHub CI. See the [release procedure](development.md#release).

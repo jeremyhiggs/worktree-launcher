@@ -4,14 +4,28 @@ Create or reopen a Git worktree and start a shell or coding agent in **Herdr** o
 
 Choose a project and a new or existing branch. You can refresh a Git remote, review the destination, and give an agent an initial prompt. The launcher preserves the primary checkout and reuses a worktree already checked out for that branch.
 
-| Use it with | Install from source | Open |
-| --- | --- | --- |
-| [Herdr](docs/herdr-worktree-launcher.md) | `mise run install:cli` and `mise run install:herdr` | **⌘⇧P** → **Worktree Launcher: Launch Panel…**, or **⌘⇧G** |
-| [Rex desktop](docs/rex-worktree-launcher.md) | `mise run install:rex` on the Rex server host | **⌘⇧P** → **Worktree Launcher: Launch…** or **Launch Panel…** |
-| [Rex headless](docs/rex-worktree-launcher.md#remote-and-headless-hosts) | `mise run install:rex-headless` on the Rex server host | **Worktree Launcher: Launch…** from a connected Rex client |
-| Terminal | `mise run install:cli` | `worktree-launcher new BRANCH` or `worktree-launcher open BRANCH` |
+## Install
 
-**GitHub releases are source-only to avoid code-signing issues with prebuilt macOS executables.** Download the release’s **Source code** archive or check out its Git tag. Run `mise trust` and `mise install` in the source directory, then run the installer for your integration. For a headless Rex host, follow the [minimal installation steps](docs/rex-worktree-launcher.md#remote-and-headless-hosts) instead. See the [changelog](CHANGELOG.md) for release notes.
+Install the same version of the CLI on each machine that will run Worktree Launcher (macOS or Linux, ARM64 or AMD64). The examples use v0.3.1; select the release you want:
+
+```sh
+mise use -g github:jeremyhiggs/worktree-launcher@0.3.1
+```
+
+Mise selects and verifies the platform archive. Git must be available on each checkout host; [Worktrunk](https://worktrunk.dev/) (`wt`) is needed for creation. If needed, install Worktrunk with `mise use -g worktrunk@latest`.
+
+Choose one optional integration after installing the CLI:
+
+| Use it with | Registration | Additional requirements |
+| --- | --- | --- |
+| Terminal only | None | Running Herdr Core (`hc`) or Rex server for session launching; Rex requires palette registration |
+| [Herdr desktop](docs/herdr-worktree-launcher.md) | `mise x -- worktree-launcher register herdr` | Herdr app (`herdr-app`) and Core (`hc`) |
+| [Rex palette](docs/rex-worktree-launcher.md) | `mise x -- worktree-launcher register rex` | Running local Rex server and `rex`; works on desktop and headless hosts |
+| [Rex desktop panel](docs/rex-worktree-launcher.md#graphical-panel) | `mise x -- worktree-launcher register rex-desktop` | All Rex palette requirements plus a local graphical desktop (macOS 15+ or compatible Linux desktop runtime) |
+
+Registration uses the already installed executable, validates and updates only its integration, and reloads configuration where supported. Repeat it after installing a new CLI version. Open Worktree Launcher from the application’s command palette; no Node, Go, compiler, or graphics SDK is needed to install release binaries. Only the optional Linux panel needs system graphics runtime libraries.
+
+For manual downloads, checksums, macOS signing limitations, and source builds, see the [package guide](docs/packages.md). See the [changelog](CHANGELOG.md) for changes.
 
 ## Choose a terminal launch target
 

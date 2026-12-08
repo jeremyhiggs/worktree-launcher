@@ -4,38 +4,21 @@ Open worktrees from Herdr' command palette or from a terminal. The panel opens t
 
 ## Install the desktop launcher
 
-You need:
+You need [Herdr](https://herdr.dev/download/), its app CLI (`herdr-app`), a running [Herdr Core](https://github.com/herdrdev/herdr-core) (`hc`), Git and Worktrunk (`wt`) on each checkout host.
 
-- [Herdr for macOS](https://herdr.dev/download/), with `herdr-app` and [Herdr Core (`hc`)](https://github.com/herdrdev/herdr-core#install) available in your terminal.
-- Git, already available on your Mac. On Linux, install it through your system package manager if needed.
-- [mise](https://mise.jdx.dev/getting-started.html), activated in your shell. The repository declares Go, Node, and Worktrunk in `mise.toml`.
-
-Download or clone this repository. In your terminal, change into its directory, then run:
+Install the shared CLI and register its embedded desktop mod:
 
 ```sh
-mise trust
-mise install
-mise run install:cli
-mise run install:herdr
+mise use -g github:jeremyhiggs/worktree-launcher@0.3.1
+mise use -g worktrunk@latest
+mise x -- worktree-launcher register herdr
 ```
 
-`mise install` installs the declared tools, including the tested build, installer, and validation tools. Run the installer tasks through mise.
+The Worktrunk command is only needed if you don't already have `wt`. On remote Herdr Core hosts, install the same CLI and runtime tools; no desktop mod registration is required there. Herdr Core stays managed by Herdr or your existing installation. Mise's `herdr` registry entry installs the separate TUI, not Herdr Core.
 
-The installed launcher needs Git, [Worktrunk](https://worktrunk.dev/) (`wt`), and `hc` on each target machine. `mise install` is enough for commands inside this checkout. For launches elsewhere, those commands must also be available in that environment. Verify `wt --version` and `hc --version` in a Herdr terminal. No global setup is needed if they already work.
+Registration uses the existing executable, copies the embedded mod, validates it with Herdr, and merges **⌘⇧G** (Command+Shift+G). It preserves saved roots, unrelated settings and keybindings. No Go or Node runtime is needed. Avoid concurrent project-root or shortcut edits during registration; new files use exclusive creation, existing files are checked for changes, and keybinding changes have a backup.
 
-If `wt` is unavailable outside this checkout, an optional personal default is `mise use --global worktrunk@latest`. Project settings select tool versions only inside their directory tree. See [mise shell setup](https://mise.jdx.dev/getting-started.html#activate-mise) for activation and shims. `mise exec --` is an alternative for an unactivated shell, not a required prefix.
-
-Mise supports `latest` and version prefixes, but [not minimum-version ranges](https://mise.jdx.dev/dev-tools/versions). The repository keeps exact tested versions for reproducible development and CI. The mod installer requires Node 24 or newer. The current stable Worktrunk release can serve as the runtime dependency.
-
-Herdr Core stays managed by Herdr or your existing installation. The launcher uses `hc` from PATH; this mise configuration does not install another copy. The registry's `herdr` tool is the separate TUI, not Herdr Core.
-
-The installer copies the mod, checks it with your installed Herdr, and adds **⌘⇧G** (Command+Shift+G). It preserves existing settings and keybindings.
-
-Avoid editing project roots or keybindings while the installer runs. It checks for changed files, but the check and write are separate: concurrent edits to existing settings files can still be overwritten. New files use exclusive creation, and existing keybindings are backed up before a shortcut change.
-
-For testing an installer from a locally built archive, see [Build and test packages locally](packages.md).
-
-Open Herdr's command palette with **⌘⇧P** and choose **Worktree Launcher: Launch Panel…**. If **⌘⇧G** is already assigned, install with `mise run install:herdr -- --no-shortcut` to keep that binding.
+Open Herdr's command palette with **⌘⇧P** and choose **Worktree Launcher: Launch Panel…**. If **⌘⇧G** is already assigned, use `mise x -- worktree-launcher register herdr --no-shortcut` to keep that binding. See the [package guide](packages.md) for manual installation or source builds.
 
 ![Herdr command palette filtered to the Worktree Launcher launch panel command](screenshots/herdr/herdr-command-palette.png)
 
@@ -69,10 +52,10 @@ Herdr applies keybinding changes immediately. No restart is necessary. If you se
 
 Key names use `cmd`, `ctrl`, `alt` (Option), and `shift`, joined with hyphens. Bindings in `terminal` or `layout:<name>` override the same combination in `global`.
 
-To install without the default shortcut, use `mise run install:herdr -- --no-shortcut`. For later updates, use:
+To install without the default shortcut, use `mise x -- worktree-launcher register herdr --no-shortcut`. For later updates, use:
 
 ```sh
-mise run install:herdr -- --no-shortcut
+mise x -- worktree-launcher register herdr --no-shortcut
 ```
 
 This preserves your custom binding and prevents the installer from adding **⌘⇧G** again.
@@ -83,31 +66,11 @@ This preserves your custom binding and prevents the installer from adding **⌘�
 
 The installed command is a standalone executable. It runs directly as a Go executable. The desktop app can stay closed.
 
-To build and install from this repository, use its mise toolchain:
-
-```sh
-mise trust
-mise install
-mise run install:cli
-```
-
-Go is a build tool only. The CLI uses the Go standard library without third-party Go modules. The installer places one executable at `~/.local/bin/worktree-launcher`. Add `~/.local/bin` to your `PATH` if necessary. No npm dependency installation is required.
-
-Without mise, install Go 1.27.4 or newer to build the CLI, plus Worktrunk and [Herdr Core](https://github.com/herdrdev/herdr-core#install). Keep `wt` and `hc` on the runtime `PATH`; the launcher reports an error if either is missing.
+Install the same CLI from GitHub Releases with mise. It uses the Go standard library without third-party Go modules and needs no Go or Node runtime. Source builds use `mise run build:cli`; see the [package guide](packages.md) for details. Keep `wt` and `hc` available on each target machine.
 
 Standalone commands detect Herdr from **`HC_SOCKET` or `HC_SESSION`**. To choose a running local core explicitly, pass `--target herdr:SESSION` or `--target herdr:/path/to/core.sock`. The desktop launcher obtains the running core's ID through `hc` and supplies it directly. The CLI checks the connection before creation or opening and only uses a core that is already running.
 
 The desktop UI delegates discovery, Git operations, program detection, and session creation to this CLI. For a remote target, install the binary and `wt` there too. Herdr routes the UI call; the CLI itself always operates locally.
-
-To install an existing binary without build tools, run:
-
-```sh
-mise run install:cli -- --binary ./dist/worktree-launcher
-```
-
-To build without installation, run `mise run build:cli`. The output is `dist/worktree-launcher` for your platform.
-
-To rebuild and update the installed command, run `mise run install:cli` again. `--binary FILE` installs an executable you already built. The [local package guide](packages.md) covers testing an installer without Node or mise.
 
 ### Choose the canonical checkout
 
@@ -376,11 +339,11 @@ The UI follows Herdr's light or dark theme, including system appearance when Her
 
 ## Update
 
-From an updated copy of this repository, run:
+Install the new version with mise, then repeat registration:
 
 ```sh
-mise run install:cli
-mise run install:herdr
+mise use -g github:jeremyhiggs/worktree-launcher@NEW_VERSION
+mise x -- worktree-launcher register herdr
 ```
 
 If you use a custom shortcut, add `--no-shortcut` to preserve it without restoring the default binding.
@@ -389,7 +352,7 @@ Updates preserve saved roots and recovery records. Installation does not restart
 
 ## Need help?
 
-- **CLI unavailable:** install `worktree-launcher` and Worktrunk on the selected machine, and put both on its `PATH`.
+- **CLI unavailable:** install the matching version and Worktrunk on the selected machine. On the local desktop, rerun registration after upgrading; on remote machines, put the CLI on PATH.
 - **Missing Herdr context in the CLI:** enter `herdr:SESSION` or `herdr:/path/to/core.sock` when prompted, or pass the same value with `--target`. The desktop launcher supplies its verified core ID automatically. If the desktop core connection changes, select **Refresh**.
 - **No projects:** check the selected machine and root, then select **Refresh**.
 - **Cannot read a local folder:** check Herdr's permissions in System Settings → Privacy & Security → Files and Folders.
