@@ -81,7 +81,7 @@ default: process.exit(2);
   return {
     root,
     read: async () => JSON.parse(await readFile(state, 'utf8')),
-    run: () => execute('bash', [publisher, root], { env, timeout: 30000 }),
+    run: (...args) => execute('bash', [publisher, root, ...args], { env, timeout: 30000 }),
   };
 }
 
@@ -107,5 +107,18 @@ test('publisher refuses a corrupt native archive before creating any release sta
     'corrupt',
   );
   await assert.rejects(f.run());
+  assert.deepEqual((await f.read()).events, []);
+});
+
+test('verification-only mode checks all archives without creating release state', async (t) => {
+  const f = await fixture(t);
+  const { stdout } = await f.run('--verify-only');
+  assert.match(stdout, /Verified all four release archives and combined SHA256SUMS/);
+  assert.deepEqual((await f.read()).events, []);
+  await writeFile(
+    join(f.root, 'worktree-launcher-package-darwin-arm64/worktree-launcher-darwin-arm64.tar.gz'),
+    'corrupt',
+  );
+  await assert.rejects(f.run('--verify-only'));
   assert.deepEqual((await f.read()).events, []);
 });

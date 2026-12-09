@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-: "${RELEASE_TAG:?}" "${RELEASE_NOTES:?}" "${GITHUB_SHA:?}" "${GITHUB_REPOSITORY:?}"
-[[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
 artifacts=${1:?Supply the directory of verified platform artifacts}
+[[ $# == 1 || ($# == 2 && $2 == --verify-only) ]]
 staging=$(mktemp -d)
 trap 'rm -rf "$staging"' EXIT
 assets=()
@@ -19,6 +18,13 @@ for target in darwin-amd64 darwin-arm64 linux-amd64 linux-arm64; do
 done
 (cd "$staging" && sha256sum "${assets[@]}" >SHA256SUMS)
 assets+=(SHA256SUMS)
+if [[ ${2:-} == --verify-only ]]; then
+  (cd "$staging" && sha256sum -c SHA256SUMS)
+  echo 'Verified all four release archives and combined SHA256SUMS.'
+  exit 0
+fi
+: "${RELEASE_TAG:?}" "${RELEASE_NOTES:?}" "${GITHUB_SHA:?}" "${GITHUB_REPOSITORY:?}"
+[[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
 expected=$(printf '%s\n' "${assets[@]}" | sort)
 
 tag_ref="refs/tags/$RELEASE_TAG"

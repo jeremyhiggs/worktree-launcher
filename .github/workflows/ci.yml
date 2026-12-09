@@ -39,7 +39,7 @@ jobs:
         run: mise run validate
 
   release-plan:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     outputs:
       release_tag: ${{ steps.release.outputs.tag }}
@@ -56,8 +56,13 @@ jobs:
       - name: Detect a version bump
         id: release
         env:
-          BEFORE_SHA: ${{ github.event.before }}
-        run: node scripts/release-plan.mjs
+          BEFORE_SHA: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.before) || github.event.pull_request.base.sha || '' }}
+        run: |
+          if [ -z "$BEFORE_SHA" ]; then
+            BEFORE_SHA=$(git rev-parse origin/main)
+            export BEFORE_SHA
+          fi
+          node scripts/release-plan.mjs
 
   package:
     if: github.event_name != 'schedule'
@@ -106,8 +111,24 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  verify-release:
+    if: github.event_name != 'schedule'
+    needs: [package, release-plan]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: worktree-launcher-package-*
+          path: dist/artifacts
+      - name: Verify complete release artifact set
+        run: bash scripts/publish-release.sh dist/artifacts --verify-only
+
   release:
-    needs: [validate, package, release-plan]
+    needs: [verify-release, release-plan]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.release-plan.outputs.release_tag != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 10
