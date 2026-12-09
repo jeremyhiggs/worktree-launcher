@@ -47,6 +47,7 @@ verify_release() {
   [[ "$immutable" == true ]] || fail 'Expected an immutable published release'
   actual_assets=$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | sort)
   [[ "$actual_assets" == "$expected" ]] || fail 'Unexpected released asset set'
+  gh release verify "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY"
 }
 
 prepare() {
@@ -55,7 +56,7 @@ prepare() {
   release_context
   verify_artifacts "$1" "$2"
 
-  local ref state existing asset
+  local state existing asset
   # Listing releases includes drafts; the get-by-tag endpoint may omit them.
   state=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" \
     --jq ".[] | select(.tag_name == \"$RELEASE_TAG\") | if .draft then \"draft\" elif .immutable then \"immutable\" else \"published\" end")
@@ -71,14 +72,10 @@ prepare() {
   elif [[ -n "$state" ]]; then
     fail 'Refusing to modify an existing published or ambiguous release'
   fi
-  if ref=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$RELEASE_TAG" 2>&1); then
-    verify_tag
-  elif [[ "$ref" == *'(HTTP 404)'* ]]; then
-    gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$RELEASE_TAG" -f sha="$GITHUB_SHA"
-    verify_tag
-  else
-    fail "$ref"
-  fi
+  # Git refuses to replace an existing tag without force.
+  git -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
+    push --no-follow-tags origin "$GITHUB_SHA:refs/tags/$RELEASE_TAG"
+  verify_tag
 
   echo 'publish=true' >>"$GITHUB_OUTPUT"
 }
@@ -89,6 +86,11 @@ prepare) prepare "${2:-dist/artifacts}" "${3:-dist/release}" ;;
 verify)
   release_context
   verify_release
+  if [[ "${VERIFY_RELEASE_ASSETS:-}" == true ]]; then
+    for asset in "${assets[@]}"; do
+      gh release verify-asset "$RELEASE_TAG" "${2:-dist/release}/$asset" --repo "$GITHUB_REPOSITORY"
+    done
+  fi
   ;;
 *) fail 'Usage: publish-release.sh artifacts|prepare|verify [artifacts-directory] [output-directory]' ;;
 esac

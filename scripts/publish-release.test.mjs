@@ -31,27 +31,39 @@ async function fixture(t, initial = {}) {
   }
   const stub = `#!/usr/bin/env node
 const fs = require('node:fs');
+const path = require('node:path');
 const file = process.env.WL_STATE;
 const state = JSON.parse(fs.readFileSync(file,'utf8'));
 const args = process.argv.slice(2);
 const save = () => fs.writeFileSync(file, JSON.stringify(state));
 const failure = (status) => { console.error('gh: Failed (HTTP ' + status + ')'); process.exit(1); };
-if (args[0] === 'api') {
-  if (args[1] === '--method') {
-    if (args[2] !== 'POST' || !args[3].endsWith('/git/refs')) process.exit(2);
-    state.tag = args.find(arg => arg.startsWith('sha=')).slice(4);
-    state.events.push('tag'); save();
-  } else if (args[1].includes('/git/ref/tags/')) {
-    if (state.tagStatus) failure(state.tagStatus);
-    if (!state.tag) failure(404);
-    console.log('{}');
-  } else if (args[1].includes('/commits/tags/')) {
+if (path.basename(process.argv[1]) === 'git') {
+  const push = args.indexOf('push');
+  if (push < 0 || args.includes('--force') || !args.includes('--no-follow-tags')) process.exit(2);
+  if (state.tagStatus) failure(state.tagStatus);
+  const ref = args[push + 3];
+  const [commit, dest] = ref.split(':');
+  if (dest !== 'refs/tags/v0.3.1') process.exit(2);
+  if (state.tag && state.tag !== commit) {
+    console.error('Tag points to ' + state.tag + ', expected ' + commit);
+    process.exit(1);
+  }
+  if (!state.tag) { state.tag = commit; state.events.push('tag'); save(); }
+} else if (args[0] === 'api') {
+  if (args[1].includes('/commits/tags/')) {
     if (!state.tag) failure(404);
     console.log(state.tag);
   } else if (args[1] === '--paginate' && args[2].endsWith('/releases')) {
     if (state.releaseStatus) failure(state.releaseStatus);
     if (state.release) console.log(state.release);
   } else process.exit(2);
+} else if(args[0] === 'release' && args[1] === 'verify-asset') {
+  if(state.assetStatus) failure(state.assetStatus);
+  if (!fs.existsSync(args[3])) process.exit(3);
+  state.verifiedAssets = [...(state.verifiedAssets || []), path.basename(args[3])]; save();
+} else if(args[0] === 'release' && args[1] === 'verify') {
+  if(state.attestationStatus) failure(state.attestationStatus);
+  if(state.release !== 'immutable') process.exit(3);
 } else if(args[0] === 'release' && args[1] === 'view') {
   if(!state.release) failure(404);
   const query = args[args.indexOf('--jq')+1];
@@ -61,7 +73,7 @@ if (args[0] === 'api') {
   if(state.verifyStatus) failure(state.verifyStatus);
 } else process.exit(2);
 `;
-  await writeFile(join(bin, 'gh'), stub, { mode: 0o700 });
+  for (const command of ['gh', 'git']) await writeFile(join(bin, command), stub, { mode: 0o700 });
   const env = {
     ...process.env,
     PATH: `${bin}:${process.env.PATH}`,
@@ -83,7 +95,8 @@ if (args[0] === 'api') {
     },
     run: async (mode, overrides = {}) => {
       await writeFile(githubOutput, '');
-      const result = await execute('/bin/bash', [publisher, mode, root, output], {
+      const args = mode === 'verify' ? [publisher, mode, output] : [publisher, mode, root, output];
+      const result = await execute('/bin/bash', args, {
         env: { ...env, ...overrides },
         timeout: 30000,
       });
@@ -102,10 +115,12 @@ test('prepare verifies all four native packages and creates the exact tag before
   assert.equal((await readFile(join(f.output, 'SHA256SUMS'), 'utf8')).trim().split('\n').length, 4);
   for (const target of targets)
     assert.equal(await readFile(join(f.output, `worktree-launcher-${target}.tar.gz`), 'utf8'), target);
-  // The pinned release action owns publication; simulate its completed immutable release.
+  // The pinned release action owns the publish step. Mock the immutable release it makes when done.
   await f.update({ release: 'immutable', assets });
-  await f.run('verify');
+  await f.run('verify', { VERIFY_RELEASE_ASSETS: 'true' });
+  assert.deepEqual((await f.read()).verifiedAssets.sort(), assets.slice().sort());
   assert.equal((await f.run('prepare')).githubOutput, '');
+  assert.equal((await f.read()).verifiedAssets.length, assets.length);
   assert.deepEqual((await f.read()).events, ['tag']);
 });
 
@@ -158,7 +173,11 @@ test('prepare and verify reject missing assets and published mutable releases', 
   const f = await fixture(t, { tag: 'fixture-commit', release: 'immutable', assets: [assets[0]] });
   await assert.rejects(f.run('prepare'), /Unexpected released asset set/);
   await assert.rejects(f.run('verify'), /Unexpected released asset set/);
-  await f.update({ assets, verifyStatus: 503 });
+  await f.update({ assets, assetStatus: 422 });
+  await assert.rejects(f.run('verify', { VERIFY_RELEASE_ASSETS: 'true' }), /HTTP 422/);
+  await f.update({ assetStatus: null, attestationStatus: 404 });
+  await assert.rejects(f.run('verify'), /HTTP 404/);
+  await f.update({ attestationStatus: null, verifyStatus: 503 });
   await assert.rejects(f.run('verify'), /HTTP 503/);
   await f.update({ release: 'published', verifyStatus: null });
   await assert.rejects(f.run('prepare'), /Refusing to modify/);
