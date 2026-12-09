@@ -335,9 +335,9 @@ func Register(args []string, desktop bool) error {
 			return errors.Join(err, call(nil, "config", "reload", "--json"))
 		}
 	}
-	fmt.Println("Registered Worktree Launcher for Rex. Open the command palette and search for Worktree Launcher.")
+	fmt.Println("Registered Worktree Launcher for Rex. Choose Worktree Launcher: Launch… from the command palette.")
 	if options["headless"] == false {
-		fmt.Println("Desktop panel: registered; requires a connected local desktop to open.")
+		fmt.Println("Desktop panel: registered. Choose Worktree Launcher: Launch Panel… on the connected local desktop.")
 	} else {
 		fmt.Println("Desktop panel: not registered (native palette only).")
 	}

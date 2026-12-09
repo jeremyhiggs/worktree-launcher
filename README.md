@@ -14,11 +14,11 @@ mise use -g github:jeremyhiggs/worktree-launcher@0.3.1
 
 Mise selects and verifies the platform archive. Git must be available on each checkout host; [Worktrunk](https://worktrunk.dev/) (`wt`) is needed for creation. If needed, install Worktrunk with `mise use -g worktrunk@latest`.
 
-Choose one optional integration after installing the CLI:
+After installing, run `mise x -- worktree-launcher register --help` for first-time setup instructions. Choose the registration target for the app or server you use:
 
 | Use it with | Registration | Additional requirements |
 | --- | --- | --- |
-| Terminal only | None | Running Herdr Core (`hc`) or Rex server for session launching; Rex requires palette registration |
+| CLI only (Herdr) | None | Running Herdr Core (`hc`); Rex CLI launches require `rex-server` registration |
 | [Herdr desktop](docs/herdr-worktree-launcher.md) | `mise x -- worktree-launcher register herdr` | Herdr app (`herdr-app`) and Core (`hc`) |
 | [Rex](docs/rex-worktree-launcher.md) | `mise x -- worktree-launcher register rex` | Running local Rex server and `rex`; enables the desktop panel when its runtime check passes |
 | [Rex server](docs/rex-worktree-launcher.md#remote-and-headless-hosts) | `mise x -- worktree-launcher register rex-server` | Running local Rex server and `rex`; native palette only, no desktop requirements |

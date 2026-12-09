@@ -44,7 +44,7 @@ Run these commands on the target host, using its confirmed Rex session:
 
 ```sh
 rex --autostart=false -S HOST run -s SESSION --focus=false --wait -- mise use -g github:jeremyhiggs/worktree-launcher@VERSION
-rex --autostart=false -S HOST run -s SESSION --focus=false --wait -- mise x -- worktree-launcher register rex-server
+rex --autostart=false -S HOST run -s SESSION --focus=false --wait -- mise x github:jeremyhiggs/worktree-launcher@VERSION -- worktree-launcher register rex-server
 ```
 
 Use `register rex` instead only when the user wants the local graphical panel

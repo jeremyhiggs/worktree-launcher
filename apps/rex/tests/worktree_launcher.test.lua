@@ -401,7 +401,7 @@ picks, requests = { "remote:devbox" }, {}
 ok, err = pcall(actions.worktrees_launch, ctx, {})
 assert(not ok and err:find("Remote host: devbox", 1, true))
 assert(err:find("mise use -g github:jeremyhiggs/worktree-launcher@0.3.1", 1, true))
-assert(err:find("mise x -- worktree-launcher register rex-server", 1, true))
+assert(err:find("mise x github:jeremyhiggs/worktree-launcher@0.3.1 -- worktree-launcher register rex-server", 1, true))
 assert(err:find("worktree-launcher --skill", 1, true))
 assert(err:find("installation without mise", 1, true))
 assert(#requests == 1 and #queued == 0)

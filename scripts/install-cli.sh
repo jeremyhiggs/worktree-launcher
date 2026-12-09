@@ -70,4 +70,4 @@ if [ -L "$legacy" ] && [ "$(readlink "$legacy")" = worktree-launcher ]; then
   rm -f "$legacy"
 fi
 echo "Installed $destination"
-echo "Ensure $prefix/bin is on PATH. Run worktree-launcher --help"
+echo "Ensure $prefix/bin is on PATH. For first-time setup, run worktree-launcher register --help"

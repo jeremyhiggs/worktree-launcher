@@ -1,0 +1,22 @@
+First-time setup (after installing Worktree Launcher):
+  Choose the integration on the machine running the app or Rex server.
+  Start Herdr or Rex first, then run one of these commands:
+
+  mise x -- worktree-launcher register herdr       Herdr desktop mod
+  mise x -- worktree-launcher register rex         Rex native pickers + optional desktop panel
+  mise x -- worktree-launcher register rex-server  Rex native pickers only (remote/headless)
+
+  Run the mise commands from your home directory to avoid project version overrides.
+  If needed, explicitly select the version with mise x github:jeremyhiggs/worktree-launcher@VERSION -- ...
+  For a binary installed without mise, omit the "mise x --" prefix.
+  Add --project-root /path/to/projects to enable project discovery.
+  After registration, open the app's command palette and search for Worktree Launcher.
+  Repeat registration after upgrading the binary. No separate UI download is needed.
+
+  Git and Worktrunk (wt) must be available on the checkout host; wt is needed to
+  create worktrees. Herdr requires hc on the checkout host and herdr-app on the
+  desktop for registration. Rex requires its running server and rex CLI.
+  CLI-only Herdr hosts do not need desktop registration; Rex needs its registered actions.
+  For remote device setup, run worktree-launcher --skill on an installed device.
+
+Usage: worktree-launcher register herdr|rex|rex-server [options]

@@ -3,6 +3,7 @@
 ## 0.3.1
 
 - Publish verified release archives for macOS and Linux (ARM64 and AMD64) with SHA256 checksums. Install the shared CLI with mise; no Go or Node installation is needed.
+- Show first-time setup steps in `worktree-launcher register --help` and `--help`, including exact registration commands and where to open the launcher.
 - Register the bundled UI with `worktree-launcher register herdr`, `worktree-launcher register rex` (native pickers and optional desktop panel), or `worktree-launcher register rex-server` (native pickers only). Repeat registration after upgrading.
 - Check desktop-panel availability before registering it in Rex; fall back to native pickers when unavailable. Report missing Git and Worktrunk on the target server.
 - Show target-host installation commands when Rex cannot reach a compatible launcher. Include agent-assisted remote installation with mise or a verified release archive in `worktree-launcher --skill`.

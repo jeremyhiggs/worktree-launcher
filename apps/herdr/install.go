@@ -243,6 +243,10 @@ func Register(args []string) error {
 		}
 	}
 	fmt.Println("Installed Worktree Launcher:", target)
-	fmt.Println("Native module check passed. Open: herdr-app do mod.open --name worktree-launcher")
+	fmt.Println("Native module check passed. Choose Worktree Launcher: Launch Panel… from Herdr's command palette.")
+	if !*noShortcut {
+		fmt.Println("Shortcut: Command+Shift+G.")
+	}
+	fmt.Println("Or run: herdr-app do mod.open --name worktree-launcher")
 	return nil
 }

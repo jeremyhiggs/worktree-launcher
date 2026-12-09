@@ -17,11 +17,11 @@ Install the CLI with [mise](https://mise.jdx.dev/getting-started.html):
 mise use -g github:jeremyhiggs/worktree-launcher@0.3.1
 ```
 
-Choose the registration command for the installed version, if any:
+Run `mise x -- worktree-launcher register --help` for first-time setup instructions. Choose the registration command for the installed version, if needed:
 
 | Target | Command | What it does |
 | --- | --- | --- |
-| CLI only | None | The executable is ready to use |
+| CLI only (Herdr) | None | Use the executable with a running Herdr Core; Rex requires registration |
 | Herdr | `mise x -- worktree-launcher register herdr` | Copy the embedded native mod; validate with `herdr-app check`; register the palette entry and shortcut |
 | Rex | `mise x -- worktree-launcher register rex` | Register the Lua actions and the bundled desktop panel if its executable and runtime are available; otherwise register the palette only |
 | Rex server | `mise x -- worktree-launcher register rex-server` | Register the embedded Lua actions; validate and reload Rex without checking or registering a graphical panel |

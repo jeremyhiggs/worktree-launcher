@@ -63,8 +63,16 @@ try {
     await access(panel, constants.X_OK);
   }
   const emptyPath = { ...process.env, PATH: join(root, 'empty') };
-  await execute(cli, ['--help'], { env: emptyPath });
-  await execute(cli, ['--skill'], { env: emptyPath });
+  const help = (await execute(cli, ['--help'], { env: emptyPath })).stdout;
+  const setup = (await execute(cli, ['register', '--help'], { env: emptyPath })).stdout;
+  assert.equal((await execute(cli, ['register'], { env: emptyPath })).stdout, setup);
+  for (const target of ['herdr', 'rex', 'rex-server']) {
+    assert.ok(setup.includes(`mise x -- worktree-launcher register ${target}`));
+    assert.ok(help.includes(`mise x -- worktree-launcher register ${target}`));
+  }
+  assert.match(setup, /command palette/);
+  assert.match(setup, /Worktrunk/);
+  assert.match((await execute(cli, ['--skill'], { env: emptyPath })).stdout, /Set up a remote Rex host/);
   for (const target of ['herdr', 'rex', 'rex-server'])
     await execute(cli, ['register', target, '--help'], { env: emptyPath });
   const { version } = JSON.parse(await readFile(join(repository, 'package.json'), 'utf8'));

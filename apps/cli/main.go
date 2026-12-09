@@ -16,7 +16,12 @@ import (
 )
 
 //go:embed help.txt
-var help string
+var launchHelp string
+
+//go:embed register-help.txt
+var registrationHelp string
+
+var help = registrationHelp + "\n" + launchHelp
 
 //go:embed skill.md
 var skill string
@@ -26,7 +31,7 @@ const targetExamples = "herdr:SESSION, herdr:/path/to/core.sock, or rex:unix:///
 func run(args []string) (any, bool, error) {
 	if len(args) > 0 && args[0] == "register" {
 		if len(args) == 1 || args[1] == "--help" || args[1] == "-h" {
-			fmt.Print("Usage: worktree-launcher register herdr|rex|rex-server [options]\n")
+			fmt.Print(registrationHelp)
 			return nil, false, nil
 		}
 		switch args[1] {
@@ -135,11 +140,12 @@ func run(args []string) (any, bool, error) {
 		if useHerdr {
 			reason = "Both Herdr and Rex contexts are set."
 		}
-		missing := worktree.Fail("context_missing", reason, "Supply --target with "+targetExamples+".")
+		missing := worktree.Fail("context_missing", reason, "Supply --target with "+targetExamples+". For first-time setup, run worktree-launcher register --help.")
 		if jsonOutput || !herdr.IsTerminal(os.Stdin) {
 			return nil, jsonOutput, missing
 		}
 		fmt.Fprintln(os.Stderr, reason)
+		fmt.Fprintln(os.Stderr, "For first-time setup, run worktree-launcher register --help.")
 		fmt.Fprintf(os.Stderr, "Launch target (%s): ", targetExamples)
 		line, err := reader.ReadString('\n')
 		target = strings.TrimSpace(line)

@@ -26,7 +26,7 @@ func rexExecutable() (string, error) {
 func Run(values map[string]string, flags map[string]bool, positionals []string, block, target string) (any, bool, error) {
 	jsonOutput := flags["json"]
 	if len(positionals) != 2 || positionals[1] == "" {
-		return nil, jsonOutput, errors.New("Usage: worktree-launcher new|open BRANCH [options]. For prompts, use Worktree Launcher: Launch… in Rex.")
+		return nil, jsonOutput, errors.New("Usage: worktree-launcher new|open BRANCH [options]. For first-time setup, run worktree-launcher register --help. For prompts, use Worktree Launcher: Launch… in Rex.")
 	}
 	if flags["attach"] {
 		return nil, jsonOutput, errors.New("--attach is available for Herdr sessions. Switch to the new tab in Rex.")
