@@ -134,6 +134,7 @@ func Run(timeout time.Duration, env []string, name string, args ...string) ([]by
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.WaitDelay = time.Second
 	cmd.Env = env
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr

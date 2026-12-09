@@ -126,7 +126,7 @@ func Register(args []string, desktop bool) error {
 	rexFlag := f.String("rex", "", "local Rex executable")
 	var panelFlag *string
 	if desktop {
-		panelFlag = f.String("panel", "", "panel application or executable (default: bundled libexec panel)")
+		panelFlag = f.String("panel", "", "panel application bundle on macOS or executable on Linux (default: bundled libexec panel)")
 	}
 	f.Usage = func() {
 		fmt.Fprintf(f.Output(), "Usage: worktree-launcher register %s [options]\n", name)

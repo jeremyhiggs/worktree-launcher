@@ -1,9 +1,12 @@
 package install
 
 import (
+	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestReplacePreservesConcurrentCreation(t *testing.T) {
@@ -47,5 +50,12 @@ func TestReplacePreservesExistingFileModeAndChanges(t *testing.T) {
 	}
 	if err := s.Replace(path, []byte("stale"), 0600); err == nil {
 		t.Fatal("stale snapshot was accepted")
+	}
+}
+
+func TestRunBoundsOutputWait(t *testing.T) {
+	_, err := Run(5*time.Second, nil, "sh", "-c", "sleep 3 &")
+	if !errors.Is(err, exec.ErrWaitDelay) {
+		t.Fatalf("expected output wait limit, got %v", err)
 	}
 }
