@@ -45,6 +45,7 @@ Use the commands below. GitHub workflows call the same underlying validation scr
 | `mise run validate` | Run `lint:check`, audit, test, and build for the current host |
 | `mise run package` | One host-platform release archive and SHA256SUMS in `dist/packages/` |
 | `mise run test:package` | Verify archive checksums, signatures on macOS, and extracted CLI registration against disposable fixtures |
+| `mise run test:release` | Test version detection, artifact checks and release guards without publishing |
 
 Packaging supports `--output DIRECTORY`. It includes only distribution files; personal configuration, recovery records, generated API files, and screenshot fixtures are excluded.
 
@@ -218,10 +219,10 @@ The installer distributes the mod's README with its code. Keep that guide self-c
 
 1. Maintain a single manually updated version in `package.json`, exposed through `worktree-launcher --version`, and a matching nonempty `## VERSION` section in [CHANGELOG.md](../CHANGELOG.md).
 2. Run formatting, linting, tests, security/dependency audits and a native smoke test for affected integrations. Merge the version bump and notes to `main`.
-3. CI detects a version increase against the commit immediately before a push to `main`. On other branches, CI compares against `main` or the PR base. Fresh GitHub-hosted native Linux and macOS ARM64/AMD64 runners build the standalone CLI and optional Rex panel using pinned mise tooling, verify the platform archive, and upload it with its SHA256 checksum. Windows is not supported by this project.
-4. CI downloads all four verified platform artifacts and checks their combined `SHA256SUMS` on every non-scheduled run. Only a version increase on a push to `main` permits the release job to create the `vVERSION` tag and draft, attach the verified archives and checksum manifest, and publish an immutable release. GitHub also supplies source ZIP and tar.gz downloads. Never attach local builds as official release assets.
+3. CI detects a version increase against the commit immediately before a push to `main`. On other branches, CI compares against `main` or the PR base. [Changelog Reader](https://github.com/mindsers/changelog-reader-action) reads the matching notes; missing or empty notes fail CI. Fresh GitHub-hosted native Linux and macOS ARM64/AMD64 runners build the standalone CLI and optional Rex panel using pinned mise tooling, verify the platform archive, and upload it with its SHA256 checksum. Windows is not supported by this project.
+4. CI downloads all four verified platform artifacts and checks their combined `SHA256SUMS` on every non-scheduled run. Only a version increase on a push to `main` permits publication. `mise run release:prepare` verifies the artifacts and exact tag, then [GH Release](https://github.com/softprops/action-gh-release) uploads the archives and checksum to a draft and publishes it. CI verifies the immutable release and exact asset set. GitHub also supplies source ZIP and tar.gz downloads. Never attach local builds as official release assets.
 
-Enable immutable releases under **Settings → General → Releases** and security/Dependabot alerts without automated Dependabot update PRs. Daily dependency checks run at 00:00 UTC. Rerun the version-bump workflow after a transient failure; the publisher checks the tag, resumes a matching draft, and refuses to alter a published release.
+Enable immutable releases under **Settings → General → Releases** and security/Dependabot alerts without automated Dependabot update PRs. Daily dependency checks run at 00:00 UTC. If publication fails, rerun the original version-bump workflow. It can resume a matching draft but never changes a published release. If new code merges instead, increase the version again. See `mise run test:release` for the local safety tests.
 
 For installations, prefer `mise use -g github:jeremyhiggs/worktree-launcher@VERSION`; manual verified downloads are supported without mise. Registration is a separate command using the current executable: `worktree-launcher register herdr|rex|rex-server`. It validates proposed configuration, preserves unrelated settings, is idempotent, and reloads the application where supported. Repeat registration after any version upgrade. The embedded agent guide is `worktree-launcher --skill`.
 

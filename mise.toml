@@ -93,6 +93,30 @@ run = "./scripts/package.sh"
 description = "Verify package checksums and extracted installers"
 run = "node scripts/test-package.mjs"
 
+[tasks."release:detect"]
+description = "Detect a strict package.json version increase"
+run = "node scripts/release-plan.mjs"
+
+[tasks."release:check-notes"]
+description = "Require nonempty release notes from Changelog Reader"
+run = "node scripts/release-plan.mjs notes"
+
+[tasks."release:verify-artifacts"]
+description = "Verify and combine the four native package artifacts"
+run = "bash scripts/publish-release.sh artifacts"
+
+[tasks."release:prepare"]
+description = "Verify artifacts and release state; create the exact tag only on main pushes"
+run = "bash scripts/publish-release.sh prepare"
+
+[tasks."release:verify"]
+description = "Verify that the exact release and asset set are immutable"
+run = "bash scripts/publish-release.sh verify"
+
+[tasks."test:release"]
+description = "Test release planning and safety guards with disposable fixtures"
+run = "node --test scripts/release-plan.test.mjs scripts/publish-release.test.mjs"
+
 [tasks.lint]
 description = "Synchronize Go module files, then run lint checks"
 run = ["go mod tidy", "mise run lint:check"]

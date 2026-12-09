@@ -14,7 +14,7 @@ Keep session and UI behavior in each integration. In Rex, preserve the distincti
 - Use `mise install` from the checkout. Tool versions are locked in `mise.lock`. Use mise tasks for project commands.
 - Run `mise run lint:check` and `mise run test` for code changes. Use `mise run lint` when Go module metadata needs updating. `mise run validate` runs the full local check, audit, test, and build sequence.
 - Run `mise run typecheck:swift` with the macOS 26 SDK or newer when changing the SwiftUI panel. For integration changes, use `mise run smoke:rex` or `mise run smoke:herdr` to test against disposable checkouts and a temporary server. See [native smoke-test prerequisites](docs/development.md#run-native-smoke-tests).
-- Use `mise run package` and `mise run test:package` for installer and archive changes. Release versions come from `package.json` with matching notes in `CHANGELOG.md`. CI builds and verifies all supported platform binaries and publishes immutable releases with SHA256SUMS. Never publish a local build. See the [release procedure](docs/development.md#release).
+- Use `mise run package` and `mise run test:package` for installer and archive changes. Release versions come from `package.json` with matching notes in `CHANGELOG.md`. CI builds and verifies all supported platform binaries and publishes immutable releases with SHA256SUMS using pinned Changelog Reader and GH Release actions. Use `mise run test:release` for release guard tests. Only the original version-bump push to main can publish; rerun that workflow after failure or bump the version again for new code. Never publish a local build. See the [release procedure](docs/development.md#release).
 
 ## Distribution and registration
 

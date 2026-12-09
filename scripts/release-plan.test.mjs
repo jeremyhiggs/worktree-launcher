@@ -1,23 +1,22 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { releasePlan } from './release-plan.mjs';
+import { checkNotes, releasePlan } from './release-plan.mjs';
 
 test('release planning ignores unchanged and decreased versions', () => {
-  assert.equal(releasePlan('0.2.0', '0.2.0', ''), undefined);
-  assert.equal(releasePlan('0.10.0', '0.9.9', ''), undefined);
+  assert.equal(releasePlan('0.2.0', '0.2.0'), undefined);
+  assert.equal(releasePlan('0.10.0', '0.9.9'), undefined);
 });
 
-test('a version bump selects its exact changelog section', () => {
-  const changelog =
-    '# Changelog\n\n## 0.2.100\nOther\n\n## 0.2.10\n\n- Update.\n\n### Upgrade\nUse the installer.\n\n## 0.2.9\nOld.';
-  assert.deepEqual(releasePlan('0.2.9', '0.2.10', changelog), {
-    tag: 'v0.2.10',
-    notes: '- Update.\n\n### Upgrade\nUse the installer.',
-  });
+test('a strict version increase provides the exact version and tag', () => {
+  assert.deepEqual(releasePlan('0.2.9', '0.2.10'), { version: '0.2.10', tag: 'v0.2.10' });
+  assert.deepEqual(releasePlan('0.9.10', '1.0.0'), { version: '1.0.0', tag: 'v1.0.0' });
 });
 
-test('a version bump requires matching notes and a stable version', () => {
-  assert.throws(() => releasePlan('0.1.0', '0.2.0', '## 0.3.0\nOther'), /Missing changelog entry for 0.2.0/);
-  assert.throws(() => releasePlan('0.1.0', '0.2.0', '## 0.2.0\n\n## 0.1.0\nOld'), /Empty changelog entry for 0.2.0/);
-  assert.throws(() => releasePlan('0.1.0', '0.2.0-alpha', ''), /Expected a stable version/);
+test('release planning requires stable versions and nonempty action notes', () => {
+  assert.throws(() => releasePlan('0.1.0', '0.2.0-alpha'), /Expected a stable version/);
+  assert.throws(() => releasePlan('0.1.0-beta', '0.2.0'), /Expected a stable version/);
+  assert.throws(() => checkNotes(' \n', '0.2.0', '0.2.0'), /Empty changelog entry/);
+  assert.throws(() => checkNotes(undefined, '0.2.0', '0.2.0'), /Empty changelog entry/);
+  assert.throws(() => checkNotes('- Update.', '0.2.0', '0.2.1'), /Changelog version does not match/);
+  checkNotes('- Update.\n', '0.2.0', '0.2.0');
 });

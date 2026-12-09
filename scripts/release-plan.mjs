@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
 import { appendFileSync, readFileSync } from 'node:fs';
 
 function versionParts(version) {
@@ -8,34 +7,36 @@ function versionParts(version) {
   return version.split('.').map(BigInt);
 }
 
-export function releasePlan(before, after, changelog) {
+export function releasePlan(before, after) {
   const previous = versionParts(before);
   const next = versionParts(after);
   const change = next.findIndex((part, index) => part !== previous[index]);
   if (change === -1 || next[change] < previous[change]) return;
+  return { version: after, tag: `v${after}` };
+}
 
-  for (const section of changelog.split(/^## /m).slice(1)) {
-    const [heading, ...body] = section.split(/\r?\n/);
-    if (heading.trim() !== after) continue;
-    const notes = body.join('\n').trim();
-    assert.ok(notes, `Empty changelog entry for ${after}`);
-    return { tag: `v${after}`, notes };
-  }
-  throw new Error(`Missing changelog entry for ${after}`);
+export function checkNotes(notes, expected, actual) {
+  versionParts(expected);
+  assert.equal(actual, expected, 'Changelog version does not match release version');
+  assert.ok(notes?.trim(), 'Empty changelog entry');
 }
 
 if (import.meta.main) {
-  const before = process.env.BEFORE_SHA ?? '';
-  assert.match(before, /^[a-f0-9]{40}$/, 'Expected the GitHub push before SHA');
-  if (before !== '0'.repeat(40)) {
-    const previous = JSON.parse(execFileSync('git', ['show', `${before}:package.json`], { encoding: 'utf8' }));
-    const current = JSON.parse(readFileSync('package.json', 'utf8'));
-    const plan = releasePlan(previous.version, current.version, readFileSync('CHANGELOG.md', 'utf8'));
-    if (plan) {
-      const output = process.env.GITHUB_OUTPUT;
-      assert.ok(output, 'GITHUB_OUTPUT is required');
-      const delimiter = randomUUID();
-      appendFileSync(output, `tag=${plan.tag}\nnotes<<${delimiter}\n${plan.notes}\n${delimiter}\n`);
+  if (process.argv[2] === 'notes') {
+    checkNotes(process.env.RELEASE_NOTES, process.env.EXPECTED_VERSION, process.env.CHANGELOG_VERSION);
+  } else {
+    const before =
+      process.env.BEFORE_SHA || execFileSync('git', ['rev-parse', 'origin/main'], { encoding: 'utf8' }).trim();
+    assert.match(before, /^[a-f0-9]{40}$/, 'Expected a full base commit SHA');
+    if (before !== '0'.repeat(40)) {
+      const previous = JSON.parse(execFileSync('git', ['show', `${before}:package.json`], { encoding: 'utf8' }));
+      const current = JSON.parse(readFileSync('package.json', 'utf8'));
+      const plan = releasePlan(previous.version, current.version);
+      if (plan) {
+        const output = process.env.GITHUB_OUTPUT;
+        assert.ok(output, 'GITHUB_OUTPUT is required');
+        appendFileSync(output, `version=${plan.version}\ntag=${plan.tag}\n`);
+      }
     }
   }
 }
