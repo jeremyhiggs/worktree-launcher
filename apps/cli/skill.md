@@ -17,6 +17,83 @@ worktree-launcher new feature/example --checkout /code/project --base main --jso
 worktree-launcher open feature/example --target rex:unix:///path/to/rex.sock --checkout /code/project --json
 ```
 
+## Set up a remote Rex host
+
+If a selected Rex device reports that Worktree Launcher is unavailable or
+incompatible, check the intended host and its session first. Do not install on
+the client instead of the checkout host.
+
+```sh
+rex hosts check --json
+rex --autostart=false -S HOST ls --json
+rex --autostart=false -S HOST actions --json
+```
+
+If `worktrees_launch` and `worktrees_backend` are registered and the installed
+helper is compatible, use the existing installation. If the binary is installed
+but not registered, register that binary. Obtain authorization before installing,
+upgrading or registering on the target. Select a published release version
+(`VERSION`, preferably the version reported by the local `worktree-launcher
+--version`); verify the release exists with
+`gh release view vVERSION --repo jeremyhiggs/worktree-launcher`. Do not substitute
+an unreleased build without authorization.
+
+### Preferred: mise
+
+Run these commands on the target host, using its confirmed Rex session:
+
+```sh
+rex --autostart=false -S HOST run -s SESSION --focus=false --wait -- mise use -g github:jeremyhiggs/worktree-launcher@VERSION
+rex --autostart=false -S HOST run -s SESSION --focus=false --wait -- mise x -- worktree-launcher register rex-server
+```
+
+Use `register rex` instead only when the user wants the local graphical panel
+on that host. Supply `--project-root` only for a verified existing directory.
+If Git or Worktrunk is missing, report it; obtain authorization before installing
+those tools. Do not forward client credentials into a remote terminal.
+
+### Fallback: verified release archive
+
+If mise or release access is unavailable on the target, determine its OS and
+architecture (`uname -sm`). Download the matching release archive and
+`SHA256SUMS` on a machine with release access. Supported archives are
+`worktree-launcher-darwin-arm64.tar.gz`, `worktree-launcher-darwin-amd64.tar.gz`,
+`worktree-launcher-linux-arm64.tar.gz` and `worktree-launcher-linux-amd64.tar.gz`.
+For example, for a Linux AMD64 target:
+
+```sh
+gh release download vVERSION --repo jeremyhiggs/worktree-launcher --pattern worktree-launcher-linux-amd64.tar.gz --pattern SHA256SUMS --dir DOWNLOAD_DIR
+gh release verify-asset vVERSION DOWNLOAD_DIR/worktree-launcher-linux-amd64.tar.gz --repo jeremyhiggs/worktree-launcher
+```
+
+If `gh release verify-asset` is unavailable, verify the selected archive against
+its exact entry in `SHA256SUMS` using `sha256sum` or `shasum -a 256`. Stop if
+verification fails. Extract the archive in a temporary local directory and
+copy the extracted directory with `rex cp -r` to a stable absolute per-user
+location on the selected host. Check whether the destination exists; overwrite
+only for an authorized upgrade. Keep `libexec/` adjacent to the executable.
+Run registration using the transferred executable, for example:
+
+```sh
+rex --autostart=false -S HOST cp -s SESSION -r DOWNLOAD_DIR/worktree-launcher-linux-amd64 :REMOTE_INSTALL_PARENT/
+rex --autostart=false -S HOST run -s SESSION --focus=false --wait -- REMOTE_INSTALL_PARENT/worktree-launcher-linux-amd64/worktree-launcher register rex-server
+```
+
+Replace the placeholders with existing, verified directories. Add the extracted
+directory to the target's PATH if direct CLI access is needed. No compiler,
+custom installer or sudo is required for Worktree Launcher.
+
+After either method, verify `--version` on that host, check `worktrees_launch`
+and `worktrees_backend` in `rex --autostart=false -S HOST actions --json`, and
+check the registered helper's Git and Worktrunk readiness:
+
+```sh
+rex --autostart=false -S HOST api call client.action '{"action":"worktrees_backend","args":{"operation":"capabilities"}}'
+```
+
+Resume the original launch on the same device only after the requirements for
+that launch are met. Do not fall back to the local device.
+
 ## Herdr CLI and API
 
 Use the standalone `worktree-launcher` binary locally. It requires only

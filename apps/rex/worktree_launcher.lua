@@ -786,14 +786,14 @@ return function(config)
       end
       if not registered then
         item.detail = older and "Update launcher" or "Launcher not configured"
-        item.subtitle = "Install Worktree Launcher for Rex on this host"
+        item.subtitle = "Select for installation instructions"
         return
       end
     end
     if expired() then return nil end
     local capabilities = host_capabilities(ctx, label)
     if not capabilities or capabilities.protocol ~= 1 then
-      item.detail, item.subtitle = "Launcher not ready", "Check or update the host's launcher installation"
+      item.detail, item.subtitle = "Launcher not ready", "Select for installation instructions"
     elseif capabilities.git == false then
       item.detail, item.subtitle = "Missing Git", "Install Git on this host"
     elseif capabilities.worktrunk == false then
@@ -843,10 +843,18 @@ return function(config)
       local err
       capabilities, err = host_capabilities(ctx, remote_label)
       if not capabilities or capabilities.protocol ~= 1 then
+        local target = remote_label and "rex-server" or "rex"
         error(
           label
-            .. ": Worktree Launcher is unavailable or incompatible. Install or update it on this host. "
-            .. (err or ""),
+            .. ": Worktree Launcher is unavailable or incompatible.\n"
+            .. "Check the connection. If installation or an update is needed, run on this host:\n"
+            .. "mise use -g github:jeremyhiggs/worktree-launcher@"
+            .. (config.version or "latest")
+            .. "\nmise x -- worktree-launcher register "
+            .. target
+            .. "\nOr ask your agent to run worktree-launcher --skill on an installed device and set up this host."
+            .. " The skill includes installation without mise."
+            .. (err and ("\nDetails: " .. err) or ""),
           0
         )
       end

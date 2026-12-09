@@ -126,6 +126,7 @@ console.log(JSON.stringify({path:config,actions,diagnostics:[]}));
   assert.equal(palette.match(/-- BEGIN Worktree Launcher for Rex/g).length, 1);
   const options = (source) => JSON.parse(source.match(/rex\.json\.decode\(\[=\[(.*?)\]=\]\)/)[1]);
   assert.equal(options(palette).helper, cli);
+  assert.equal(options(palette).version, version);
   assert.equal(options(palette).headless, true);
   assert.equal(options(palette).panel_app ?? options(palette).panel, undefined);
   const module = palette.match(/dofile\(\[=\[(.*?)\]=\]\)/)[1];

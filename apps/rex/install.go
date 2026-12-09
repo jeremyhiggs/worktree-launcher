@@ -21,6 +21,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	launcher "worktree-launcher"
 	"worktree-launcher/packages/install"
 )
 
@@ -221,6 +222,7 @@ func Register(args []string, desktop bool) error {
 	}
 	options := maps.Clone(settings)
 	options["helper"], options["rex"], options["endpoint"], options["headless"] = exe, binary, server.Endpoint, true
+	options["version"] = launcher.Version()
 	if _, configured := settings["path"]; !configured {
 		if path := os.Getenv("PATH"); path != "" {
 			options["path"] = path
