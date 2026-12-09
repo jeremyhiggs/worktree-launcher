@@ -844,20 +844,22 @@ return function(config)
       capabilities, err = host_capabilities(ctx, remote_label)
       if not capabilities or capabilities.protocol ~= 1 then
         local target = remote_label and "rex-server" or "rex"
-        local tool = "github:jeremyhiggs/worktree-launcher@" .. (config.version or "latest")
+        local version = config.version
+        if type(version) ~= "string" or version == "" then version = "latest" end
+        local tool = "github:jeremyhiggs/worktree-launcher@" .. version
         error(
           label
             .. ": Worktree Launcher is unavailable or incompatible.\n"
-            .. "Check the connection. If installation or an update is needed, run on this host:\n"
+            .. 'Check the connection. To install or update, run on this host:\ncd "$HOME"\n'
             .. "mise use -g "
             .. tool
             .. "\nmise x "
             .. tool
             .. " -- worktree-launcher register "
             .. target
-            .. "\nOr ask your agent to run worktree-launcher --skill on an installed device and set up this host."
+            .. "\nOr ask your agent to run worktree-launcher --skill on an installed device to set up this host."
             .. " The skill includes installation without mise."
-            .. (err and ("\nDetails: " .. err) or ""),
+            .. (err and err ~= "" and ("\nDetails: " .. err) or ""),
           0
         )
       end

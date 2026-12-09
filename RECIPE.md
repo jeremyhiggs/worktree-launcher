@@ -73,9 +73,9 @@ The view uses `gpui-kit` and `gpui-base`, including `Input`, `Textarea`, `Popup`
 
 All repository and session operations use the standalone Go executable, `worktree-launcher`. The mod calls its `api --request <JSON>` interface through Herdr's `exec`, with the selected machine in `on`. The API covers context, discovery, directory listing, refs, remotes, fetch, programs, destinations, preparation, creation, inspection, and opening. The CLI itself operates only on its own machine.
 
-The CLI uses Git, Worktrunk's `wt`, and Herdr Core's `hc`. Worktrunk creates checkouts with project hooks disabled. The CLI starts terminals through the core, labels them with space and tab IDs, and detects matching live checkouts. The UI passes a verified core ID. Standalone CLI commands require `HC_SOCKET` or `HC_SESSION`. Neither route starts a core.
+The CLI uses Git, Worktrunk's `wt`, and Herdr Core's `hc`. Worktrunk creates checkouts with project hooks disabled. The CLI starts terminals through the core, labels them with space and tab IDs, and detects matching live checkouts. The UI passes a verified core ID. Standalone CLI commands use `--target`, `HC_SOCKET`, or `HC_SESSION`. Neither route starts a core.
 
-Before installing the mod, install the CLI on each target machine. Follow the [README](README.md) or [package guide](docs/packages.md). The repository's `mise.toml` declares the source toolchain. Building the CLI requires Go. Its installed executable needs no Go or Node runtime. The supplied mod installer requires Node 24 or newer.
+Before installing the mod, install the CLI on each target machine. Follow the [README](README.md) or [package guide](docs/packages.md). The repository's `mise.toml` declares the source toolchain. Building the CLI requires Go. Its installed executable needs no Go or Node runtime.
 
 Project-scoped mise tools apply only inside this checkout. Use the installation tasks through `mise run`. Runtime `wt` and `hc` commands must also remain available wherever the launcher runs. Personal global defaults are optional if the commands already work. Git is already available on macOS. Herdr.app and Herdr Core remain managed outside this project's mise configuration.
 

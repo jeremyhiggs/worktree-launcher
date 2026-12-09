@@ -4,12 +4,12 @@ Usage: worktree-launcher new|open BRANCH [--target TARGET] [options]
   open origin/feature/name --checkout /code/project --fetch origin --execute codex
   (no arguments, targeting Herdr) Prompt for checkout path, action, branch and program
 
-  --target TARGET   herdr:CORE, herdr:/path/to/core.sock, or rex:unix:///path/to/rex.sock[#SESSION_ID]
+  --target TARGET   herdr:SESSION, herdr:/path/to/core.sock, or rex:unix:///path/to/rex.sock[#SESSION_ID]
   --checkout PATH   Override the checkout inferred from the current directory
   --base REF        Base branch for new (default: selected checkout's branch)
   --fetch REMOTE    Fetch one configured remote before branch selection and wt
   --execute NAME    shell, claude, pi, opencode, codex or agy (default: shell)
-  --prompt TEXT     Initial message for the selected agent (requires --execute)
+  --prompt TEXT     Initial message for an interactive agent (not shell)
   --dry-run         Validate and print the plan without changing Git or sessions
   --json            Print session information as JSON
   --attach          Attach foreground stdin to the new Herdr session (without --json)
@@ -17,36 +17,24 @@ Usage: worktree-launcher new|open BRANCH [--target TARGET] [options]
   --help            Print this help without checking dependencies
   --version         Print version
 
-The launcher detects Herdr from HC_SOCKET or HC_SESSION and Rex from REX_BLOCK.
-Use --target to override detection. If neither or both contexts are set, the CLI
-asks for a target on an interactive terminal. Scripts and --json need --target
-in that case. Run on the machine with the checkout. Launches use a running server.
+Run on the checkout host with Git and Worktrunk (wt). Herdr needs a running
+core and hc; Rex needs a running server, rex CLI and registered actions.
+Context comes from HC_SOCKET/HC_SESSION (Herdr) or REX_BLOCK (Rex).
+Use --target in scripts when context is missing or ambiguous. For Rex, find
+the endpoint with rex --autostart=false whoami --json.
 
-Git operations require git and Worktrunk's wt. Herdr also needs hc on PATH.
-Rex requires its CLI and the installed Worktree Launcher actions. Get the local
-Rex endpoint from rex --autostart=false whoami --json. Append #SESSION_ID to a
-Rex target to open a tab in that session.
+New branches default to the selected checkout's branch; detached HEAD needs
+--base. Existing checkouts keep their paths. Herdr defaults to ~/.herdr/worktrees
+(HERDR_WORKTREE_ROOT overrides worktree_root in the config file). Rex defaults
+to ~/.rex/worktrees (configured at registration). Custom roots must exist.
+Worktrunk project hooks are skipped. No worktrees or branches are deleted.
+If session startup fails after creation, retry with open BRANCH.
 
-The current directory selects the checkout unless --checkout overrides it.
-New branches default to that checkout's branch, including linked worktrees.
-For a detached checkout, supply --base. Existing checkouts keep their path.
-Herdr defaults to ~/.herdr/worktrees and reads worktree_root from
-~/.config/worktree-launcher/config.json. XDG_CONFIG_HOME changes the config
-directory. HERDR_WORKTREE_ROOT overrides the file. Rex defaults to ~/.rex/worktrees
-and uses its installed Worktree Launcher settings. A custom root must already exist.
-Worktrunk owns creation. Backend calls use --no-hooks to skip Worktrunk project
-hooks. Run trusted setup manually afterwards. No files or branches are deleted.
-If terminal startup fails, the checkout is preserved; retry with open BRANCH.
-Fetch failure stops creation. Omit --fetch to use locally available refs.
-In Herdr, opening a linked checkout also ensures a shell space for its primary checkout.
-
-Dry-run checks refs, names, paths, installed programs and runtime dependencies.
-It skips fetching, worktree creation and session changes. An explicit Herdr
-target can be previewed without a running core. A Rex preview uses its server.
-With --fetch, the preview lists the planned fetch and validates current local refs.
-Fetched branches and commits can differ in a real run.
-Use --dry-run --json for a machine-readable plan. Invalid plans exit nonzero.
-The dry-run flag applies to new/open commands, not API operations.
+Dry-run uses local refs and checks dependencies without fetching, creating
+worktrees or opening sessions. An explicit Herdr target can be previewed
+without a running core; Rex needs its server. Invalid plans exit nonzero.
+With --fetch, actual refs may differ from the preview. Fetch failure stops
+creation. Use --dry-run --json for a structured plan.
 
 JSON API: worktree-launcher api --request '{"operation":"context"}'
 Successful API responses are raw JSON; failures are {"error":{"kind","message","hint"}}.

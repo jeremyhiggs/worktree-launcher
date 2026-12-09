@@ -17,7 +17,7 @@ When changing a tool version in `mise.toml`, refresh the lockfile with `mise loc
 
 Run development and installation commands through `mise run`. Project tools apply inside this checkout. An installed launcher still needs Git, `wt`, and `hc` on PATH wherever it runs. Personal global defaults are optional if these commands are already available.
 
-Mise accepts version prefixes and `latest`, but not `>=` tool-version ranges. These pins are the tested development baseline. The mod installer accepts Node 24 or newer. Herdr.app and Herdr Core remain separate installations.
+Mise accepts version prefixes and `latest`, but not `>=` tool-version ranges. These pins are the tested development baseline. Herdr.app and Herdr Core remain separate installations.
 
 Use the existing `hc` from PATH. The project does not manage a second Herdr Core installation or change its updater. Automated session tests use protocol fixtures; native checks use an explicitly selected isolated core.
 

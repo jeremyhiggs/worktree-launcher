@@ -149,7 +149,8 @@ setfenv(
     { __index = _G }
   )
 )
-chunk()({ version = "0.3.1" })
+local setup_config = { version = "0.3.1" }
+chunk()(setup_config)
 
 -- Selecting DevBox while focused on the Mac only probes local readiness;
 -- it never consults local Git paths or performs local launch operations.
@@ -402,11 +403,18 @@ ok, err = pcall(actions.worktrees_launch, ctx, {})
 assert(not ok and err:find("Remote host: devbox", 1, true))
 assert(err:find("mise use -g github:jeremyhiggs/worktree-launcher@0.3.1", 1, true))
 assert(err:find("mise x github:jeremyhiggs/worktree-launcher@0.3.1 -- worktree-launcher register rex-server", 1, true))
+assert(err:find('cd "$HOME"', 1, true))
 assert(err:find("worktree-launcher --skill", 1, true))
 assert(err:find("installation without mise", 1, true))
 assert(#requests == 1 and #queued == 0)
 assert(device_items["remote:devbox"].detail == "Launcher not configured")
 assert(device_items["remote:devbox"].subtitle == "Select for installation instructions")
+
+setup_config.version = ""
+picks, requests = { "remote:devbox" }, {}
+ok, err = pcall(actions.worktrees_launch, ctx, {})
+assert(not ok and err:find("worktree-launcher@latest", 1, true) and #queued == 0)
+setup_config.version = "0.3.1"
 
 remote_older = true
 picks, requests = {}, {}

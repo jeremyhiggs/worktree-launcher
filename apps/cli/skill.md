@@ -40,11 +40,12 @@ an unreleased build without authorization.
 
 ### Preferred: mise
 
-Run these commands on the target host, using its confirmed Rex session:
+Confirm the remote absolute home directory (REMOTE_HOME) and session. Run from
+that directory to avoid project-level mise version overrides:
 
 ```sh
-rex --autostart=false -S HOST run -s SESSION --focus=false --wait -- mise use -g github:jeremyhiggs/worktree-launcher@VERSION
-rex --autostart=false -S HOST run -s SESSION --focus=false --wait -- mise x github:jeremyhiggs/worktree-launcher@VERSION -- worktree-launcher register rex-server
+rex --autostart=false -S HOST run -s SESSION --cwd REMOTE_HOME --focus=false --wait -- mise use -g github:jeremyhiggs/worktree-launcher@VERSION
+rex --autostart=false -S HOST run -s SESSION --cwd REMOTE_HOME --focus=false --wait -- mise x github:jeremyhiggs/worktree-launcher@VERSION -- worktree-launcher register rex-server
 ```
 
 Use `register rex` instead only when the user wants the local graphical panel
@@ -66,22 +67,21 @@ gh release download vVERSION --repo jeremyhiggs/worktree-launcher --pattern work
 gh release verify-asset vVERSION DOWNLOAD_DIR/worktree-launcher-linux-amd64.tar.gz --repo jeremyhiggs/worktree-launcher
 ```
 
-If `gh release verify-asset` is unavailable, verify the selected archive against
-its exact entry in `SHA256SUMS` using `sha256sum` or `shasum -a 256`. Stop if
-verification fails. Extract the archive in a temporary local directory and
-copy the extracted directory with `rex cp -r` to a stable absolute per-user
-location on the selected host. Check whether the destination exists; overwrite
-only for an authorized upgrade. Keep `libexec/` adjacent to the executable.
-Run registration using the transferred executable, for example:
+If asset verification is unavailable, compare the archive's SHA256 digest
+with its exact entry in `SHA256SUMS`. Stop if verification fails. Extract locally.
+On the target, create a new absolute version-specific directory
+(`REMOTE_VERSION_DIR`); do not overwrite an existing installation. Keep
+`libexec/` beside the executable.
 
 ```sh
-rex --autostart=false -S HOST cp -s SESSION -r DOWNLOAD_DIR/worktree-launcher-linux-amd64 :REMOTE_INSTALL_PARENT/
-rex --autostart=false -S HOST run -s SESSION --focus=false --wait -- REMOTE_INSTALL_PARENT/worktree-launcher-linux-amd64/worktree-launcher register rex-server
+rex --autostart=false -S HOST cp -s SESSION -r DOWNLOAD_DIR/worktree-launcher-linux-amd64 :REMOTE_VERSION_DIR/
+rex --autostart=false -S HOST run -s SESSION --cwd REMOTE_HOME --focus=false --wait -- REMOTE_VERSION_DIR/worktree-launcher-linux-amd64/worktree-launcher --version
+rex --autostart=false -S HOST run -s SESSION --cwd REMOTE_HOME --focus=false --wait -- REMOTE_VERSION_DIR/worktree-launcher-linux-amd64/worktree-launcher register rex-server
 ```
 
-Replace the placeholders with existing, verified directories. Add the extracted
-directory to the target's PATH if direct CLI access is needed. No compiler,
-custom installer or sudo is required for Worktree Launcher.
+Replace placeholders with verified paths. Add the extracted directory to PATH
+if needed. Keep the previous version until verification succeeds. No compiler
+or sudo is required.
 
 After either method, verify `--version` on that host, check `worktrees_launch`
 and `worktrees_backend` in `rex --autostart=false -S HOST actions --json`, and
@@ -96,41 +96,21 @@ that launch are met. Do not fall back to the local device.
 
 ## Herdr CLI and API
 
-Use the standalone `worktree-launcher` binary locally. It requires only
-`git`, Worktrunk's `wt`, and `hc` at runtime. Use `--target herdr:SESSION`
+Run on the checkout host with `git`, `wt` and `hc`. Use `--target herdr:SESSION`
 or `--target herdr:/path/to/core.sock` to select an already running local core
-explicitly. Install Worktrunk if `wt` is missing.
+explicitly. If `wt` is missing, obtain authorization before installing it.
 
 ## Discover the running core
 
-Preserve inherited `HC_SOCKET` and `HC_SESSION` values. Verify their selected
-core with `hc server status --json` before launching.
-
-When neither variable is set, use `hc server status --json` without a selector
-for read-only discovery. If it resolves the intended running core, record its
-`core.id`. Test a candidate selector, for example:
-
-```sh
-HC_SESSION=default hc server status --json
-```
-
-Compare the returned `core.id` with the intended core's ID. When the current
-terminal address is available, also verify that `hc get <terminal> --json`
-resolves that terminal using the same selector. Do not choose `default` blindly.
-For a custom session name or socket path, verify it the same way. If no core is
-running, stop; never start or restart a core during discovery. Ask the user only
-if the intended core remains ambiguous.
-
-`core.id` is a comparison identity, not a valid `HC_SESSION` value.
-`HC_SESSION` is a session name; `HC_SOCKET` is a socket path. Do not hardcode
-device-specific paths or IDs. After verifying the running `default` core, pass
-its name via `--target`.
-
-```sh
-worktree-launcher open fix/example --target herdr:default --checkout /code/project --execute codex --json
-```
-
-`--dry-run` reports `core_checked:false` and does not verify runtime core context.
+- Preserve inherited `HC_SOCKET` and `HC_SESSION`; verify the core with
+  `hc server status --json`.
+- Without a selector, run the same read-only command. Record the intended
+  `core.id`. Verify a candidate selector (e.g. `HC_SESSION=default hc server
+  status --json`) returns that ID. If available, verify the current terminal
+  with `hc get <terminal> --json` using the same selector.
+- Use the verified session name or socket path, never the core ID as
+  `HC_SESSION`. Do not guess or hardcode device-specific values. Stop if no
+  core is running; never start or restart one. Ask if identity is ambiguous.
 
 ## Launch examples
 
@@ -142,43 +122,29 @@ worktree-launcher api --request '{"operation":"context"}'
 worktree-launcher api --request '{"operation":"project","path":"/code/project"}'
 ```
 
-`--checkout PATH` overrides the Git checkout inferred from the current directory.
-Interactive mode offers the current directory and lets the user change it.
-No environment-variable repository default is used. Linked checkouts resolve to the primary checkout for repository identity.
-Without `--base`, new branches use the selected checkout's current branch, including a linked checkout or subdirectory.
-An explicit `--base` overrides that branch. A detached checkout requires `--base`. Naming uses
-origin's repository name, root package.json name, pyproject project/Poetry name,
-then folder name. New paths use `~/.herdr/worktrees/<repository>/<branch-slug>`.
-Existing branches reuse their actual checkout path.
+- `--checkout PATH` selects a Git checkout, otherwise the current directory.
+  Linked worktrees share primary repository identity. New branches default to
+  the selected checkout's branch; use `--base` for detached HEAD or an override.
+  Existing checkouts keep their paths.
+- Names derive from origin, root package.json name, pyproject project/Poetry
+  name, then folder. Herdr defaults to `~/.herdr/worktrees/<repository>/<branch-slug>`.
+  `HERDR_WORKTREE_ROOT` overrides `worktree_root` in
+  `${XDG_CONFIG_HOME:-$HOME/.config}/worktree-launcher/config.json`.
+  Rex uses its registered root. Custom roots must be existing absolute directories.
+- `--prompt TEXT` requires an interactive agent (`claude|pi|opencode|codex|agy`).
+  API callers set `request.launch.prompt`, not additional `launch.argv` options.
+  The prompt is one literal argument, never shell code. Check `initial_prompt:true`
+  in context. Dry-run includes the prompt in argv.
+- `--fetch REMOTE` fetches only that configured remote before resolving refs.
+  Failure stops creation. API callers use fetch before prepare/create.
+- `--dry-run --json` validates refs, names, paths, programs and dependencies
+  without mutation or fetching. Plan fields include checkout, project, action,
+  branch, ref, commit, path, worktree_action (create/reuse), program, argv, fetch
+  and session_action. An explicit Herdr target needs no running core
+  (`core_checked:false`); Rex needs its server. Actual refs may change after
+  fetch. Invalid plans exit nonzero. API previews use prepare, not --dry-run.
 
-Use `--prompt TEXT` with `--execute claude|pi|opencode|codex|agy` to send an initial
-message and keep the agent interactive. It is rejected for Shell. The API uses
-`request.launch.prompt`; keep `launch.argv` as the agent command and its normal
-options, without appending the prompt yourself. Prompt text is passed as an
-argument, never evaluated as shell code. Dry-run includes it in the planned argv.
-The context response advertises `initial_prompt:true` when this feature is supported.
-
-Destination configuration is local to the target machine. Read `worktree_root`
-from `${XDG_CONFIG_HOME:-$HOME/.config}/worktree-launcher/config.json`.
-`HERDR_WORKTREE_ROOT` overrides that file; otherwise the default is
-`~/.herdr/worktrees`. A custom root must be an existing absolute directory.
-Malformed configuration fails before creation. Existing checkouts keep their paths.
-
-Use `--dry-run` with `new` or `open` to validate and print the plan without mutation.
-Add `--json` for fields including checkout, project, action, branch, ref, commit,
-path, worktree_action (create/reuse), program, argv, fetch, and session_action.
-The plan uses local refs and reports `core_checked:false`. It needs runtime
-dependencies on PATH, but no running core or HC selector. It never calls `wt`,
-`hc`, the selected program, or Git fetch. With `--fetch`, the plan lists that
-remote without contacting it; the actual run resolves refs again after fetching.
-Unknown or ambiguous refs, invalid or duplicate branch names, occupied destinations,
-unavailable checkouts, and missing programs fail with nonzero status in both modes.
-The API rejects `--dry-run`; use the read-only prepare operation for an API preview.
-
-For human commands, `--fetch REMOTE` fetches only that configured remote before
-resolving branch choices and invoking Worktrunk. Fetch failure stops creation.
-Without the flag, refs are not fetched. API callers use the existing fetch
-operation before prepare/create.
+## Herdr API
 
 The API accepts `{operation,...arguments}`. Operations: context, validateRoot
 (`config.project_root`), directories (`path`), discover (`config`), project and
@@ -202,17 +168,14 @@ core is already running. Desktop API clients pass this value as `request.core_id
 on create/open, including retries. `hc` resolves its connection using its
 environment, configuration, and defaults. The CLI compares the running core's ID
 with `request.core_id` before mutation and rejects a mismatch. Refresh context
-after a connection change. Standalone human
-commands still require `HC_SOCKET` or `HC_SESSION`.
+after a connection change. Standalone commands use `--target`, `HC_SOCKET`, or `HC_SESSION`.
 
 Creation uses `wt switch --path ... --no-cd --no-hooks --format=json`. Worktrunk
-project hooks are skipped as a backend safety default; run trusted setup manually. The canonical
-checkout's HEAD, index and files stay in place. No automatic deletion, reset,
+project hooks are skipped as a backend safety default; run trusted setup manually. The primary checkout stays unchanged. No automatic deletion, reset,
 rebase, cleanup, or clobber occurs. A failed open preserves the checkout. Inspect
 and repair partial operations manually. The CLI keeps no recovery journal.
 
-Every invocation opens a fresh terminal and tab, sharing an existing matching
-checkout's space label where possible. An explicit request.attempt permits only
+Each launch opens a fresh terminal and tab in the matching space if possible. An explicit request.attempt permits only
 that attempt's terminal to be reused for an in-window retry. Remote terminal
 addresses are ignored. There is no machine routing or automatic desktop focus.
 Opening a linked checkout first ensures a live shell space for its primary

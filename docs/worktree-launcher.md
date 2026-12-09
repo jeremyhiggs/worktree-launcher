@@ -6,11 +6,7 @@ For installation and your first worktree, start with the [Herdr guide](herdr-wor
 
 The **Project root** field defines where the launcher searches for repositories. Use an absolute path on the selected machine.
 
-**Browse…** opens a local folder chooser or lists directories on the selected remote machine. Remote browsing starts at the entered path, or the remote home when the field is empty.
-
-For a remote root, navigate through the child and parent entries. Select **Save** to use the displayed directory.
-
-The saved root stays visible. **Saving…** replaces **Save** until the save and project refresh finish. Other controls stay disabled during this operation.
+Use **Browse…** to select a local or remote directory, then **Save**. Remote browsing starts at the entered path or remote home.
 
 The launcher saves roots in `<app-home>/data/worktree-launcher-config.json`:
 
@@ -45,7 +41,7 @@ Discovery excludes ignored repositories, bare repositories, native JJ-only works
 
 Explicit CLI checkouts use the path you supply, including folders excluded from discovery.
 
-**Refresh** scans again. The launcher also refreshes when you open it. A failed or truncated scan reports an error instead of a partial project list.
+Project lists are cached per host and root for 24 hours. **Refresh** forces a new scan. A failed or truncated scan reports an error instead of a partial list.
 
 Local and fetched remote branches appear in the branch picker. Symbolic remote HEAD entries do not appear. The launcher never fetches automatically.
 
@@ -53,9 +49,7 @@ After you select a project, choose a **Git remote** and select **Fetch**. If `or
 
 Fetch updates that remote's branch refs on the selected machine. It leaves your local branch, index, files, and existing worktrees intact. Select `origin/main` as the base to use its refreshed remote tip.
 
-While **Fetching…** appears, other controls stay disabled. The branch picker refreshes afterward and preserves its selected branch if that ref remains available. A removed ref clears the selection.
-
-Fetch uses Git's configured remote refspecs and authentication. It skips automatic tag and submodule fetching. If authentication or connectivity fails, the overlay shows Git's error and allows another attempt.
+Fetch preserves a selected branch if its ref remains available. It uses Git's configured authentication and refspecs, skipping automatic tag and submodule fetching. For a failure, check the reported Git error and retry.
 
 For **Existing branch**, a checked-out local branch opens its existing folder with **Open worktree**. The launcher preserves its files, branch, and tracking settings.
 
@@ -113,25 +107,11 @@ The launcher rejects symlinks in existing worktree-store ancestors. The home dir
 
 ## Machines and agents
 
-The initial machine follows the active Herdr space. Changing machines clears the project and branch choices and displays that machine's saved root.
+All Git commands run on the selected machine; a disconnected machine never falls back to local execution. Each host needs the launcher, Git, Worktrunk and `hc` on PATH.
 
-All Git commands stay on the selected machine. A disconnected machine never falls back to local execution. Each target needs `worktree-launcher`, Git, Worktrunk (`wt`), and `hc` on PATH. The desktop routes calls to the selected machine; the CLI itself has no cross-machine execution.
+If an agent is missing from **Open with**, check its installation and Herdr's detection on that machine, then select **Refresh**. Shell remains available when agent detection fails.
 
-**Open with** offers installed Claude Code, Pi, OpenCode, Codex, and Antigravity programs and uses Herdr's launch settings when available. **Shell** remains available if detection fails.
-
-Selecting an agent shows **Initial prompt (optional)**. The CLI equivalent is `--execute codex --prompt 'Describe the task here.'`; API callers set `request.launch.prompt`. The message starts the interactive agent in the target checkout. Shell rejects initial prompts.
-
-If an agent is missing from the menu, check that Herdr can detect it on the selected machine. After installation or changes to Herdr's programs, select **Refresh**. Herdr can cache availability briefly.
-
-The launcher creates or reuses the primary project space before opening the worktree. Herdr's standard Spaces sidebar supplies grouping. The launcher needs no `spaces-grouped` mod.
-
-For an existing checkout, the launcher detects matching spaces on the selected machine through live core terminals and Git identity. It prefers a terminal’s foreground directory over its initial launch directory. An empty app-only space cannot be detected through the core.
-
-If a matching space exists, **Open worktree** adds a new tab with a fresh shell or selected agent. Otherwise, it creates a space. It leaves older tabs running.
-
-An opening retry can focus the new tab from the same attempt. A new launcher operation starts another tab.
-
-A custom sidebar controls its own presentation. Without grouping support, the worktree remains a separate space in that sidebar.
+Matching spaces use the exact checkout path and live core terminals. An empty app-only space cannot be detected. A new operation opens a fresh tab; a retry may reuse its own tab. A custom sidebar may not group worktrees under their project.
 
 ## Troubleshooting
 
@@ -189,23 +169,15 @@ You can also close and reopen the launcher to select another project. A complete
 
 Opening waits up to ten seconds for the correct checkout, selected program, and focus. A timeout preserves the worktree and offers an opening retry in the current window.
 
-The CLI validates checkout identity and creates the session. The UI waits for the exact returned terminal and focuses its pane. In-window retries share an outstanding CLI request until it settles.
-
 ## Recovery after an interrupted operation
 
 The UI records operations in `<app-home>/data/worktree-launcher-operation.json`. Each record includes its machine, repository, branch, destination, and selected program. The UI clears the record once Git creation is verified, before opening or selecting a session. The CLI stores no recovery state between invocations.
 
-Opening the UI loads projects normally. When you select **Create** or **Open worktree**, the UI inspects only saved operations that conflict with your request. A conflict means the same destination, or the same branch in the same Git repository, on the same machine. Linked checkouts share the repository identity.
+An interrupted Git operation may finish after the window closes. On the next matching request, the UI inspects records that conflict by destination or by repository and branch on the same machine. Other requests stay available.
 
-A complete checkout or an operation with no created artifacts clears only the matching record. Normal Git checks still apply. If the branch already exists, select **Existing branch** to open it. Later commits, upstream changes, and project-name changes do not make an otherwise valid checkout incomplete. Its Git repository, checkout path, and selected branch must still match.
+If Git confirms a valid checkout or no artifacts, the UI clears only the matching record. If the branch exists, select **Existing branch**. Incomplete operations preserve the checkout, branch and record for manual inspection; they never change the selected machine.
 
-An older Git command can finish after closure. New requests recheck branches and destinations, and each attempt has a unique record ID. An older attempt cannot clear a newer recovery record.
-
-An incomplete operation blocks only conflicting requests. Other repositories and unrelated worktrees remain usable, including worktrees on the same machine. Recovery never changes the selected machine. The launcher preserves the branch, checkout, and record for inspection. It never removes worktrees or branches automatically.
-
-The record persists because an interrupted Git command can still finish after its window closes. A new UI window inspects that uncertain result only for a conflicting request. Session-opening errors do not block later launches.
-
-Retry the matching request to inspect its operation. Select the original machine and install the CLI there if needed. For connection errors, reconnect and select **Refresh**. Older single-operation records remain readable and migrate on the next save without losing the original operation.
+Retry the matching request on the original machine. For connection errors, reconnect and select **Refresh**.
 
 For an incomplete operation:
 

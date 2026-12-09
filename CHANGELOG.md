@@ -2,16 +2,12 @@
 
 ## 0.3.1
 
-- Publish verified release archives for macOS and Linux (ARM64 and AMD64) with SHA256 checksums. Install the shared CLI with mise; no Go or Node installation is needed.
-- Show first-time setup steps in `worktree-launcher register --help` and `--help`, including exact registration commands and where to open the launcher.
-- Register the bundled UI with `worktree-launcher register herdr`, `worktree-launcher register rex` (native pickers and optional desktop panel), or `worktree-launcher register rex-server` (native pickers only). Repeat registration after upgrading.
-- Check desktop-panel availability before registering it in Rex; fall back to native pickers when unavailable. Report missing Git and Worktrunk on the target server.
-- Show target-host installation commands when Rex cannot reach a compatible launcher. Include agent-assisted remote installation with mise or a verified release archive in `worktree-launcher --skill`.
-- Keep the CLI free of desktop graphics dependencies. The optional Rex desktop panel is a separate executable bundled in the release archive.
-- Go back one step in the Rex launcher with **← Back** in the pickers or Escape in text-entry prompts, without restarting the workflow.
-- Cache project discovery per host and project root for 24 hours. Refresh the project list manually to pick up newly added, renamed, or removed repositories sooner.
-- Show **Fetch remote branches…** in Rex only when the repository has configured Git remotes. Local branches with commits remain available as starting points without a remote.
-- Explain that an initial commit is required when a newly initialized repository has no available branches or remotes.
+- Publish verified macOS and Linux ARM64/AMD64 archives with SHA256 checksums. Install one graphics-free CLI using mise; the optional Rex panel is bundled separately.
+- Register Herdr, Rex desktop or Rex server with `worktree-launcher register herdr|rex|rex-server`. Use `register --help` for setup and repeat registration after upgrades. Rex checks the desktop runtime and falls back to native pickers if unavailable.
+- Report missing Git and Worktrunk on Rex hosts. Show installation commands for missing or incompatible launchers; `worktree-launcher --skill` documents remote setup with mise or verified archives.
+- Return to the previous Rex picker with **← Back** or Escape in text-entry prompts.
+- Cache projects per host and root for 24 hours. Refresh manually to detect added, renamed or removed repositories sooner.
+- Offer remote fetch only when a Git remote exists. Show local branches without a remote and explain when a repository needs its first commit.
 
 ## 0.3.0
 
