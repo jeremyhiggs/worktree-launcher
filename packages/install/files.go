@@ -1,3 +1,4 @@
+// Package install manages app registration files.
 package install
 
 import (

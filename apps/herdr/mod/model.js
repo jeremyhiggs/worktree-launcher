@@ -403,7 +403,7 @@ export class WorktreeModel {
           try {
             this.onCreated?.(this.result.request);
           } catch {
-            // A notification failure must not delay opening the verified checkout.
+            // Open the verified checkout right away. Do not let a failed notice delay it.
           }
         }
         await this.openCreated(open);

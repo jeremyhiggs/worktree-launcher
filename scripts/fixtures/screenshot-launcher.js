@@ -1,4 +1,4 @@
-// Drives the real launcher in the disposable screenshot profile only.
+// Runs the real launcher in the temp screenshot profile only.
 import Launcher from './launcher.js';
 import { openCheckout } from './model.js';
 import { appHome, readTextFile, writeTextFile, nextCommand, spaces, panes, run, props, closeOverlay } from 'herdr';
@@ -18,7 +18,7 @@ export default class ScreenshotLauncher extends Launcher {
           if (this.initializing || this.model.phase !== 'editing')
             throw new Error(this.model.error || `Not ready: ${this.model.phase}`);
           const m = this.model;
-          // Manual sample scenes simulate opening the project picker.
+          // These sample scenes are manual. They act as if the project picker opened.
           if (scene !== 'current') await m.loadProjects();
           const project = scene === 'current' ? m.project : m.projects.find((item) => item.label === 'acme/sample-api');
           if (!project) throw new Error('Sample project not discovered.');

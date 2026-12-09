@@ -1,4 +1,4 @@
-// Execution stays on the selected machine. The executable never routes between hosts.
+// Work stays on the chosen machine. The binary never routes between hosts.
 async function call(exec, machine, command, operation, args = {}) {
   const options = { on: machine };
   if (operation === 'fetch' || operation === 'create') options.timeout = 600000;

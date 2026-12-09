@@ -62,7 +62,7 @@ func TestDailyProjectCache(t *testing.T) {
 	initRepo(root, "four")
 	check(root, false, "one", "three", "two")
 
-	// A cached project never bypasses live identity validation.
+	// A cached project must still pass the live identity check.
 	if err := os.Rename(filepath.Join(root, "one"), filepath.Join(root, "renamed")); err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +71,7 @@ func TestDailyProjectCache(t *testing.T) {
 	}
 	check(root, true, "four", "renamed", "three", "two")
 
-	// Corrupt caches are replaced by discovery, and roots are independent.
+	// Discovery rebuilds a corrupt cache. Each root keeps its own cache.
 	if err := os.WriteFile(cache, []byte("not JSON"), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -82,6 +82,6 @@ func TestDailyProjectCache(t *testing.T) {
 	}
 	check(other, false)
 	initRepo(other, "other")
-	check(other, false) // Empty lists are cached too.
+	check(other, false) // The cache stores empty lists too.
 	check(other, true, "other")
 }

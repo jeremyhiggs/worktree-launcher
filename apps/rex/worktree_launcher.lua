@@ -46,7 +46,7 @@ local function terminal_palette(ctx)
     args = { format = "vt", extra_palette = true, max_bytes = 2048 },
   })
   if not result or not result.content then return nil end
-  -- Rex serializes ANSI colors before the screen. Forward only color values.
+  -- Rex writes ANSI codes before they hit the screen. Pass only color values.
   local names = { ["0"] = "dark", ["4"] = "accent", ["7"] = "light", ["15"] = "bright" }
   local palette = {}
   for index, r, g, b in result.content:gmatch("\27%]4;(%d+);rgb:(%x%x)/(%x%x)/(%x%x)") do
@@ -270,9 +270,9 @@ return function(config)
         written, err = scan:write(payload)
         scan:close_stdin()
         if written then
-          -- Cached discovery normally completes before the loading picker is needed.
+          -- A cached scan often ends before the app needs the loading picker.
           local result, wait_err = scan:wait(0.1)
-          -- Show feedback once. Reopening a timed picker repeatedly toggles the iOS keyboard.
+          -- Show feedback once. Do not open a timed picker again. That toggles the iOS keyboard each time.
           if not result and wait_err == "timeout" then
             local id, reason, detail = next_project_picker({
               title = launcher_title,
@@ -636,8 +636,8 @@ return function(config)
   end
 
   -- Detached Rex CLI calls use the target's own endpoint and existing finish
-  -- action. Keep their receipts on that server so a relay reply can be retried
-  -- without creating a second worktree or tab.
+  -- action. Keep their receipts on that server. Then a relay can retry a reply
+  -- without making a second worktree or tab.
   local launch_jobs = {}
   local function launch_job(operation, input, parameters)
     local now = os.time()
@@ -681,8 +681,9 @@ return function(config)
     return job.receipt
   end
 
-  -- This action runs on the selected server, not on the desktop rendering the picker.
-  -- Never accept a caller's installation paths, executable or environment.
+  -- This action runs on the chosen server. It does not run on the desktop that
+  -- draws the picker. Never accept install paths, a binary, or env vars from
+  -- the caller.
   local function backend_request(ctx, parameters)
     if ctx.server then error("The launcher backend must run on its own Rex server.", 0) end
     local server = checked(rex.call("server.status", {}))
@@ -734,8 +735,8 @@ return function(config)
       local result, err = call_remote(label, "client.action", { action = "worktrees_backend", args = parameters })
       return result and result.result, err
     end
-    -- When the focused session is remote, Rex's implicit API calls target it.
-    -- Use the installer's verified local endpoint instead of that context.
+    -- If the focused session is remote, default Rex API calls go there.
+    -- Do not use that host. Use the verified local endpoint from the installer.
     local argv, opts = backend_command(parameters)
     if not argv then return nil, opts end
     local result, err = rex.exec(argv, opts)
@@ -984,7 +985,7 @@ return function(config)
         end
         return ref_step(backend.query, project, current_ref, fixed_intent, refs, select_ref)
       end
-      -- On one device, no device screen was shown, so checkout is the root.
+      -- With one device, the launcher skips the device screen, so checkout is the root.
       return checkout_step(ctx, backend, select_project), not picking
     end
     return run_steps(choose_device)
@@ -1111,8 +1112,8 @@ return function(config)
         palette = terminal_palette(ctx),
       }))
       if config.panel_app then
-        -- Launch Services activates the bundle. A detached executable can ask
-        -- for activation, but macOS can leave the existing app in front.
+        -- Launch Services brings the bundle to the front. A detached process
+        -- can ask for focus, but macOS can leave the current app in front.
         local result = checked(rex.exec({
           "/usr/bin/open",
           "-n",

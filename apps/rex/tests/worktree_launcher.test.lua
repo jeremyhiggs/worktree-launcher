@@ -1,5 +1,5 @@
--- Test the palette's host dispatch without a desktop client. The native smoke
--- separately exercises the backend through two real Rex servers.
+-- Test palette host dispatch with no desktop client. The native smoke test
+-- checks the backend on its own through two real Rex servers.
 local actions, picks, requests, queued = {}, {}, {}, {}
 local remote_project = { id = "remote-project", path = "/remote/project", label = "project" }
 local ref = { ref = "refs/heads/main", label = "main" }
@@ -152,8 +152,8 @@ setfenv(
 local setup_config = { version = "0.3.1" }
 chunk()(setup_config)
 
--- Selecting DevBox while focused on the Mac only probes local readiness;
--- it never consults local Git paths or performs local launch operations.
+-- Picking DevBox with focus on the Mac only checks local readiness. It never
+-- reads local Git paths or runs local launch steps.
 picks = { "remote:devbox", "browse", remote_project.id, ref.ref, "existing", "shell", "open" }
 assert(actions.worktrees_launch(ctx, {}) == opened)
 assert(#picks == 0 and #queued == 1)
@@ -166,7 +166,7 @@ assert(device_items["remote:devbox"].detail == "Ready" and device_items["remote:
 assert(requests[1].operation == "capabilities" and requests[2].operation == "capabilities")
 assert(confirmation_title == "Confirm worktree launch on Remote host: devbox")
 
--- Browsing reads the selected server's daily cache; explicit refresh bypasses it.
+-- Browsing reads the chosen server's daily cache. A manual refresh skips it.
 local function discovery_request()
   for _, request in ipairs(requests) do
     if request.operation == "discover" then return request end
@@ -207,15 +207,15 @@ assert(not picker_items["Worktree Launcher: Choose checkout"].fetch_current, "fe
 assert(picker_items["Choose branch or starting point"][ref.ref])
 assert(not picker_items["Choose branch or starting point"].fetch, "fetch offered without remotes")
 
--- Before the initial commit, symbolic HEAD still names main but there are
--- no usable refs; explain why instead of offering an impossible fetch.
+-- Before the first commit, symbolic `HEAD` still names `main`, with no valid
+-- refs yet. Explain why instead of offering a fetch that cannot work.
 remote_refs = {}
 picks, picker_items = { "remote:devbox", "current" }, {}
 local empty_ok, empty_error = pcall(actions.worktrees_create, ctx, {})
 assert(not empty_ok and empty_error:find("initial commit", 1, true))
 remote_refs = { ref }
 
--- Configured remotes retain both fetch routes.
+-- Configured remotes keep both fetch routes.
 remote_remotes = { { name = "upstream", label = "upstream" } }
 picks, picker_items =
   { "remote:devbox", "fetch_current", "upstream", "fetch", "upstream", ref.ref, "existing", "shell", "open" }, {}
@@ -224,8 +224,8 @@ assert(picker_items["Worktree Launcher: Choose checkout"].fetch_current)
 assert(picker_items["Choose branch or starting point"].fetch)
 remote_remotes = {}
 
--- Returning through confirmation, program, intent and branch choices reopens
--- each previous screen and keeps the original project list without rescanning.
+-- Going back through confirm, program, intent, and branch steps reopens each
+-- past screen. It keeps the first project list and skips a new scan.
 local function operations(operation)
   local matches = {}
   for _, request in ipairs(requests) do
@@ -277,8 +277,8 @@ assert(actions.worktrees_launch(ctx, {}) == opened)
 assert(#operations("discover") == 1 and #operations("finish") == 1)
 assert(#operations("capabilities") >= 4)
 
--- Returning to a remote picker never automatically fetches again; cancelling
--- a branch-level fetch returns to the branch choices without side effects.
+-- Going back to a remote picker never fetches again on its own. Cancelling
+-- a branch fetch goes back to the branch list with no side effects.
 remote_remotes = { { name = "upstream", label = "upstream" } }
 picks, requests, queued =
   {
@@ -299,8 +299,8 @@ assert(actions.worktrees_launch(ctx, {}) == opened)
 assert(#operations("fetch") == 1 and #operations("finish") == 1)
 remote_remotes = {}
 
--- Text-entry steps use Escape to go back. Reopening a previously submitted
--- name/prompt restores its value, while a changed name is planned again.
+-- Text-entry steps use Escape to go back. Reopening a submitted name or prompt
+-- restores its value. A changed name builds a new plan.
 remote_programs = { shell_program, { key = "codex", name = "Codex", installed = true } }
 picks, requests, queued, input_options =
   {
@@ -332,15 +332,15 @@ assert(input_options[3].title == "New branch name" and input_options[3].value ==
 assert(input_options[6].title == "Initial prompt (optional)" and input_options[6].value == "first prompt")
 assert(operations("finish")[1].input.launch.prompt == "changed prompt")
 
--- Cancelling text entry when opening a tab in the focused checkout returns to
--- its program picker instead of opening a stale agent prompt.
+-- Cancelling text entry for a new tab in the focused checkout goes back to
+-- its program picker. It never opens a stale agent prompt.
 picks, requests, queued = { "codex", false, "shell" }, {}, {}
 assert(actions.worktrees_new_tab(ctx, {}) == opened)
 assert(#operations("finish") == 1 and operations("finish")[1].input.launch.key == "shell")
 remote_programs = { shell_program }
 
--- Missing Git is shown before selection and blocks launching; missing Worktrunk
--- still permits reusing an existing checkout, but not creating a new one.
+-- The picker shows missing Git before you pick and blocks launch. Missing
+-- Worktrunk still lets you reuse an existing checkout, but blocks new ones.
 ctx.server, ctx.session_id, ctx.block_id = nil, nil, nil
 remote_capabilities.git = false
 picks, requests, queued = { "remote:devbox" }, {}, {}
@@ -374,7 +374,7 @@ assert(device_items["remote:devbox"].detail == "Ready" and not ok and err:find("
 assert(#queued == 0)
 remote_capabilities.git = true
 
--- A reconnected host must not replace the previously displayed instance.
+-- A host that reconnects must not replace the instance on screen.
 picks, requests, queued = { "remote:devbox" }, {}, {}
 on_device_pick = function() remote_capabilities.instance_id = "replacement" end
 ok, err = pcall(actions.worktrees_launch, ctx, {})
@@ -382,8 +382,8 @@ on_device_pick = nil
 assert(not ok and err:find("host changed", 1, true) and #requests == 2 and #queued == 0)
 remote_capabilities.instance_id = "instance"
 
--- One slow relay consumes the probe budget; remaining hosts still appear and
--- can be selected, but must not be probed while building the picker.
+-- One slow relay uses up the probe budget. Other hosts still show up so
+-- you can pick them, but the picker must not probe them as it builds.
 slow_keymap, extra_host = true, true
 picks, requests, queued = {}, {}, {}
 assert(actions.worktrees_launch(ctx, {}) == nil)
@@ -391,7 +391,8 @@ assert(device_items["remote:devbox"].detail == "Not checked" and device_items["r
 assert(#requests == 0 and #queued == 0)
 slow_keymap, extra_host = false, false
 
--- Cancelling the host picker only runs read-only readiness probes.
+-- If you cancel the host picker, it only checks readiness. Those probes
+-- stay read-only.
 requests, queued = {}, {}
 assert(actions.worktrees_launch(ctx, {}) == nil)
 assert(#requests == 1 and requests[1].operation == "capabilities" and #queued == 0)
@@ -428,8 +429,8 @@ assert(actions.worktrees_launch(ctx, {}) == nil)
 assert(device_items["remote:devbox"].detail == "Launcher not ready")
 remote_available, remote_helper_ready = false, true
 
--- Choosing the local device while a remote terminal is focused uses the
--- installer's local endpoint, not the focused terminal's API connection.
+-- A remote terminal may hold focus. Pick the local device, and it must use
+-- the installer's local endpoint. It must not use the remote API link.
 local local_project = { id = "local-project", path = "/local/project", label = "project" }
 local local_plan = { path = "/local/worktrees/main", name = "main", project = local_project, reuse = true }
 local local_opened = { session_id = "local-session", window_id = "local-window" }
@@ -492,8 +493,8 @@ exec_handler = function() error("local-only picker started an unnecessary helper
 picks, queued = {}, {}
 assert(actions.worktrees_launch(ctx, {}) == nil)
 
--- A warm local discovery finishes during the short wait without opening the
--- one-second loading picker; both local source options reach the helper.
+-- A warm local scan ends in the short wait, so the one-second loading picker
+-- never opens. Both local source options reach the helper.
 local local_scans = {}
 local proxy_exec = setmetatable({
   start = function(argv, options)
@@ -556,8 +557,8 @@ assert(actions.worktrees_backend({ origin = "api" }, {
   host_id = "local-id",
   instance_id = "local-instance",
 })[1] == ref)
--- The desktop panel is a separate executable. Palette-only installations
--- must never try to launch the CLI as a graphical application.
+-- The desktop panel is its own program. A palette-only setup must never try
+-- to launch the CLI as a desktop app.
 mock_rex.session.view = function() return nil end
 getfenv(chunk).os.getenv = function(key)
   if key == "DISPLAY" then return ":0" end

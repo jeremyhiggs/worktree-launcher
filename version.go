@@ -1,3 +1,4 @@
+// Package launcher exposes the CLI version.
 package launcher
 
 import (

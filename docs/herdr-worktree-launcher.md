@@ -20,7 +20,7 @@ Open **Worktree Launcher: Launch Panel…** from Herdr's command palette (**⌘�
 herdr-app do mod.open --name worktree-launcher
 ```
 
-Registration preserves settings and keybindings. Avoid editing them during registration. If **⌘⇧G** is occupied, add `--no-shortcut`. See the [package guide](packages.md) for manual installation.
+Registering keeps your settings and key bindings. Do not edit them while it runs. If another action uses **⌘⇧G**, add `--no-shortcut`. See the [package guide](packages.md) to install by hand.
 
 ![Herdr command palette filtered to Worktree Launcher](screenshots/herdr/herdr-command-palette.png)
 
@@ -42,7 +42,7 @@ Registration preserves settings and keybindings. Avoid editing them during regis
 3. If present, remove the old `"cmd-shift-g": "mod.open:worktree-launcher"` entry to replace the default shortcut.
 4. Save the file, then press your new shortcut.
 
-Herdr applies keybinding changes immediately. No restart is necessary. If you set `HERDR_APP_HOME`, edit `keys.json` in that directory instead.
+Herdr picks up key binding changes right away. You do not need to restart. If you set `HERDR_APP_HOME`, edit `keys.json` in that folder instead.
 
 Key names use `cmd`, `ctrl`, `alt` (Option), and `shift`, joined with hyphens. Bindings in `terminal` or `layout:<name>` override the same combination in `global`.
 
@@ -74,9 +74,9 @@ Without arguments, the Herdr CLI prompts for checkout, branch and program.
 - `--prompt 'Describe the task'` passes one literal initial message to an interactive agent, not Shell.
 - `--attach` enters the new terminal. Otherwise, use the printed `hc attach` command. `--json` returns checkout and session IDs.
 
-Use `--dry-run` to preview the destination, commit, program and session action without mutation. It checks local refs and dependencies, but does not fetch or require a running core when targeting Herdr explicitly. A real run can still fail. Unknown refs, conflicting names, occupied destinations or missing dependencies stop the launch.
+Use `--dry-run` to preview the target path, commit, program, and session action with no changes. It checks local refs and needed tools. It does not fetch. When you target Herdr directly, it does not need a running core. A real run can still fail. Unknown refs, name clashes, paths in use, or missing tools stop the launch.
 
-Use `--help` for flags and `--skill` for agent instructions. Worktrunk project hooks are skipped. Run trusted setup manually. If session startup fails after Git succeeds, retry with `open`.
+Use `--help` for flags and `--skill` for agent instructions. The launcher skips Worktrunk project hooks. Run trusted setup by hand. If session startup fails after Git works, retry with `open`.
 
 ## Create your first worktree
 
@@ -92,7 +92,7 @@ Use `--help` for flags and `--skill` for agent instructions. Worktrunk project h
 
 The launcher preselects the project and branch from the focused terminal's live directory, including linked worktrees. A detached checkout leaves the base blank. You can change the suggestions.
 
-With a saved project root, the checkout must be inside it and pass discovery exclusions. The full project list loads when you open the picker; otherwise it loads for manual selection. Lists are cached per host and root for 24 hours. Select **Refresh** to rescan.
+With a saved project root, the checkout must be inside it and pass discovery exclusions. The full project list loads when you open the picker. If not, it loads when you pick a project by hand. The launcher caches lists per host and root for 24 hours. Select **Refresh** to rescan.
 
 ![Current worktree supplies project and base branch](screenshots/herdr/current-space.png)
 
@@ -106,7 +106,7 @@ Choose **Existing branch** and select a local or fetched remote branch. Existing
 
 Choose a **Git remote** and select **Fetch**. The default is `origin`, or the first available remote. Repositories without remotes disable fetch. Fetching updates branch refs without pulling or merging into the current checkout. Choose `origin/main` for the refreshed remote tip, or local `main` for its local commit.
 
-![Fetch reveals a previously server-only branch](screenshots/herdr/fetch-remote.png)
+![Fetch reveals a branch that was only on the server](screenshots/herdr/fetch-remote.png)
 
 ### Start a fresh tab
 
@@ -116,7 +116,7 @@ Choose a **Git remote** and select **Fetch**. The default is `origin`, or the fi
 
 ### Open a coding agent
 
-**Open with** lists Shell and available Claude Code, Pi, OpenCode, Codex and Antigravity programs. The UI uses Herdr's launch settings. Custom commands retain their options; the stock Codex command uses `codex --no-daemon`.
+**Open with** lists Shell plus any installed Claude Code, Pi, OpenCode, Codex, and Antigravity tools. The UI uses Herdr's launch settings. Custom commands keep their options. The stock Codex command runs `codex --no-daemon`.
 
 ![Available programs](screenshots/herdr/open-with.png)
 
@@ -126,7 +126,7 @@ Select an agent to enter an optional **Initial prompt**. Enter adds a line; ⌘E
 
 ### Find the result
 
-The worktree opens in a Herdr space. The standard sidebar groups it under the primary project; if needed, the launcher creates a shell space for the primary checkout. No grouping mod is required.
+The worktree opens in a Herdr space. The standard sidebar groups it under the primary project. If needed, the launcher creates a shell space for the primary checkout. You do not need a grouping mod.
 
 ![Worktree grouped beneath its primary project](screenshots/herdr/worktree-opened.png)
 
@@ -134,21 +134,21 @@ New worktrees default to `~/.herdr/worktrees/<repository-name>/<branch-slug>`. S
 
 ## Work on a remote machine
 
-Add the machine in Herdr, install the matching launcher binary and dependencies there, then select that machine in the launcher. Browse or enter an absolute remote project root and save it. Roots are saved separately per machine. All discovery, Git operations and agent launches run on the selected host.
+Add the machine in Herdr and install the matching launcher binary and dependencies there. Then select that machine in the launcher. Browse or enter an absolute remote project root and save it. Each machine keeps its own saved root. All project scans, Git tasks, and agent launches run on the selected host.
 
 ## Keyboard controls
 
-| Key | Action |
-| --- | --- |
-| ⌘⇧G (default) | Open the launcher |
-| ↑ / ↓ | Move through an open choice list |
-| Enter | Select an open choice, or create/open when the form is ready |
-| Enter in Project root | Save the root |
-| Enter in Initial prompt | Add a new line (⌘Enter creates/opens) |
-| Enter on Fetch / ⌘Enter in Git remote | Fetch the selected remote |
-| ⌘Enter | Create/open directly, or save when Project root has focus |
-| Tab / Shift+Tab | Move between controls |
-| Esc | Close the launcher when no operation is in progress |
+| Key                                   | Action                                                       |
+| ------------------------------------- | ------------------------------------------------------------ |
+| ⌘⇧G (default)                         | Open the launcher                                            |
+| ↑ / ↓                                 | Move through an open choice list                             |
+| Enter                                 | Select an open choice, or create/open when the form is ready |
+| Enter in Project root                 | Save the root                                                |
+| Enter in Initial prompt               | Add a new line (⌘Enter creates/opens)                        |
+| Enter on Fetch / ⌘Enter in Git remote | Fetch the selected remote                                    |
+| ⌘Enter                                | Create/open directly, or save when Project root has focus    |
+| Tab / Shift+Tab                       | Move between controls                                        |
+| Esc                                   | Close the launcher when no operation is in progress          |
 
 Herdr shows a success toast after creating a worktree. Reopening a worktree adds a tab without another creation toast.
 
@@ -156,7 +156,7 @@ The UI follows Herdr's light or dark theme, including system appearance when Her
 
 ## Update
 
-Install the new version with mise, then repeat registration:
+Install the new version with mise. Then register it again:
 
 ```sh
 cd "$HOME"
@@ -170,14 +170,14 @@ Updates preserve saved roots and recovery records. Installation does not restart
 
 ## Need help?
 
-- **CLI unavailable:** install the matching version and Worktrunk on the selected machine. On the local desktop, rerun registration after upgrading; on remote machines, put the CLI on PATH.
-- **Missing Herdr context in the CLI:** enter `herdr:SESSION` or `herdr:/path/to/core.sock` when prompted, or pass the same value with `--target`. The desktop launcher supplies its verified core ID automatically. If the desktop core connection changes, select **Refresh**.
-- **No projects:** check the selected machine and root, then select **Refresh**.
-- **Cannot read a local folder:** check Herdr's permissions in System Settings → Privacy & Security → Files and Folders.
-- **Git succeeded but the space did not open:** select **Open created worktree** to retry without creating another checkout.
+- If the launcher cannot find the CLI, install the matching version and Worktrunk on that host. On the local desktop, register it again after you upgrade. On remote hosts, put the CLI on `PATH`.
+- If the CLI lacks Herdr context, enter `herdr:SESSION` or `herdr:/path/to/core.sock` at the prompt, or pass that value with `--target`. The desktop launcher sends its verified core ID on its own. If the desktop core connection changes, select **Refresh**.
+- If no projects show up, check the selected machine and root, then select **Refresh**.
+- If Herdr fails to read a local folder, check its access. Go to System Settings → Privacy & Security → Files and Folders. Make sure Herdr has access there.
+- If Git worked but the space did not open, select **Open created worktree**. This tries again without making a new checkout.
 
 The next launcher run starts fresh after verified creation. An uncertain Git outcome blocks conflicting operations on the same machine. A conflict means the same destination, or the same branch in the same repository.
 
-The launcher preserves failed checkouts for inspection. It never deletes worktrees or branches automatically.
+The launcher keeps failed checkouts so you can inspect them. It never deletes worktrees or branches on its own.
 
-See [settings and troubleshooting](worktree-launcher.md) for manual installation, recovery, and removal.
+Read [settings and troubleshooting](worktree-launcher.md) to install by hand. That page also shows how to recover or remove the tool.

@@ -12,7 +12,7 @@ mise use -g github:jeremyhiggs/worktree-launcher@0.3.1
 mise x -- worktree-launcher register herdr
 ```
 
-Registration requires `herdr-app`, preserves settings and adds **⌘⇧G** unless already occupied. Add `--no-shortcut` to keep a custom binding. Avoid editing settings during registration. Repeat registration after each upgrade.
+To register, you need `herdr-app`. This step keeps your settings and adds **⌘⇧G** if that key is free. Pass `--no-shortcut` to keep your own shortcut. Do not edit settings while it runs. Register again after each upgrade.
 
 Each checkout host needs Git, Worktrunk (`wt`), and a running Herdr Core (`hc`). If needed, install Worktrunk with `mise use -g worktrunk@latest`. Remote hosts need the CLI, not the mod.
 
@@ -32,13 +32,13 @@ The launcher preselects the project and branch from the active terminal when pos
 4. For a new branch, enter its name.
 5. Select Shell or an agent in **Open with**, check the destination and launch.
 
-Roots are saved separately per machine. The project list loads when needed and is cached for 24 hours. Select **Refresh** to rescan.
+Each machine saves its own roots. The project list loads when you need it and stays in cache for 24 hours. Select **Refresh** to rescan.
 
-The UI uses the selected running core automatically. Standalone commands require `--target herdr:SESSION`, `HC_SOCKET`, or `HC_SESSION`.
+The UI uses your chosen running core on its own. Commands outside the UI need `--target herdr:SESSION`, `HC_SOCKET`, or `HC_SESSION`.
 
 ## Branches and programs
 
-Select a **Git remote** and **Fetch** to refresh its refs. The launcher never fetches automatically; repositories without remotes disable fetch. Fetch preserves uncommitted work. Select `origin/main` for the remote tip or `main` for the local commit.
+Pick a **Git remote** and **Fetch** to update its refs. The launcher never fetches on its own. Repos with no remotes disable fetch. Fetch keeps uncommitted work. Pick `origin/main` for the remote tip or `main` for the local commit.
 
 Existing checkouts open unchanged in a fresh tab, or a new space. Opening a fetched remote branch creates a tracking branch; new branches have no upstream. The standard Herdr sidebar groups worktrees under their primary project.
 
@@ -46,28 +46,28 @@ Existing checkouts open unchanged in a fresh tab, or a new space. Opening a fetc
 
 ## Controls
 
-| Key | Action |
-| --- | --- |
-| ↑ / ↓ | Move through an open choice list |
-| Enter | Select a choice, or create/open when the form is ready |
-| Enter in Project root | Save the root |
-| Enter in Initial prompt | Add a new line (⌘Enter creates/opens) |
-| Enter on Fetch / ⌘Enter in Git remote | Fetch the selected remote |
-| ⌘Enter | Create/open directly, or save when Project root has focus |
-| Tab / Shift+Tab | Move between controls |
-| Esc | Close when no operation is in progress |
+| Key                                   | Action                                                    |
+| ------------------------------------- | --------------------------------------------------------- |
+| ↑ / ↓                                 | Move through an open choice list                          |
+| Enter                                 | Select a choice, or create/open when the form is ready    |
+| Enter in Project root                 | Save the root                                             |
+| Enter in Initial prompt               | Add a new line (⌘Enter creates/opens)                     |
+| Enter on Fetch / ⌘Enter in Git remote | Fetch the selected remote                                 |
+| ⌘Enter                                | Create/open directly, or save when Project root has focus |
+| Tab / Shift+Tab                       | Move between controls                                     |
+| Esc                                   | Close when no operation is in progress                    |
 
 ## Paths and settings
 
 Worktrees go to `~/.herdr/worktrees/<repository-name>/<branch-slug>` on the selected machine. The repository name comes from `origin`.
 
-To change the worktree root, create `~/.config/worktree-launcher/config.json` on that machine with `{"worktree_root":"/absolute/worktrees"}`. If `XDG_CONFIG_HOME` is set, use its `worktree-launcher/config.json` instead. If the new path is absent, the launcher still reads an existing `herdr-worktree-launcher/config.json`. The custom root must be an existing directory. `HERDR_WORKTREE_ROOT` overrides the file. Existing checkouts keep their folders.
+To change the worktree root, create `~/.config/worktree-launcher/config.json` on that machine with `{"worktree_root":"/absolute/worktrees"}`. If you set `XDG_CONFIG_HOME`, use its `worktree-launcher/config.json` instead. If the new path is absent, the launcher still reads an existing `herdr-worktree-launcher/config.json`. The custom root must be an existing directory. `HERDR_WORKTREE_ROOT` overrides the file. Existing checkouts keep their folders.
 
-Without an origin, the launcher checks the selected project's root `package.json` name, then `pyproject.toml` names under `[project]` or `[tool.poetry]`. An npm scope is removed. Missing or unusable names fall back to the selected project folder.
+With no origin, the launcher checks the root `package.json` name in the chosen project. Next, it checks `pyproject.toml` names under `[project]` or `[tool.poetry]`. It strips any npm scope. Missing or invalid names fall back to the project folder.
 
 For a layout such as `sample-api/main`, checkouts named `main`, `master`, or `trunk` use the enclosing `sample-api` folder. That folder must be inside the configured project root. Ordinary checkouts keep their folder names.
 
-For example, branch `feature/search` in `sample-api` uses `~/.herdr/worktrees/sample-api/feature-search`. An occupied destination stops creation. Existing worktrees keep their paths.
+For example, branch `feature/search` in `sample-api` uses `~/.herdr/worktrees/sample-api/feature-search`. If that path exists, the launcher stops and makes no new worktree. Existing worktrees keep their paths.
 
 Roots live in `<app-home>/data/worktree-launcher-config.json`:
 
@@ -82,19 +82,19 @@ Roots live in `<app-home>/data/worktree-launcher-config.json`:
 
 Paths must be absolute. The launcher does not expand `~` or environment variables in this file. Old `mods/worktree-launcher/config.json` settings migrate on save or installation.
 
-Discovery excludes ignored repositories, build directories, bare repositories, native JJ-only workspaces, and duplicate linked worktrees.
+The scan skips ignored repos, build folders, and bare repos. It does not list native JJ-only workspaces. It skips duplicate linked worktrees too.
 
 ## Troubleshooting and recovery
 
 If projects are missing, check the machine and root, then select **Refresh**. For local folder-access errors, check Herdr's Files and Folders permissions in macOS System Settings.
 
-If Git succeeds but app opening fails, select **Open created worktree**. This retries opening without repeating Git creation.
+If Git works but the app fails to open, pick **Open created worktree**. This tries again and does not run Git a second time.
 
 An interrupted Git operation may finish after the window closes. The UI stores records in `<app-home>/data/worktree-launcher-operation.json`. The app home defaults to `~/.config/herdr-app` or `HERDR_APP_HOME`.
 
-On retry, it inspects only records that match the machine and destination, or the machine, repository and branch. A verified checkout or no artifacts clears the matching record. Incomplete operations block only conflicting requests.
+On retry, it checks only matching records. A record matches on the machine and target path, or on the machine, repo, and branch. It clears the record when it finds a valid checkout or no artifacts. Unfinished runs block only requests that clash.
 
-For an incomplete operation:
+When a run does not finish:
 
 1. Wait for the original Git operation to finish.
 2. On the reported machine, inspect the project with `git worktree list --porcelain` and `git branch -vv`.
@@ -109,7 +109,7 @@ The launcher never removes branches or worktrees automatically. Closing the wind
 
 ## Remove
 
-Resolve pending operations first. Back up any legacy `mods/worktree-launcher/config.json`, then remove the installed mod directory and its shortcut.
+Finish or clear any pending runs first. Back up any old `mods/worktree-launcher/config.json` file. Then remove the installed mod folder and its shortcut.
 
 Settings under `data/`, Git worktrees, branches, and Herdr spaces remain.
 

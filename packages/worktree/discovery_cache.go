@@ -39,7 +39,7 @@ func CachedDiscover(root string, refresh bool) ([]Project, error) {
 	}
 	projects, err := Discover(root)
 	if err == nil && cacheErr == nil {
-		// Discovery is still useful on a host with an unwritable cache directory.
+		// Discovery still works when a host cannot write to the cache dir.
 		saveProjectCache(path, projects)
 	}
 	return projects, err

@@ -168,7 +168,7 @@ try {
   );
   assert.match(registered, /Git: available/);
   assert.match(registered, /Worktrunk \(wt\): available/);
-  // The worker must use the installed executable path even without the installer's PATH.
+  // The worker must use the installed binary path. It must still work without the installer's `PATH`.
   const registration = await readFile(remoteConfig, 'utf8');
   assert.ok(registration.includes(remoteRex));
   assert.match(registration, /"headless":true/);

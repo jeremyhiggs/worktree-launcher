@@ -36,5 +36,5 @@ without a running core; Rex needs its server. Invalid plans exit nonzero.
 With --fetch, actual refs may differ from the preview. Fetch failure stops
 creation. Use --dry-run --json for a structured plan.
 
-JSON API: worktree-launcher api --request '{"operation":"context"}'
-Successful API responses are raw JSON; failures are {"error":{"kind","message","hint"}}.
+Run worktree-launcher api --request '{"operation":"context"}' to call the JSON API.
+Successful API responses return raw JSON. Failures return {"error":{"kind","message","hint"}}.

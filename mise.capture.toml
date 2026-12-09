@@ -1,5 +1,5 @@
 # Palette capture needs a logged-in macOS desktop and a signed Peekaboo.app Bridge.
-# This environment is loaded by capture tasks and is never loaded by CI.
+# Capture tasks load this env file. CI never loads it.
 [tool_config]
 locked = true
 

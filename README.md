@@ -11,7 +11,7 @@ cd "$HOME"
 mise use -g github:jeremyhiggs/worktree-launcher@0.3.1
 ```
 
-Git is required. To create worktrees, install [Worktrunk](https://worktrunk.dev/) (`wt`) if missing:
+You need Git. To create worktrees, install [Worktrunk](https://worktrunk.dev/) (`wt`) if you do not have it:
 
 ```sh
 mise use -g worktrunk@latest
@@ -19,15 +19,15 @@ mise use -g worktrunk@latest
 
 Start the app or server. Register the integration on its host:
 
-| Integration | Registration |
-| --- | --- |
-| Herdr desktop | `mise x -- worktree-launcher register herdr` |
-| Rex desktop | `mise x -- worktree-launcher register rex` |
+| Integration         | Registration                                      |
+| ------------------- | ------------------------------------------------- |
+| Herdr desktop       | `mise x -- worktree-launcher register herdr`      |
+| Rex desktop         | `mise x -- worktree-launcher register rex`        |
 | Rex remote/headless | `mise x -- worktree-launcher register rex-server` |
 
 For CLI-only Herdr Core hosts, skip registration. Rex CLI launches require either Rex registration. Open the app's command palette and search for **Worktree Launcher**. Repeat registration after upgrades.
 
-See [installation details](docs/packages.md) for prerequisites, manual downloads, upgrades and source builds. For setup or agent instructions, run `mise x -- worktree-launcher register --help` or `mise x -- worktree-launcher --skill`.
+See [installation details](docs/packages.md) for what you need, manual downloads, upgrades, and source builds. Run `mise x -- worktree-launcher register --help` for setup help. Run `mise x -- worktree-launcher --skill` for agent guides.
 
 ## Herdr
 
@@ -52,4 +52,7 @@ worktree-launcher open feature/search --target 'rex:unix:///path/to/rex.sock#SES
 
 Run on the checkout host. See [Herdr CLI](docs/herdr-worktree-launcher.md#use-the-terminal-cli) or [Rex CLI](docs/rex-worktree-launcher.md#automate-from-a-terminal).
 
-[Changelog](CHANGELOG.md) · [Development and release process](docs/development.md) · [Validation](docs/validation/worktree-launcher.md) · [MIT license](LICENSE)
+- [Changelog](CHANGELOG.md)
+- [Development and release process](docs/development.md)
+- [Validation](docs/validation/worktree-launcher.md)
+- [MIT license](LICENSE)

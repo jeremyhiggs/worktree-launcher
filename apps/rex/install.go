@@ -250,8 +250,8 @@ func Register(args []string, desktop bool) error {
 			checkErr = errors.New("panel is not executable")
 		}
 		if checkErr == nil {
-			// Start the panel only in its no-window check mode. This catches
-			// missing shared libraries, incompatible OS/architecture and loader errors.
+			// Run the panel only in its no-window check mode. This catches
+			// missing shared libs, wrong OS or arch builds, and loader errors.
 			_, checkErr = install.Run(5*time.Second, nil, executable, "--check")
 		}
 		if checkErr != nil {

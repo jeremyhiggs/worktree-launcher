@@ -90,8 +90,8 @@ function captureFrame(target, path) {
 }
 
 async function saveMovie({ root, output, name, target, firstFrame }) {
-  // Each frame resolves the same PID and window ID at its current bounds. Rex's
-  // popup can resize or be excluded from Peekaboo's live-window inventory.
+  // Each frame looks up the same PID and window ID at its current bounds.
+  // Rex's popup can resize, or Peekaboo can omit it from its live window list.
   const frames = [{ file: firstFrame, time: 0 }];
   const start = performance.now();
   const preroll = 1000;
@@ -238,8 +238,8 @@ export async function captureRexPicker({ scene, app, root, output, foreground, o
         }
       }
     }
-    // The Rex action waits for the user's picker choice. Capture while it is
-    // pending; do not select a checkout or create a worktree in this scene.
+    // The Rex action waits for the user's picker choice. Capture during that
+    // wait. Do not pick a checkout or create a worktree in this scene.
     let finished = false;
     let actionError;
     void open()
@@ -271,7 +271,7 @@ export async function captureRexPicker({ scene, app, root, output, foreground, o
             path,
           );
         } catch {
-          // A popup can disappear or resize between enumeration and capture.
+          // A popup can close or resize after we list it and before we capture it.
           continue;
         }
         const labels = JSON.stringify(observation.ui_elements ?? []);

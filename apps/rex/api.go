@@ -1,3 +1,4 @@
+// Package rex runs the Rex integration.
 package rex
 
 import (
@@ -25,7 +26,7 @@ func API(reader io.Reader) (any, error) {
 	return api(request.Input, request.Panel)
 }
 
-// Leave time for Git reconciliation before the Rex action's 30-second limit.
+// GitTimeout leaves time for the Git check before Rex's 30-second limit.
 const GitTimeout = 15 * time.Second
 
 func WorktreeRoot(configured string) worktree.RootFunc {

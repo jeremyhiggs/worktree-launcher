@@ -1,3 +1,4 @@
+// Package testfixture builds test checkouts.
 package testfixture
 
 import (

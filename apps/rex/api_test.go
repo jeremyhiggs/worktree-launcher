@@ -140,7 +140,7 @@ func TestRexWorktreeBackendWithoutHerdr(t *testing.T) {
 
 func TestRexLocalOnlyBaseBranch(t *testing.T) {
 	f := testfixture.Setup(t)
-	// A newly initialized repository has a symbolic HEAD but no base commit.
+	// A fresh repo has a symbolic `HEAD` but no base commit.
 	f.Repo = filepath.Join(f.Root, "projects", "new-repo")
 	if err := os.Mkdir(f.Repo, 0700); err != nil {
 		t.Fatal(err)

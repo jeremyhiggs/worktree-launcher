@@ -109,7 +109,7 @@ test('deferred project scans are cached, preserve editing, report errors locally
     assert.equal(scans, 1);
     assert.equal(f.model.canCreate, true);
     if (outcome === 'failure') {
-      // A discovery failure must not affect the selected repository.
+      // A failed scan must not change the chosen repo.
       gate.reject(new Error('scan failed'));
       await pending;
       assert.equal(f.model.projectsError, 'scan failed');
