@@ -92,7 +92,12 @@ run = "./scripts/audit.sh"
 
 [tasks.validate]
 description = "Run lint checks, audit, and tests, then build for this host"
-run = ["mise run lint:check", "mise run audit", "mise run test", "mise run build"]
+run = [
+  "mise run lint:check",
+  "mise run audit",
+  "mise run test",
+  "mise run build",
+]
 
 [tasks.package]
 description = "Build the platform CLI and Rex panel release archive and checksum"
@@ -132,14 +137,22 @@ run = ["go mod tidy", "mise run lint:check"]
 
 [tasks."lint:check"]
 description = "Check formatting, lint, and syntax across the workspace"
-run = [
-  "./scripts/lint.sh",
-  """
+run = ["./scripts/lint.sh", """
 if [ "$(uname -s)" = Darwin ]; then
   mise run typecheck:swift
 fi
-""",
+"""]
+
+[tasks."lint:smells"]
+description = "Report Go complexity and code duplication without failing on metrics"
+run = [
+  "golangci-lint run --enable gocyclo --issues-exit-code 0",
+  "jscpd --format go,javascript,lua,bash,swift --reporters console --fail-on-empty apps packages scripts",
 ]
+
+[tasks."lint:prose"]
+description = "Check documentation and source comments for concise, clear writing"
+run = "node scripts/lint-prose.mjs"
 
 [tasks."typecheck:swift"]
 description = "Type-check the macOS Rex panel and its screenshot build"

@@ -1,0 +1,14 @@
+version: "2"
+linters:
+  default: none
+  settings:
+    gocyclo:
+      min-complexity: 15
+    staticcheck:
+      checks: ["all", "-QF*"]
+  exclusions:
+    rules:
+      # The app and CLI present errors to users as sentences.
+      - path: "^(apps|packages)/"
+        text: ST1005
+        linters: [staticcheck]
