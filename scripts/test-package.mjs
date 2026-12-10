@@ -15,14 +15,12 @@ const arch = { arm64: 'arm64', x64: 'amd64' }[process.arch];
 assert.ok(arch && ['darwin', 'linux'].includes(process.platform), 'Unsupported package platform');
 const name = `worktree-launcher-${process.platform}-${arch}`;
 const archive = `${name}.tar.gz`;
-const [digest, filename, ...rest] = (await readFile(join(packages, 'SHA256SUMS'), 'utf8')).trim().split(/\s+/);
-assert.equal(filename, archive);
-assert.equal(rest.length, 0);
+const bytes = await readFile(join(packages, archive));
+assert.ok(bytes.length > 0, 'Package archive is empty');
+const digest = createHash('sha256').update(bytes).digest('hex');
 assert.equal(
-  createHash('sha256')
-    .update(await readFile(join(packages, archive)))
-    .digest('hex'),
-  digest,
+  await readFile(join(packages, 'SHA256SUMS'), 'utf8'),
+  `${digest}  ${archive}\n`,
   'Package checksum mismatch',
 );
 let cli;

@@ -38,6 +38,11 @@ const args = process.argv.slice(2);
 const save = () => fs.writeFileSync(file, JSON.stringify(state));
 const failure = (status) => { console.error('gh: Failed (HTTP ' + status + ')'); process.exit(1); };
 if (path.basename(process.argv[1]) === 'git') {
+  if (args[0] === 'rev-parse') {
+    if (!args.includes('--verify') || args.at(-1) !== process.env.GITHUB_SHA + '^{commit}') process.exit(2);
+    console.log(state.localCommit || process.env.GITHUB_SHA);
+    process.exit(0);
+  }
   const push = args.indexOf('push');
   if (push < 0 || args.includes('--force') || !args.includes('--no-follow-tags')) process.exit(2);
   if (state.tagStatus) failure(state.tagStatus);
@@ -182,5 +187,24 @@ test('prepare and verify reject missing assets and published mutable releases', 
   await f.update({ release: 'published', verifyStatus: null });
   await assert.rejects(f.run('prepare'), /Refusing to modify/);
   await assert.rejects(f.run('verify'), /Expected an immutable published release/);
+  assert.deepEqual((await f.read()).events, []);
+});
+
+test('artifact verification rejects empty archives and noncanonical checksums', async (t) => {
+  const f = await fixture(t);
+  const dir = join(f.root, 'worktree-launcher-package-linux-amd64');
+  const name = 'worktree-launcher-linux-amd64.tar.gz';
+  await writeFile(join(dir, name), '');
+  await writeFile(join(dir, 'SHA256SUMS'), `${sha('')}  ${name}\n`);
+  await assert.rejects(f.run('artifacts'), /Missing or empty archive/);
+  await writeFile(join(dir, name), 'linux-amd64');
+  await writeFile(join(dir, 'SHA256SUMS'), `${sha('linux-amd64')} ${name}\n`);
+  await assert.rejects(f.run('prepare'), /Release checksum manifest/);
+  assert.deepEqual((await f.read()).events, []);
+});
+
+test('prepare refuses to tag a different local commit', async (t) => {
+  const f = await fixture(t, { localCommit: 'different-commit' });
+  await assert.rejects(f.run('prepare'), /Release commit does not match GITHUB_SHA/);
   assert.deepEqual((await f.read()).events, []);
 });

@@ -2,9 +2,9 @@
 set -euo pipefail
 
 targets=(darwin-amd64 darwin-arm64 linux-amd64 linux-arm64)
-assets=()
-for target in "${targets[@]}"; do assets+=("worktree-launcher-$target.tar.gz"); done
-assets+=(SHA256SUMS)
+archives=()
+for target in "${targets[@]}"; do archives+=("worktree-launcher-$target.tar.gz"); done
+assets=("${archives[@]}" SHA256SUMS)
 expected=$(printf '%s\n' "${assets[@]}" | sort)
 
 fail() {
@@ -22,10 +22,13 @@ verify_artifacts() {
     dir="$artifacts/worktree-launcher-package-$target"
     [[ -f "$dir/SHA256SUMS" && $(wc -l <"$dir/SHA256SUMS") -eq 1 ]] || fail "Invalid manifest for $target"
     [[ $(awk '{print $2}' "$dir/SHA256SUMS") == "$archive" ]] || fail "Unexpected asset for $target"
+    [[ -s "$dir/$archive" && -f "$dir/$archive" ]] || fail "Missing or empty archive for $target"
     cp "$dir/$archive" "$output/$archive"
     cat "$dir/SHA256SUMS" >>"$output/SHA256SUMS"
   done
-  (cd "$output" && shasum -a 256 --check --strict SHA256SUMS)
+  local checksums
+  checksums=$(cd "$output" && shasum -a 256 "${archives[@]}")
+  printf '%s\n' "$checksums" | cmp -s "$output/SHA256SUMS" - || fail 'Release checksum manifest does not match the expected archives'
   echo 'Verified all four release archives and combined SHA256SUMS.'
 }
 
@@ -72,6 +75,9 @@ prepare() {
   elif [[ -n "$state" ]]; then
     fail 'Refusing to modify an existing published or ambiguous release'
   fi
+  local commit
+  commit=$(git rev-parse --verify --end-of-options "$GITHUB_SHA^{commit}")
+  [[ "$commit" == "$GITHUB_SHA" ]] || fail 'Release commit does not match GITHUB_SHA'
   # Git refuses to replace an existing tag without force.
   git -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
     push --no-follow-tags origin "$GITHUB_SHA:refs/tags/$RELEASE_TAG"

@@ -8,10 +8,12 @@ function versionParts(version) {
 }
 
 export function releasePlan(before, after) {
-  const previous = versionParts(before);
   const next = versionParts(after);
-  const change = next.findIndex((part, index) => part !== previous[index]);
-  if (change === -1 || next[change] < previous[change]) return;
+  if (before !== null) {
+    const previous = versionParts(before);
+    const change = next.findIndex((part, index) => part !== previous[index]);
+    if (change === -1 || next[change] < previous[change]) return;
+  }
   return { version: after, tag: `v${after}` };
 }
 
@@ -27,11 +29,18 @@ if (import.meta.main) {
   } else {
     const before =
       process.env.BEFORE_SHA || execFileSync('git', ['rev-parse', 'origin/main'], { encoding: 'utf8' }).trim();
-    assert.match(before, /^[a-f0-9]{40}$/, 'Expected a full base commit SHA');
-    if (before !== '0'.repeat(40)) {
-      const previous = JSON.parse(execFileSync('git', ['show', `${before}:package.json`], { encoding: 'utf8' }));
+    assert.match(before, /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/, 'Expected a full base commit SHA');
+    if (!/^0+$/.test(before)) {
+      execFileSync('git', ['cat-file', '-e', `${before}^{commit}`]);
+      const hasVersionFile = execFileSync('git', ['ls-tree', '--name-only', before, '--', 'package.json'], {
+        encoding: 'utf8',
+      }).trim();
+      const previous = hasVersionFile
+        ? JSON.parse(execFileSync('git', ['show', `${before}:package.json`], { encoding: 'utf8' })).version
+        : null;
+      if (hasVersionFile) versionParts(previous);
       const current = JSON.parse(readFileSync('package.json', 'utf8'));
-      const plan = releasePlan(previous.version, current.version);
+      const plan = releasePlan(previous, current.version);
       if (plan) {
         const output = process.env.GITHUB_OUTPUT;
         assert.ok(output, 'GITHUB_OUTPUT is required');
