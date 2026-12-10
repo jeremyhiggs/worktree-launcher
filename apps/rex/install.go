@@ -114,7 +114,7 @@ func installRexModule(dir string) (string, error) {
 	return modulePath, nil
 }
 
-// Register registers the embedded Lua integration on the running local server.
+// Register adds the embedded Lua integration to the running local server.
 func Register(args []string, desktop bool) error {
 	name := "rex-server"
 	if desktop {

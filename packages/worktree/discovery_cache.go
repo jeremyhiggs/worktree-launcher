@@ -24,8 +24,8 @@ func projectCachePath(root string) (string, error) {
 	return filepath.Join(base, "worktree-launcher", "projects-v1", fmt.Sprintf("%x.json", key)), nil
 }
 
-// CachedDiscover caches only the list for display. Branches and checkout
-// identity are still resolved and validated live before any Git operation.
+// CachedDiscover caches the project list for display. Before any Git operation,
+// the launcher checks current branches and checkout identity.
 func CachedDiscover(root string, refresh bool) ([]Project, error) {
 	root, err := ValidateRoot(root)
 	if err != nil {

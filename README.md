@@ -4,7 +4,7 @@ Create or reopen Git worktrees in **Herdr** or **Rex**, locally or on a connecte
 
 ## Install
 
-Install the CLI on each checkout host (macOS or Linux, ARM64 or AMD64). Run setup from your home directory so project-level mise configuration does not override the installed version:
+Install the CLI on each checkout host (macOS or Linux, ARM64 or AMD64). Set it up from your home directory to avoid project mise overrides:
 
 ```sh
 cd "$HOME"
@@ -25,9 +25,11 @@ Start the app or server. Register the integration on its host:
 | Rex desktop         | `mise x -- worktree-launcher register rex`        |
 | Rex remote/headless | `mise x -- worktree-launcher register rex-server` |
 
-For CLI-only Herdr Core hosts, skip registration. Rex CLI launches require either Rex registration. Open the app's command palette and search for **Worktree Launcher**. Repeat registration after upgrades.
+Skip registration on Herdr Core-only hosts. Rex CLI launches still need one of the Rex registrations. Search the app’s command palette for **Worktree Launcher**. Register again after each upgrade.
 
-See [installation details](docs/packages.md) for what you need, manual downloads, upgrades, and source builds. Run `mise x -- worktree-launcher register --help` for setup help. Run `mise x -- worktree-launcher --skill` for agent guides.
+See [the package guide](docs/packages.md) for requirements, downloads, upgrades and source builds.
+
+For setup help, run `mise x -- worktree-launcher register --help`. For agent instructions, run `mise x -- worktree-launcher --skill`.
 
 ## Herdr
 

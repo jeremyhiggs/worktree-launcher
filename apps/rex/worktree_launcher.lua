@@ -772,8 +772,7 @@ return function(config)
       return true
     end
     if expired() then return nil end
-    -- A registered action matters more than a standalone executable. The Rex
-    -- installer bundles its helper, so do not ask a remote shell to probe PATH.
+    -- Rex registration bundles its own helper. Do not probe PATH in a remote shell.
     if label then
       local keymap = call_remote(label, "client.keymap", {})
       if not keymap then
