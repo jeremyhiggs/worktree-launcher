@@ -27,6 +27,7 @@ if (values.help) {
 if (!['commands', 'checkout', 'branch'].includes(values.scene))
   throw new Error('Choose --scene commands, checkout or branch.');
 if (values.scene !== 'commands' && values.record) throw new Error('--record is supported for the commands scene only.');
+if (values.record && !values.foreground) throw new Error('--record requires --foreground for live capture.');
 const repository = fileURLToPath(new URL('..', import.meta.url));
 const output = resolve(values.output ?? join(repository, '.artifacts/screenshots/rex'));
 const installed = '/Applications/Rex.app';
@@ -81,7 +82,7 @@ try {
   await clearGitEnvironment(env);
   await Promise.all([env.HOME, worktrees, join(root, 'runtime/rex')].map((path) => mkdir(path, { recursive: true })));
   await run(join(repository, 'scripts/build-cli.sh'), ['--output', helper], 120000);
-  if (values.scene !== 'commands') {
+  if (values.scene !== 'commands' || values.record) {
     await mkdir(project);
     await run('git', ['-C', project, 'init', '-b', 'main']);
     await run('git', [

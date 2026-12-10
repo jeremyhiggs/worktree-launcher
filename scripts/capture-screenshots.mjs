@@ -20,6 +20,7 @@ const { values } = parseArgs({
 });
 if (values.foreground && !values.palette) throw new Error('--foreground requires a palette capture.');
 if (values.record && !values.palette) throw new Error('--record requires a palette capture.');
+if (values.record && !values.foreground) throw new Error('--record requires --foreground for live capture.');
 const root = await realpath(await mkdtemp('/tmp/wld-'));
 const output = resolve(
   values.output ?? join(repository, values.palette ? '.artifacts/screenshots/herdr' : 'docs/screenshots/herdr'),

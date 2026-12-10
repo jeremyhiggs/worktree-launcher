@@ -155,8 +155,11 @@ description = "Check documentation and source comments for concise, clear writin
 run = "node scripts/lint-prose.mjs"
 
 [tasks."typecheck:swift"]
-description = "Type-check the macOS Rex panel and its screenshot build"
-run = "node apps/rex/macos/build-panel.mjs"
+description = "Type-check the macOS Rex panel and capture tools"
+run = [
+  "node apps/rex/macos/build-panel.mjs",
+  "xcrun swiftc -typecheck scripts/fixtures/capture-window-order.swift",
+]
 
 [tasks."smoke:rex"]
 description = "Check worktree creation and reopening on an isolated Rex server"

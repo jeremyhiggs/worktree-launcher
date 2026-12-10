@@ -156,7 +156,7 @@ Add `-- --output DIRECTORY` to change where the task saves the PNG files. The ma
 
 The default Rex scene (`--scene commands`) captures the command palette. `--scene checkout` sets up a local-only sample repo and captures its checkout picker. The scene shows **Refresh projects…** and does not make a worktree. `--scene branch` picks that sample checkout first. It then captures the starting branch picker with the Back row.
 
-Add `-- --record` to the command palette scene for a silent MP4 alongside the PNG. The clip shows the unfiltered palette followed by the filtered results. Start navigating those results when the task says recording started, and keep the demo palette open for the rest of the clip. Each frame comes from the same window, even when Rex resizes the palette.
+For a silent live MP4 and a PNG, run `mise run screenshots:palette:rex -- --foreground --record` (or use the Herdr palette task). The native macOS recorder uses the inner bounds of the demo window. Keep that app in front until the task ends. You can use the menu in the nine-second slot after filtering. The task stops if the window moves, loses focus, another app covers it, or a popup leaves the recording area. The recorder needs Screen Recording access. FFmpeg trims and encodes the video. Review the clip before sharing it.
 
 Rex's palette search works with Accessibility input. If a palette field lacks it, the task uses Event Synthesizing. That needs Peekaboo's optional grant. If neither works, the task waits for you to type `Worktree Launcher` in the isolated app window.
 
