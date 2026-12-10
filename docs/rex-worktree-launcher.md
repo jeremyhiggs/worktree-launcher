@@ -47,7 +47,7 @@ Open **⇧⌘P** and search for **Worktree Launcher**.
 
 ![Rex command palette](screenshots/rex/rex-command-palette.png)
 
-[Watch the live palette search (10 s)](screenshots/rex/rex-command-palette-live.mp4).
+[Watch the earlier live palette search (10 s)](screenshots/rex/rex-command-palette-live.mp4).
 
 [Watch the launch steps (21 s)](screenshots/rex/rex-command-palette.mp4). This clip uses still images.
 

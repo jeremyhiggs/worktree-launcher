@@ -31,6 +31,8 @@ See [the package guide](docs/packages.md) for requirements, downloads, upgrades 
 
 For setup help, run `mise x -- worktree-launcher register --help`. For agent instructions, run `mise x -- worktree-launcher --skill`.
 
+[Watch the 0.4.0 feature storyboard (20 s)](docs/screenshots/worktree-launcher-storyboard.mp4). This clip uses still images.
+
 ## Herdr
 
 Open **Worktree Launcher: Launch Panel…** to select a machine and checkout. Reopening an existing worktree adds a new tab in its space. See the [Herdr guide](docs/herdr-worktree-launcher.md).
