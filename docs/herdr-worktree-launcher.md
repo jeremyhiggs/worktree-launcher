@@ -8,7 +8,7 @@ Install [Herdr](https://herdr.dev/download/) and start it. On the desktop:
 
 ```sh
 cd "$HOME"
-mise use -g github:jeremyhiggs/worktree-launcher@0.3.1
+mise use -g github:jeremyhiggs/worktree-launcher@0.4.0
 mise x -- worktree-launcher register herdr
 ```
 

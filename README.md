@@ -8,7 +8,7 @@ Install the CLI on each checkout host (macOS or Linux, ARM64 or AMD64). Set it u
 
 ```sh
 cd "$HOME"
-mise use -g github:jeremyhiggs/worktree-launcher@0.3.1
+mise use -g github:jeremyhiggs/worktree-launcher@0.4.0
 ```
 
 You need Git. To create worktrees, install [Worktrunk](https://worktrunk.dev/) (`wt`) if you do not have it:

@@ -8,7 +8,7 @@ Install on the Rex server host. Start Rex first. See the [package guide](package
 
 ```sh
 cd "$HOME"
-mise use -g github:jeremyhiggs/worktree-launcher@0.3.1
+mise use -g github:jeremyhiggs/worktree-launcher@0.4.0
 mise x -- worktree-launcher register rex
 ```
 
@@ -20,7 +20,7 @@ On each remote server, run the same install command from its home directory. The
 
 ```sh
 cd "$HOME"
-mise use -g github:jeremyhiggs/worktree-launcher@0.3.1
+mise use -g github:jeremyhiggs/worktree-launcher@0.4.0
 mise x -- worktree-launcher register rex-server
 ```
 

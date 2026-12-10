@@ -2,15 +2,22 @@
 
 We use [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) for this file. We use [Semantic Versioning](https://semver.org/) for each release.
 
-## [0.3.1] - 2026-12-09
+## [0.4.0] - 2026-12-10
+
+### Added
+
+- Return to the previous Rex picker with **← Back** or Escape in text-entry prompts.
+- Cache projects per host and root for 24 hours. Refresh manually to find changes sooner.
+- Measure project discovery and cache performance with `mise run benchmark:discovery`.
+
+### Changed
+
+- Publish verified macOS and Linux ARM64/AMD64 archives with SHA256 checksums. Install one CLI with mise. The CLI needs no graphics libraries; the optional Rex panel comes in its own bundle.
+- Register Herdr, Rex desktop or Rex server with `worktree-launcher register herdr|rex|rex-server`. Use `register --help` for setup. Repeat registration after upgrades. Rex checks the desktop runtime and falls back to native pickers if the panel cannot run.
+- Report missing Git and Worktrunk on Rex hosts. Show install commands for missing or incompatible launchers. Run `worktree-launcher --skill` for remote setup with mise or verified archives.
 
 ### Fixed
 
-- Register Herdr, Rex desktop or Rex server with `worktree-launcher register herdr|rex|rex-server`. Use `register --help` for setup and repeat registration after upgrades. Rex checks the desktop runtime and falls back to native pickers if unavailable.
-- Report missing Git and Worktrunk on Rex hosts. Show installation commands for missing or incompatible launchers; `worktree-launcher --skill` documents remote setup with mise or verified archives.
-- Return to the previous Rex picker with **← Back** or Escape in text-entry prompts.
-- Publish verified macOS and Linux ARM64/AMD64 archives with SHA256 checksums. Install one graphics-free CLI with mise. The optional Rex panel comes in its own bundle.
-- Cache projects per host and root for 24 hours. Refresh manually to detect added, renamed or removed repositories sooner.
 - Offer remote fetch only when a Git remote exists. Show local branches without a remote and explain when a repository needs its first commit.
 
 ## [0.3.0] - 2026-12-07
@@ -43,7 +50,7 @@ We use [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) for this file. W
 
 - First Herdr desktop launcher and standalone CLI. Use it to create and reopen worktrees and pick a shell or coding agent. It opens a fresh terminal in the matching space.
 
-[0.3.1]: https://github.com/jeremyhiggs/worktree-launcher/releases/tag/v0.3.1
+[0.4.0]: https://github.com/jeremyhiggs/worktree-launcher/releases/tag/v0.4.0
 [0.3.0]: https://github.com/jeremyhiggs/worktree-launcher/releases/tag/v0.3.0
 [0.2.0]: https://github.com/jeremyhiggs/worktree-launcher/releases/tag/v0.2.0
 [0.1.0]: https://github.com/jeremyhiggs/worktree-launcher/commit/564b956
