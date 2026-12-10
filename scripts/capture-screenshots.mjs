@@ -223,6 +223,15 @@ async function captureScenes() {
     );
     const state = await status();
     if (state.errors.length) throw new Error(JSON.stringify(state.errors));
+    if (['create', 'reuse', 'reuse-again'].includes(scene)) {
+      if (!result.terminal) throw new Error('Missing the sample shell terminal.');
+      await run('hc', ['send', result.terminal, 'PROMPT="%1~ %# "; RPROMPT=""; clear']);
+      await waitFor(
+        () => run('hc', ['read', result.terminal]),
+        (text) => /sample-api-pagination %|feature-rate-limits %/.test(text),
+        'clean sample shell prompt',
+      );
+    }
     await delay(800);
     const screenshot = filename ?? `${scene}-opened.png`;
     await app(['shot', filename ? join(output, filename) : join(root, screenshot)]);

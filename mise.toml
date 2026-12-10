@@ -159,11 +159,8 @@ description = "Check documentation and source comments for concise, clear writin
 run = "node scripts/lint-prose.mjs"
 
 [tasks."typecheck:swift"]
-description = "Type-check the macOS Rex panel and capture tools"
-run = [
-  "node apps/rex/macos/build-panel.mjs",
-  "xcrun swiftc -typecheck scripts/fixtures/capture-window-order.swift",
-]
+description = "Type-check the macOS Rex panel and screenshot fixture"
+run = "node apps/rex/macos/build-panel.mjs"
 
 [tasks."smoke:rex"]
 description = "Check worktree creation and reopening on an isolated Rex server"
@@ -184,6 +181,10 @@ run = "node scripts/capture-screenshots.mjs"
 [tasks."screenshots:rex"]
 description = "Capture the macOS Rex launcher panel with sample checkouts"
 run = "node scripts/capture-rex-screenshots.mjs"
+
+[tasks."screenshots:storyboard"]
+description = "Build a labelled feature storyboard from the verified documentation screenshots"
+run = "mise -E capture exec -- node scripts/build-storyboard.mjs"
 
 [tasks."capture:permissions"]
 description = "Check the signed Peekaboo Bridge permissions"

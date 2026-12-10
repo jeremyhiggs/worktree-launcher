@@ -90,65 +90,57 @@ async function waitForWindow(app, subrole, foreground, excludeWindowID) {
   );
 }
 
-async function recordPalette({ app, main, root, output, name, capture, windowOrder, window }) {
-  const getWindows = async () => JSON.parse((await execute(windowOrder, [], { timeout: 3000 })).stdout);
-  const initial = await getWindows();
-  const original = initial.windows.find((window) => window.id === main.window_id && window.pid === app.pid);
-  if (!original) throw new Error('The disposable window is not visible to the native recorder.');
-  const { x, y, width, height } = original;
-  const left = Math.ceil(x + 8);
-  const top = Math.ceil(y + 8);
-  const right = Math.floor(x + width - 8);
-  const bottom = Math.floor(y + height - 8);
-  const region = [left, top, right - left, bottom - top];
-  if (!region.every(Number.isFinite) || region[2] <= 0 || region[3] <= 0) {
-    throw new Error('The disposable window has invalid screen bounds.');
-  }
-
-  async function checkWindow() {
-    const { frontmost, windows } = await getWindows();
-    const index = windows.findIndex((window) => window.id === main.window_id && window.pid === app.pid);
-    if (index < 0 || frontmost !== app.pid) {
-      throw new Error('The disposable app lost focus. Keep it in front until recording ends.');
+async function recordPalette({ app, root, output, name, capture, window }) {
+  const pid = String(app.pid);
+  const verifiedWindow = async () => {
+    const inventory = await peekaboo('window', 'list', '--pid', pid);
+    const target = inventory.windows.find((w) => w.window_id === window.window_id && w.is_on_screen);
+    if (!target || inventory.target_application_info?.pid !== app.pid) {
+      throw new Error('The disposable window changed identity during recording.');
     }
-    const current = windows[index];
-    if (current.x !== x || current.y !== y || current.width !== width || current.height !== height) {
-      throw new Error('The disposable window moved or resized during recording.');
-    }
-    if (window.window_id !== main.window_id) {
-      const popup = windows.find((w) => w.id === window.window_id && w.pid === app.pid);
-      if (
-        popup &&
-        (popup.x < left || popup.y < top || popup.x + popup.width > right || popup.y + popup.height > bottom)
-      ) {
-        throw new Error('A popup extends outside the recorded window.');
-      }
-    }
-    for (const w of windows.slice(0, index)) {
-      const overlaps = w.x < right && w.y < bottom && w.x + w.width > left && w.y + w.height > top;
-      if (w.pid !== app.pid && overlaps) throw new Error('Another app covers the recording area.');
-      if (
-        w.pid === app.pid &&
-        overlaps &&
-        (w.x < left || w.y < top || w.x + w.width > right || w.y + w.height > bottom)
-      ) {
-        throw new Error('A popup extends outside the recorded window.');
-      }
-    }
-  }
-
-  await checkWindow();
-  const raw = join(root, 'live.mov');
+    return target;
+  };
+  const target = await verifiedWindow();
+  const index = target.window_index ?? target.index;
+  if (!Number.isInteger(index)) throw new Error('Peekaboo did not resolve the verified window index.');
+  const raw = join(root, 'live.mp4');
+  const frames = join(root, 'live-frames');
   const video = join(root, `${name}.mp4`);
   const duration = 25;
   const controller = new AbortController();
   let settled = false;
-  let guardError;
   const started = Date.now();
-  const recording = execute('/usr/sbin/screencapture', ['-v', `-V${duration}`, `-R${region.join(',')}`, '-x', raw], {
-    signal: controller.signal,
-    timeout: (duration + 10) * 1000,
-  })
+  const recording = execute(
+    'peekaboo',
+    [
+      'capture',
+      'live',
+      '--mode',
+      'window',
+      '--pid',
+      pid,
+      '--window-index',
+      String(index),
+      '--capture-engine',
+      'modern',
+      '--bridge-socket',
+      bridge,
+      '--duration',
+      `${duration}s`,
+      '--idle-fps',
+      '5',
+      '--active-fps',
+      '15',
+      '--threshold',
+      '0',
+      '--path',
+      frames,
+      '--video-out',
+      raw,
+      '--json',
+    ],
+    { signal: controller.signal, timeout: (duration + 15) * 1000, maxBuffer: 4 * 1024 * 1024 },
+  )
     .then(
       () => null,
       (error) => error,
@@ -156,41 +148,24 @@ async function recordPalette({ app, main, root, output, name, capture, windowOrd
     .finally(() => {
       settled = true;
     });
-  const monitor = (async () => {
-    try {
-      while (!settled) {
-        await checkWindow();
-        await delay(200);
-      }
-    } catch (error) {
-      guardError = error;
-      controller.abort();
-    }
-  })();
-
+  const check = async () => {
+    if (settled) throw new Error('Peekaboo live recording ended early.', { cause: await recording });
+    await verifiedWindow();
+  };
   try {
     await delay(1800, undefined, { signal: controller.signal });
-    if (settled || guardError)
-      throw guardError ?? new Error('Native recording did not start. Check Screen Recording access.');
+    await check();
     console.log(`Recording the isolated ${name} window. Keep it in front until the task ends.`);
-    const probe = await capture({
-      signal: controller.signal,
-      check: async () => {
-        if (guardError) throw guardError;
-        if (settled) throw new Error('The recording ended before the demo.');
-        await checkWindow();
-      },
-    });
-    if (guardError) throw guardError;
+    const probe = await capture({ signal: controller.signal, check });
     console.log('You can navigate the demo palette for the next 9 seconds. Keep the demo in front.');
     await delay(9000, undefined, { signal: controller.signal });
-    await checkWindow();
     const elapsed = (Date.now() - started) / 1000;
-    if (elapsed >= duration) throw new Error('The demo outlasted the recording.');
     const error = await recording;
-    await monitor;
-    if (guardError) throw guardError;
-    if (error) throw new Error('Native recording failed. Check Screen Recording access.', { cause: error });
+    if (error)
+      throw new Error(
+        'Peekaboo live recording failed with the signed Bridge. Use still capture if the window changes identity.',
+        { cause: error },
+      );
     await execute(
       'ffmpeg',
       [
@@ -203,7 +178,7 @@ async function recordPalette({ app, main, root, output, name, capture, windowOrd
         '-i',
         raw,
         '-t',
-        (elapsed - 1).toFixed(2),
+        Math.min(elapsed - 1, duration).toFixed(2),
         '-vf',
         "fps=30,scale='min(1280,iw)':-2,pad=ceil(iw/2)*2:ceil(ih/2)*2",
         '-c:v',
@@ -221,14 +196,12 @@ async function recordPalette({ app, main, root, output, name, capture, windowOrd
     const destination = join(output, basename(video));
     await copyFile(video, destination);
     await copyFile(probe, join(output, basename(probe)));
-    console.log(destination);
-  } catch (error) {
-    throw guardError ?? error;
+    console.log(`${destination} — review the window and colours before sharing.`);
   } finally {
     if (!settled) controller.abort();
     await recording;
-    await monitor;
     await rm(raw, { force: true });
+    await rm(frames, { recursive: true, force: true });
     await rm(video, { force: true });
   }
 }
@@ -236,15 +209,6 @@ async function recordPalette({ app, main, root, output, name, capture, windowOrd
 export async function capturePalette({ app, root, output, name, foreground, record, open, dialog = false, canType }) {
   if (record && !foreground) throw new Error('--record requires --foreground for live capture.');
   const pid = String(app.pid);
-  let windowOrder;
-  if (record) {
-    windowOrder = join(root, 'capture-window-order');
-    await execute(
-      'xcrun',
-      ['swiftc', join(import.meta.dirname, 'fixtures/capture-window-order.swift'), '-o', windowOrder],
-      { timeout: 60000 },
-    );
-  }
   let main = await waitForWindow(app, 'AXStandardWindow', foreground);
   if (foreground) await peekaboo('window', 'focus', '--pid', pid, '--window-id', String(main.window_id), '--verify');
   if (record) main = await waitForWindow(app, 'AXStandardWindow', foreground);
@@ -252,13 +216,10 @@ export async function capturePalette({ app, root, output, name, foreground, reco
   const window = dialog ? await waitForWindow(app, 'AXSystemDialog', foreground, main.window_id) : main;
   const target = ['--pid', pid, '--window-id', String(window.window_id)];
   const probe = join(root, `${name}.png`);
-  const state =
-    record && canType
-      ? null
-      : await peekaboo('see', ...target, '--tree', '--no-screenshot').catch((error) => {
-          if (foreground || !error.message.includes('AX tree incomplete')) throw error;
-          return null;
-        });
+  const state = await peekaboo('see', ...target, '--tree', '--no-screenshot').catch((error) => {
+    if ((!record && foreground) || !error.message.includes('AX tree incomplete')) throw error;
+    return null;
+  });
   const searchField = state?.ui_elements?.find(
     (field) => field.is_value_settable && field.role === 'textField' && /search|command/i.test(field.label ?? ''),
   );
@@ -284,7 +245,7 @@ export async function capturePalette({ app, root, output, name, foreground, reco
         'actionOnly',
       );
     } else if (canType) {
-      await read('type', search, ...target, '--accept-dispatched', ...(recording ? ['--delay', '80ms'] : []));
+      await read('type', search, ...target, '--accept-dispatched', ...(recording ? ['--foreground'] : []));
     } else {
       console.log(`Type “${search}” in the isolated app’s command palette (PID ${pid}).`);
     }
@@ -300,7 +261,7 @@ export async function capturePalette({ app, root, output, name, foreground, reco
     }
     return probe;
   };
-  if (record) await recordPalette({ app, main, root, output, name, capture, windowOrder, window });
+  if (record) await recordPalette({ app, root, output, name, capture, window });
   else {
     await capture();
     await mkdir(output, { recursive: true });
