@@ -19,6 +19,7 @@ We use [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) for this file. W
 ### Fixed
 
 - Offer remote fetch only when a Git remote exists. Show local branches without a remote and explain when a repository needs its first commit.
+- Update `golang.org/x/net` to address three dependency alerts.
 
 ## [0.3.0] - 2026-12-07
 
