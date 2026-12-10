@@ -66,6 +66,10 @@ run = ["mise run build", "dist/worktree-launcher register rex"]
 description = "Run all Go, JavaScript and Lua tests"
 run = "./scripts/test.sh"
 
+[tasks."benchmark:discovery"]
+description = "Measure cold project discovery, cache hits, and refresh in a sample Git tree"
+run = "node scripts/benchmark-discovery.mjs"
+
 [tasks."test:lua"]
 description = "Run Rex Lua palette tests"
 run = "./scripts/test-lua.sh"

@@ -126,6 +126,24 @@ Install the CLI and Worktrunk on the connected machine. Pick it in the desktop l
 
 The launcher stores project lists in the host’s user cache directory, keyed by hostname and resolved project root. The first project discovery and the first discovery after 24 hours scan the directory. Select **Refresh projects…** in the Rex palette, the refresh control next to the Rex panel’s Project field, or **Refresh** in Herdr to scan immediately. The launcher always checks branches and repository identity live. It needs no background service.
 
+Run the discovery benchmark from the checkout:
+
+```sh
+mise run benchmark:discovery -- --repos 100 --runs 5
+```
+
+The task builds the CLI and creates a sample Git tree with a separate cache. It times the Rex API subprocess on a cache miss, a cache hit, and a manual refresh. Each mode returns the same list of projects. It reports the median and range in milliseconds. It removes the test tree and cache when done. Your projects and cache stay untouched.
+
+Results from an Apple M3 Pro Mac on 2026-12-10 (median of five runs, milliseconds):
+
+| Repos | Cold     | Cache hit | Manual refresh | Speedup |
+| ----- | -------- | --------- | -------------- | ------- |
+| 25    | 94.24    | 3.31      | 94.13          | 28.5×   |
+| 100   | 348.67   | 3.61      | 329.61         | 96.6×   |
+| 500   | 1,526.26 | 4.21      | 1,506.20       | 362.3×  |
+
+The sample repos have nested folders and package manifests. Cold means no launcher cache. The task does not clear the OS file cache. Times include CLI startup and JSON output. They exclude build time, setup, UI rendering, and remote relay time.
+
 ## Capture launcher screenshots
 
 Run these tasks on macOS:
