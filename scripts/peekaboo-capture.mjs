@@ -160,6 +160,8 @@ async function recordPalette({ app, root, output, name, capture, window }) {
     console.log('You can navigate the demo palette for the next 9 seconds. Keep the demo in front.');
     await delay(9000, undefined, { signal: controller.signal });
     const elapsed = (Date.now() - started) / 1000;
+    if (elapsed >= duration) throw new Error('The demo outlasted the recording.');
+    await check();
     const error = await recording;
     if (error)
       throw new Error(
@@ -178,7 +180,7 @@ async function recordPalette({ app, root, output, name, capture, window }) {
         '-i',
         raw,
         '-t',
-        Math.min(elapsed - 1, duration).toFixed(2),
+        (elapsed - 1).toFixed(2),
         '-vf',
         "fps=30,scale='min(1280,iw)':-2,pad=ceil(iw/2)*2:ceil(ih/2)*2",
         '-c:v',
