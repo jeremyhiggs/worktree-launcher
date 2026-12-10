@@ -10,31 +10,33 @@ jobs:
   example:
     steps:
       - run: mise run validate
-      - run: |
+      - run: &commands |
           echo 1
 
           echo 2
           echo 3
           echo 4
           echo 5
+      - run: *commands
       - uses: actions/checkout@v6
 YAML
 cat >"$tmp/invalid.yaml" <<'YAML'
 jobs:
   example:
     steps:
-      - run: |
+      - run: &long_commands |
           echo 1
           echo 2
           echo 3
           echo 4
           echo 5
           echo 6
+      - run: *long_commands
 YAML
 bash "$root/scripts/lint-workflows.sh" "$tmp/valid.yml"
 if bash "$root/scripts/lint-workflows.sh" "$tmp/valid.yml" "$tmp/invalid.yaml" >"$tmp/output" 2>&1; then
   echo 'Expected excessive inline script to fail' >&2
   exit 1
 fi
-grep -q 'invalid.yaml:.*run step exceeds five lines' "$tmp/output"
+[[ $(grep -c 'invalid.yaml:.*run step exceeds five lines' "$tmp/output") -eq 2 ]]
 echo 'Workflow lint tests passed'

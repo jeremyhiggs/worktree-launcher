@@ -12,7 +12,7 @@ fi
 
 # Count lines in run values, not YAML layout.
 violations=$(yq -N -r '
-  .jobs[].steps[]? | select(has("run")) |
+  .jobs[].steps[]? | explode(.) | select(has("run")) |
   select((.run | split("\n") | map(select(test("\\S"))) | length) > 5) |
   filename + ":" + (.run | line | tostring) + ": run step exceeds five lines; move logic to a checked-in script"
 ' "$@")

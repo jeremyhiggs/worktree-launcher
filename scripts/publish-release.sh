@@ -27,7 +27,11 @@ verify_artifacts() {
     cat "$dir/SHA256SUMS" >>"$output/SHA256SUMS"
   done
   local checksums
-  checksums=$(cd "$output" && shasum -a 256 "${archives[@]}")
+  if command -v sha256sum >/dev/null 2>&1; then
+    checksums=$(cd "$output" && sha256sum "${archives[@]}")
+  else
+    checksums=$(cd "$output" && shasum -a 256 "${archives[@]}")
+  fi
   printf '%s\n' "$checksums" | cmp -s "$output/SHA256SUMS" - || fail 'Release checksum manifest does not match the expected archives'
   echo 'Verified all four release archives and combined SHA256SUMS.'
 }
@@ -68,7 +72,8 @@ prepare() {
     echo "Release $RELEASE_TAG is already immutable with all expected assets."
     return
   elif [[ "$state" == draft ]]; then
-    existing=$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
+    existing=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" \
+      --jq ".[] | select(.tag_name == \"$RELEASE_TAG\" and .draft) | .assets[].name")
     while IFS= read -r asset; do
       [[ -z "$asset" ]] || grep -Fxq -- "$asset" <<<"$expected" || fail "Unexpected draft asset: $asset"
     done <<<"$existing"
@@ -78,10 +83,18 @@ prepare() {
   local commit
   commit=$(git rev-parse --verify --end-of-options "$GITHUB_SHA^{commit}")
   [[ "$commit" == "$GITHUB_SHA" ]] || fail 'Release commit does not match GITHUB_SHA'
-  # A non-forced push cannot replace an existing tag.
-  git -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
-    push --no-follow-tags origin "$GITHUB_SHA:refs/tags/$RELEASE_TAG"
-  verify_tag
+  # Reuse a matching tag, including an annotated tag.
+  local tag_status
+  if git -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
+    ls-remote --exit-code --tags origin "refs/tags/$RELEASE_TAG" >/dev/null; then
+    verify_tag
+  else
+    tag_status=$?
+    [[ "$tag_status" == 2 ]] || fail 'Could not check the remote tag'
+    git -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
+      push --no-follow-tags origin "$GITHUB_SHA:refs/tags/$RELEASE_TAG"
+    verify_tag
+  fi
 
   echo 'publish=true' >>"$GITHUB_OUTPUT"
 }

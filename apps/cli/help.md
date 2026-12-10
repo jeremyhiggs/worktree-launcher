@@ -58,4 +58,4 @@ Call the JSON API with this command.
 
 The API returns raw JSON on success. On failure, it returns an error object.
 
-    {"error":{"kind","message","hint"}}
+    {"error":{"kind":"example","message":"Something went wrong.","hint":"Check the request."}}

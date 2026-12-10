@@ -43,12 +43,21 @@ if (path.basename(process.argv[1]) === 'git') {
     console.log(state.localCommit || process.env.GITHUB_SHA);
     process.exit(0);
   }
+  const lookup = args.indexOf('ls-remote');
+  if (lookup >= 0) {
+    if (!args.includes('--exit-code') || args.at(-1) !== 'refs/tags/v0.3.1') process.exit(2);
+    if (state.lookupStatus) process.exit(state.lookupStatus);
+    if (!state.tag) process.exit(2);
+    console.log((state.tagObject || state.tag) + '\t' + args.at(-1));
+    process.exit(0);
+  }
   const push = args.indexOf('push');
   if (push < 0 || args.includes('--force') || !args.includes('--no-follow-tags')) process.exit(2);
   if (state.tagStatus) failure(state.tagStatus);
   const ref = args[push + 3];
   const [commit, dest] = ref.split(':');
   if (dest !== 'refs/tags/v0.3.1') process.exit(2);
+  if (state.tagObject) process.exit(1);
   if (state.tag && state.tag !== commit) {
     console.error('Tag points to ' + state.tag + ', expected ' + commit);
     process.exit(1);
@@ -56,11 +65,14 @@ if (path.basename(process.argv[1]) === 'git') {
   if (!state.tag) { state.tag = commit; state.events.push('tag'); save(); }
 } else if (args[0] === 'api') {
   if (args[1].includes('/commits/tags/')) {
+    if (state.tagStatus) failure(state.tagStatus);
     if (!state.tag) failure(404);
     console.log(state.tag);
   } else if (args[1] === '--paginate' && args[2].endsWith('/releases')) {
     if (state.releaseStatus) failure(state.releaseStatus);
-    if (state.release) console.log(state.release);
+    if (args.at(-1).includes('.assets[].name')) {
+      if (state.release === 'draft') console.log(state.assets.join('\\n'));
+    } else if (state.release) console.log(state.release);
   } else process.exit(2);
 } else if(args[0] === 'release' && args[1] === 'verify-asset') {
   if(state.assetStatus) failure(state.assetStatus);
@@ -70,7 +82,7 @@ if (path.basename(process.argv[1]) === 'git') {
   if(state.attestationStatus) failure(state.attestationStatus);
   if(state.release !== 'immutable') process.exit(3);
 } else if(args[0] === 'release' && args[1] === 'view') {
-  if(!state.release) failure(404);
+  if(!state.release || (state.release === 'draft' && !state.tag)) failure(404);
   const query = args[args.indexOf('--jq')+1];
   if(query === '.assets[].name') console.log(state.assets.join('\\n'));
   else if(query.includes('.isImmutable and')) console.log(state.release === 'immutable');
@@ -129,6 +141,15 @@ test('prepare verifies all four native packages and creates the exact tag before
   assert.deepEqual((await f.read()).events, ['tag']);
 });
 
+test('prepare reuses a matching annotated remote tag and fails closed on lookup errors', async (t) => {
+  const f = await fixture(t, { tag: 'fixture-commit', tagObject: 'annotated-tag-object' });
+  assert.equal((await f.run('prepare')).githubOutput, 'publish=true\n');
+  assert.deepEqual((await f.read()).events, []);
+  await f.update({ lookupStatus: 128 });
+  await assert.rejects(f.run('prepare'), /Could not check the remote tag/);
+  assert.deepEqual((await f.read()).events, []);
+});
+
 test('prepare refuses a corrupt native archive before creating any release state', async (t) => {
   const f = await fixture(t);
   await writeFile(
@@ -169,9 +190,12 @@ test('prepare refuses tag drift and API failures, but permits resuming the match
   await assert.rejects(f.run('prepare'), /HTTP 503/);
   await f.update({ tag: 'fixture-commit', releaseStatus: null, release: 'draft', assets: [assets[0]] });
   assert.equal((await f.run('prepare')).githubOutput, 'publish=true\n');
+  await f.update({ tag: '' });
+  assert.equal((await f.run('prepare')).githubOutput, 'publish=true\n');
+  assert.equal((await f.read()).tag, 'fixture-commit');
   await f.update({ tag: '', assets: ['unknown.tar.gz'] });
   await assert.rejects(f.run('prepare'), /Unexpected draft asset/);
-  assert.deepEqual((await f.read()).events, []);
+  assert.deepEqual((await f.read()).events, ['tag']);
 });
 
 test('prepare and verify reject missing assets and published mutable releases', async (t) => {
