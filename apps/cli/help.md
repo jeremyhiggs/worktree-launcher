@@ -1,28 +1,32 @@
-Usage: worktree-launcher new|open BRANCH [--target TARGET] [options]
+Create or open a worktree
+=========================
 
-  new feature/name --checkout /code/project --base main
-  open origin/feature/name --checkout /code/project --fetch origin --execute codex
+    worktree-launcher new|open BRANCH [--target TARGET] [options]
+
+    new feature/name --checkout /code/project --base main
+    open origin/feature/name --checkout /code/project --fetch origin --execute codex
 
 With a Herdr target and no arguments, the CLI asks for a checkout, action,
 branch and program.
 
 Options
+-------
 
-  --target TARGET   Choose a core or server.
-                    herdr:SESSION
-                    herdr:/path/to/core.sock
-                    rex:unix:///path/to/rex.sock[#SESSION_ID]
-  --checkout PATH   Pick a checkout by path.
-  --base REF        Base for new. Defaults to the checkout branch.
-  --fetch REMOTE    Fetch a configured remote before choosing a branch and running wt.
-  --execute NAME    Run shell, claude, pi, opencode, codex or agy. Defaults to shell.
-  --prompt TEXT     First message for an agent (not shell).
-  --dry-run         Check and show the plan. Leave Git and sessions unchanged.
-  --json            Show session details as JSON.
-  --attach          Attach stdin to the new Herdr session in the foreground (without --json).
-  --skill           Show agent instructions.
-  --help            Show help without checking tools.
-  --version         Show the version.
+    --target TARGET   Choose a core or server.
+                      herdr:SESSION
+                      herdr:/path/to/core.sock
+                      rex:unix:///path/to/rex.sock[#SESSION_ID]
+    --checkout PATH   Pick a checkout by path.
+    --base REF        Base for new. Defaults to the checkout branch.
+    --fetch REMOTE    Fetch a configured remote before choosing a branch and running wt.
+    --execute NAME    Run shell, claude, pi, opencode, codex or agy. Defaults to shell.
+    --prompt TEXT     First message for an agent (not shell).
+    --dry-run         Check and show the plan. Leave Git and sessions unchanged.
+    --json            Show session details as JSON.
+    --attach          Attach stdin to the new Herdr session in the foreground (without --json).
+    --skill           Show agent instructions.
+    --help            Show help without checking tools.
+    --version         Show the version.
 
 Run on the checkout host. You need Git and Worktrunk (wt). Herdr needs
 a live core and hc. Rex needs a live server, rex CLI and registered actions.
@@ -50,8 +54,8 @@ creation. Use --dry-run --json to get the plan as JSON.
 
 Call the JSON API with this command.
 
-  worktree-launcher api --request '{"operation":"context"}'
+    worktree-launcher api --request '{"operation":"context"}'
 
 The API returns raw JSON on success. On failure, it returns an error object.
 
-  {"error":{"kind","message","hint"}}
+    {"error":{"kind","message","hint"}}

@@ -20,6 +20,7 @@ for tool in gofmt biome shfmt stylua taplo prettier; do
     exit 1
   }
 done
+# The embedded CLI help keeps its terminal layout. Do not format it with Prettier.
 if [ "$check" = true ]; then
   biome format .
   taplo format --check mise.toml mise.capture.toml .stylua.toml

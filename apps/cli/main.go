@@ -15,10 +15,10 @@ import (
 	"worktree-launcher/packages/worktree"
 )
 
-//go:embed help.txt
+//go:embed help.md
 var launchHelp string
 
-//go:embed register-help.txt
+//go:embed register-help.md
 var registrationHelp string
 
 var help = registrationHelp + "\n" + launchHelp
