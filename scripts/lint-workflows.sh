@@ -10,7 +10,7 @@ if (($# == 0)); then
   exit 1
 fi
 
-# Check scalar contents, not YAML indentation or line wrapping.
+# Count lines in run values, not YAML layout.
 violations=$(yq -N -r '
   .jobs[].steps[]? | select(has("run")) |
   select((.run | split("\n") | map(select(test("\\S"))) | length) > 5) |

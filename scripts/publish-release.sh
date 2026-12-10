@@ -14,7 +14,7 @@ fail() {
 
 verify_artifacts() {
   local artifacts=$1 output=$2 target archive dir
-  # Stage the exact artifact bytes and original per-platform checksums.
+  # Keep the original archives and per-platform checksums.
   mkdir -p "$output"
   : >"$output/SHA256SUMS"
   for target in "${targets[@]}"; do
@@ -60,7 +60,7 @@ prepare() {
   verify_artifacts "$1" "$2"
 
   local state existing asset
-  # Listing releases includes drafts; the get-by-tag endpoint may omit them.
+  # List releases to find drafts. The tag endpoint can omit them.
   state=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" \
     --jq ".[] | select(.tag_name == \"$RELEASE_TAG\") | if .draft then \"draft\" elif .immutable then \"immutable\" else \"published\" end")
   if [[ "$state" == immutable ]]; then
@@ -78,7 +78,7 @@ prepare() {
   local commit
   commit=$(git rev-parse --verify --end-of-options "$GITHUB_SHA^{commit}")
   [[ "$commit" == "$GITHUB_SHA" ]] || fail 'Release commit does not match GITHUB_SHA'
-  # Git refuses to replace an existing tag without force.
+  # A non-forced push cannot replace an existing tag.
   git -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
     push --no-follow-tags origin "$GITHUB_SHA:refs/tags/$RELEASE_TAG"
   verify_tag

@@ -37,7 +37,7 @@ private final class LauncherDelegate: NSObject, NSApplicationDelegate, NSWindowD
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         installMenu()
-        // A Rex action always starts a new panel for its own terminal context.
+        // Each Rex action opens a new panel for its terminal context.
         let appearance = RexAppearance(palette: backend.context.palette)
         let content = LauncherPanel(
             backend: backend,
