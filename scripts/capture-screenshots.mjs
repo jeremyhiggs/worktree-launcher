@@ -225,10 +225,14 @@ async function captureScenes() {
     if (state.errors.length) throw new Error(JSON.stringify(state.errors));
     if (['create', 'reuse', 'reuse-again'].includes(scene)) {
       if (!result.terminal) throw new Error('Missing the sample shell terminal.');
-      await run('hc', ['send', result.terminal, 'PROMPT="%1~ %# "; RPROMPT=""; clear']);
+      await run('hc', [
+        'send',
+        result.terminal,
+        'precmd_functions=(); unfunction precmd 2>/dev/null; PROMPT="%1~ %# "; RPROMPT=""; clear',
+      ]);
       await waitFor(
         () => run('hc', ['read', result.terminal]),
-        (text) => /sample-api-pagination %|feature-rate-limits %/.test(text),
+        (text) => /^(?:sample-api-pagination|feature-rate-limits) %$/.test(text.trimEnd().split(/\r?\n/).at(-1)),
         'clean sample shell prompt',
       );
     }
