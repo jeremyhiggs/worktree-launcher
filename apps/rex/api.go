@@ -1,3 +1,4 @@
+// Package rex runs the Rex integration.
 package rex
 
 import (
@@ -17,7 +18,7 @@ import (
 func API(reader io.Reader) (any, error) {
 	var request struct {
 		worktree.Input
-		Panel *rexPanelOptions `json:"panel,omitempty"`
+		Panel *PanelOptions `json:"panel,omitempty"`
 	}
 	if err := json.NewDecoder(io.LimitReader(reader, 1<<20)).Decode(&request); err != nil {
 		return nil, err
@@ -25,10 +26,10 @@ func API(reader io.Reader) (any, error) {
 	return api(request.Input, request.Panel)
 }
 
-// Leave time for Git reconciliation before the Rex action's 30-second limit.
-const rexGitTimeout = 15 * time.Second
+// GitTimeout leaves time for the Git check before Rex's 30-second limit.
+const GitTimeout = 15 * time.Second
 
-func rexWorktreeRoot(configured string) worktree.RootFunc {
+func WorktreeRoot(configured string) worktree.RootFunc {
 	return func() (string, error) {
 		if configured != "" {
 			return worktree.ConfiguredRoot(configured)
@@ -45,7 +46,7 @@ func rexWorktreeRoot(configured string) worktree.RootFunc {
 	}
 }
 
-func rexProject(path, root string) (worktree.Project, error) {
+func Project(path, root string) (worktree.Project, error) {
 	if root != "" {
 		if root, err := worktree.ValidateRoot(root); err == nil {
 			if p, err := worktree.LookupProject(path, root); err == nil && p.Path != root && worktree.ValidateProject(p) == nil {
@@ -61,7 +62,7 @@ func rexPlan(in worktree.Input) (worktree.Request, error) {
 		return worktree.Request{}, errors.New("Select an existing branch or create a new branch.")
 	}
 	if in.Path != "" {
-		p, err := rexProject(in.Path, in.Config.ProjectRoot)
+		p, err := Project(in.Path, in.Config.ProjectRoot)
 		if err != nil {
 			return worktree.Request{}, err
 		}
@@ -87,12 +88,12 @@ func rexPlan(in worktree.Input) (worktree.Request, error) {
 	if err != nil {
 		return worktree.Request{}, err
 	}
-	return worktree.Plan(in, selected, refs, rexWorktreeRoot(in.Config.WorktreeRoot))
+	return worktree.Plan(in, selected, refs, WorktreeRoot(in.Config.WorktreeRoot))
 }
 
 // Rex owns session creation. The shared CLI handles only Git and launch argv
 // on this route, so no request here can connect to or start Herdr.
-func api(in worktree.Input, panel *rexPanelOptions) (any, error) {
+func api(in worktree.Input, panel *PanelOptions) (any, error) {
 	if in.Path != "" && !filepath.IsAbs(in.Path) {
 		return nil, errors.New("Supply an absolute checkout path on the Rex server.")
 	}
@@ -110,7 +111,7 @@ func api(in worktree.Input, panel *rexPanelOptions) (any, error) {
 	case "discover", "choices", "remotes", "identities", "programs":
 		return worktree.Query(in)
 	case "project":
-		return rexProject(in.Path, in.Config.ProjectRoot)
+		return Project(in.Path, in.Config.ProjectRoot)
 	case "selection":
 		if in.Explicit {
 			in.Config.ProjectRoot = ""
@@ -135,7 +136,7 @@ func api(in worktree.Input, panel *rexPanelOptions) (any, error) {
 		selection["checkout"] = checkout
 		return selection, nil
 	case "fetch", "relay_fetch":
-		timeout := rexGitTimeout
+		timeout := GitTimeout
 		if in.Operation == "relay_fetch" {
 			// A Rex client relay waits ten seconds. Leave time for cleanup and ref listing.
 			timeout = 7 * time.Second
@@ -147,10 +148,10 @@ func api(in worktree.Input, panel *rexPanelOptions) (any, error) {
 		if panel == nil || in.Request.Path == "" {
 			return nil, errors.New("Open the Worktree Launcher from Rex and review the destination first.")
 		}
-		if err := panel.setup(); err != nil {
+		if err := panel.Setup(); err != nil {
 			return nil, err
 		}
-		return panel.submit(in, in.Request.Path)
+		return panel.Submit(in, in.Request.Path)
 	case "create":
 		if _, _, err := worktree.LaunchProgram(in.Launch); err != nil {
 			return nil, err
@@ -160,7 +161,7 @@ func api(in worktree.Input, panel *rexPanelOptions) (any, error) {
 				return nil, errors.New("Worktrunk (wt) is unavailable on the Rex server's PATH.")
 			}
 		}
-		return worktree.Create(in.Request, rexWorktreeRoot(in.Config.WorktreeRoot), rexGitTimeout)
+		return worktree.Create(in.Request, WorktreeRoot(in.Config.WorktreeRoot), GitTimeout)
 	case "launch":
 		key, argv, err := worktree.LaunchProgram(in.Launch)
 		return map[string]any{"program": key, "argv": argv}, err

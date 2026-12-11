@@ -22,8 +22,8 @@ type fixtureCore struct {
 	Calls     []map[string]any `json:"calls"`
 }
 
-// The test binary doubles as a tiny hc executable. Production still uses only
-// git, wt and hc; no script interpreter is needed by these fixtures.
+// The test binary doubles as a mock `hc` tool. Production still uses only
+// `git`, `wt`, and `hc`. These fixtures need no script interpreter.
 func TestMain(m *testing.M) {
 	if os.Getenv("WL_FIXTURE_HOLD_PIPE") == "1" {
 		time.Sleep(20 * time.Second)

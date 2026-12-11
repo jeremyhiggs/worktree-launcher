@@ -285,7 +285,7 @@ test('opening preselects the active space repository and checkout branch on its 
     assert.deepEqual(focused, ['name']);
     assert.equal(view.model.name, '');
     assert.equal(view.model.canCreate, false);
-    view.model.selectRef(null); // The selection remains an editable suggestion.
+    view.model.selectRef(null); // The choice stays a hint the user can edit.
     assert.equal(view.model.ref, null);
   }
 });

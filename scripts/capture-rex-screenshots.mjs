@@ -21,7 +21,7 @@ const contents = join(root, 'Worktree Launcher.app/Contents');
 const binaries = join(contents, 'MacOS');
 const panel = join(binaries, 'WorktreeLauncherPanel');
 const module = join(repository, 'apps/rex');
-const env = { ...process.env };
+const env = { ...process.env, HOME: join(root, 'home'), XDG_CACHE_HOME: join(root, 'cache') };
 const run = (command, args, timeout = 30000, environment = env) =>
   execute(command, args, { cwd: root, env: environment, timeout });
 
@@ -29,7 +29,7 @@ try {
   await clearGitEnvironment(env);
   await mkdir(binaries, { recursive: true });
   await compilePanel({ output: panel, screenshots: true });
-  await Promise.all([projects, worktrees, output].map((path) => mkdir(path, { recursive: true })));
+  await Promise.all([projects, worktrees, output, env.HOME].map((path) => mkdir(path, { recursive: true })));
   await run('git', ['clone', '--quiet', '--single-branch', '--no-tags', '--no-hardlinks', repository, project]);
   await run('git', ['-C', project, 'switch', '--quiet', '-C', 'main']);
   await run('git', ['-C', project, 'worktree', 'add', '--quiet', '-b', 'feature/pagination', checkout, 'main']);

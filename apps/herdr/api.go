@@ -1,3 +1,4 @@
+// Package herdr runs the Herdr integration.
 package herdr
 
 import (

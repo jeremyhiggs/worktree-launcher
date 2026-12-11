@@ -23,54 +23,42 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 case "$output" in /*) ;; *) output="$PWD/$output" ;; esac
+case "$(uname -s)" in
+Darwin) platform=darwin ;;
+Linux) platform=linux ;;
+*)
+  echo 'Unsupported package operating system' >&2
+  exit 1
+  ;;
+esac
+case "$(uname -m)" in
+arm64 | aarch64) arch=arm64 ;;
+x86_64) arch=amd64 ;;
+*)
+  echo 'Unsupported package architecture' >&2
+  exit 1
+  ;;
+esac
+name="worktree-launcher-$platform-$arch"
 mkdir -p "$output"
 staging=$(mktemp -d "${TMPDIR:-/tmp}/worktree-launcher-package.XXXXXX")
 trap 'rm -rf "$staging"' EXIT HUP INT TERM
-package_manifest() {
-  node -e '
-const fs = require("node:fs");
-const source = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
-const manifest = { name: source.name, version: source.version, private: true, type: "module", engines: source.engines };
-fs.writeFileSync(process.argv[2], JSON.stringify(manifest, null, 2) + "\n");
-' "$root/package.json" "$1"
-}
-for target in darwin/amd64 darwin/arm64 linux/amd64 linux/arm64; do
-  name="worktree-launcher-${target%/*}-${target#*/}"
-  mkdir -p "$staging/$name/scripts"
-  GOOS="${target%/*}" GOARCH="${target#*/}" "$root/scripts/build-cli.sh" --output "$staging/$name/worktree-launcher"
-  cp "$root/scripts/install-cli.sh" "$staging/$name/scripts/"
-  package_manifest "$staging/$name/package.json"
-  cat >"$staging/$name/mise.toml" <<'EOF'
-[tasks."install:cli"]
-run = "./scripts/install-cli.sh"
-EOF
-  cp "$root/docs/packages.md" "$staging/$name/README.md"
-  cp "$root/apps/cli/help.txt" "$staging/$name/USAGE.txt"
-  cp "$root/LICENSE" "$staging/$name/"
-  archive="$name.tar.gz"
-  tar -czf "$output/$archive" -C "$staging" "$name"
-  set -- "$@" "$archive"
-done
-name=worktree-launcher-mod
-mkdir -p "$staging/$name/apps/herdr/mod" "$staging/$name/scripts"
-for file in main.js model.js cli.js config.js journal.js mod.json config.example.json keys.json README.md; do
-  cp "$root/apps/herdr/mod/$file" "$staging/$name/apps/herdr/mod/"
-done
-cp "$root/scripts/install-mod.mjs" "$staging/$name/scripts/"
-package_manifest "$staging/$name/package.json"
-cat >"$staging/$name/mise.toml" <<'EOF'
-[tasks."install:herdr"]
-run = "node scripts/install-mod.mjs"
-EOF
+mkdir -p "$staging/$name/libexec"
+cd "$root"
+GOOS="$platform" GOARCH="$arch" ./scripts/build-cli.sh --output "$staging/$name/worktree-launcher"
+GOOS="$platform" GOARCH="$arch" node apps/rex/build.mjs --output "$staging/$name/libexec"
+if [ "$platform" = darwin ]; then
+  codesign --force --sign - "$staging/$name/worktree-launcher"
+  codesign --force --sign - "$staging/$name/libexec/Worktree Launcher.app"
+fi
 cp "$root/docs/packages.md" "$staging/$name/README.md"
 cp "$root/LICENSE" "$staging/$name/"
 archive="$name.tar.gz"
 tar -czf "$output/$archive" -C "$staging" "$name"
-set -- "$@" "$archive"
 cd "$output"
 if command -v sha256sum >/dev/null 2>&1; then
-  sha256sum "$@" >SHA256SUMS
+  sha256sum "$archive" >SHA256SUMS
 else
-  shasum -a 256 "$@" >SHA256SUMS
+  shasum -a 256 "$archive" >SHA256SUMS
 fi
-printf 'Packages and SHA256SUMS: %s\n' "$output"
+printf 'Package and SHA256SUMS: %s\n' "$output"

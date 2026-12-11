@@ -53,12 +53,8 @@ if [ -e "$destination" ] || [ -L "$destination" ]; then
   esac
 fi
 if [ -z "$binary" ]; then
-  if [ -f "$root/worktree-launcher" ] && [ -x "$root/worktree-launcher" ]; then
-    binary="$root/worktree-launcher"
-  else
-    "$root/scripts/build-cli.sh"
-    binary="$root/dist/worktree-launcher"
-  fi
+  "$root/scripts/build-cli.sh"
+  binary="$root/dist/worktree-launcher"
 fi
 [ -f "$binary" ] && [ -x "$binary" ] || {
   echo "Not an executable file: $binary" >&2
@@ -74,4 +70,4 @@ if [ -L "$legacy" ] && [ "$(readlink "$legacy")" = worktree-launcher ]; then
   rm -f "$legacy"
 fi
 echo "Installed $destination"
-echo "Ensure $prefix/bin is on PATH. Run worktree-launcher --help"
+echo "Ensure $prefix/bin is on PATH. For first-time setup, run worktree-launcher register --help"

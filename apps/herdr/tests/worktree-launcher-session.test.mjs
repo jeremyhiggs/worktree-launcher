@@ -10,6 +10,7 @@ import { pathToFileURL } from 'node:url';
 const execute = promisify(execFile);
 const repository = resolve(import.meta.dirname, '../../..');
 const launcher = join(repository, 'scripts/test-app.mjs');
+const goCache = (await execute('go', ['env', 'GOCACHE'])).stdout.trim();
 async function fixture(t) {
   const root = await mkdtemp(join(tmpdir(), 'worktree-launcher-'));
   const bin = join(root, 'bin'),
@@ -43,6 +44,7 @@ else if (args[0]==='ls') console.log(JSON.stringify({spaces:[],terminals:[]}));
   const env = {
     ...process.env,
     HOME: userHome,
+    GOCACHE: goCache,
     XDG_CONFIG_HOME: join(root, 'user-config'),
     HC_SOCKET: join(root, 'live.sock'),
     PATH: `${bin}:${process.env.PATH}`,
@@ -78,7 +80,7 @@ test('isolated launcher configures disposable discovery, fixtures, shortcut and 
   });
   assert.deepEqual(
     calls,
-    [join(repository, 'dist/worktree-launcher')],
+    [join(root, 'worktree-launcher')],
     'Sample operations must use the built CLI, regardless of shell PATH',
   );
   const keys = JSON.parse(await readFile(join(root, 'app/keys.json'), 'utf8'));

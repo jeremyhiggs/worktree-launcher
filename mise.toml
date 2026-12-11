@@ -14,7 +14,7 @@ node = "24.22.2"
 # this checkout. A global default is optional for launches from other folders.
 worktrunk = "0.81.0"
 
-# Validation tools for development and CI; not needed by installed launchers.
+# Tools for checks in dev and CI. Installed launchers do not need them.
 lua = "5.1.5"
 stylua = "2.6.0"
 lua-language-server = "3.19.2"
@@ -22,6 +22,15 @@ actionlint = "1.7.12"
 shellcheck = "0.11.0"
 shfmt = "3.14.1"
 biome = "2.6.5"
+taplo = "0.10.0"
+"npm:prettier" = "3.8.1"
+"npm:markdownlint-cli2" = "0.24.2"
+yq = "4.54.3"
+zizmor = "1.32.0"
+golangci-lint = "2.15.0"
+jscpd = "5.4.3"
+vale = "3.30.0"
+gh = "2.106.1"
 gitleaks = "8.30.1"
 "go:golang.org/x/vuln/cmd/govulncheck" = "1.9.0"
 
@@ -34,24 +43,36 @@ description = "Build the CLI with both integrations and the shared worktree pack
 run = "./scripts/build-cli.sh"
 
 [tasks."build:rex"]
-description = "Build the Rex desktop panel in dist/rex"
+description = "Build the Rex desktop panel in dist/libexec"
 run = "node apps/rex/build.mjs"
 
 [tasks."install:cli"]
 description = "Install the standalone Worktree Launcher CLI"
 run = "./scripts/install-cli.sh"
 
-[tasks."install:herdr"]
-description = "Install the Herdr Worktree Launcher mod"
-run = "node scripts/install-mod.mjs"
+[tasks."register:herdr"]
+description = "Build the local CLI and register the Herdr mod"
+run = ["mise run build:cli", "dist/worktree-launcher register herdr"]
 
-[tasks."install:rex"]
-description = "Install the Rex Worktree Launcher actions and desktop panel"
-run = "node scripts/install-rex.mjs"
+[tasks."register:rex-server"]
+description = "Build the local CLI and register the Rex native palette only"
+run = ["mise run build:cli", "dist/worktree-launcher register rex-server"]
+
+[tasks."register:rex"]
+description = "Build the local CLI and panel and register Rex desktop"
+run = ["mise run build", "dist/worktree-launcher register rex"]
 
 [tasks.test]
-description = "Run all Go and JavaScript tests"
+description = "Run all Go, JavaScript and Lua tests"
 run = "./scripts/test.sh"
+
+[tasks."benchmark:discovery"]
+description = "Measure cold project discovery, cache hits, and refresh in a sample Git tree"
+run = "node scripts/benchmark-discovery.mjs"
+
+[tasks."test:lua"]
+description = "Run Rex Lua palette tests"
+run = "./scripts/test-lua.sh"
 
 [tasks."test:app"]
 description = "Open or stop a disposable Herdr test app"
@@ -75,15 +96,44 @@ run = "./scripts/audit.sh"
 
 [tasks.validate]
 description = "Run lint checks, audit, and tests, then build for this host"
-run = ["mise run lint:check", "mise run audit", "mise run test", "mise run build"]
+run = [
+  "mise run lint:check",
+  "mise run audit",
+  "mise run test",
+  "mise run build",
+]
 
 [tasks.package]
-description = "Build the CLI and Herdr mod archives and generate their checksums"
+description = "Build the platform CLI and Rex panel release archive and checksum"
 run = "./scripts/package.sh"
 
 [tasks."test:package"]
 description = "Verify package checksums and extracted installers"
-run = "./scripts/test-package.sh"
+run = "node scripts/test-package.mjs"
+
+[tasks."release:detect"]
+description = "Detect a strict package.json version increase"
+run = "node scripts/release-plan.mjs"
+
+[tasks."release:check-notes"]
+description = "Require nonempty release notes from Changelog Reader"
+run = "node scripts/release-plan.mjs notes"
+
+[tasks."release:verify-artifacts"]
+description = "Verify and combine the four native package artifacts"
+run = "bash scripts/publish-release.sh artifacts"
+
+[tasks."release:prepare"]
+description = "Verify artifacts and release state; create the exact tag only on main pushes"
+run = "bash scripts/publish-release.sh prepare"
+
+[tasks."release:verify"]
+description = "Verify that the exact release and asset set are immutable"
+run = "bash scripts/publish-release.sh verify"
+
+[tasks."test:release"]
+description = "Test release planning and safety guards with disposable fixtures"
+run = "node --test scripts/release-plan.test.mjs scripts/publish-release.test.mjs"
 
 [tasks.lint]
 description = "Synchronize Go module files, then run lint checks"
@@ -91,17 +141,25 @@ run = ["go mod tidy", "mise run lint:check"]
 
 [tasks."lint:check"]
 description = "Check formatting, lint, and syntax across the workspace"
-run = [
-  "./scripts/lint.sh",
-  """
+run = ["./scripts/lint.sh", """
 if [ "$(uname -s)" = Darwin ]; then
   mise run typecheck:swift
 fi
-""",
+"""]
+
+[tasks."lint:smells"]
+description = "Report Go complexity and code duplication without failing on metrics"
+run = [
+  "golangci-lint run --enable gocyclo --issues-exit-code 0",
+  "jscpd --format go,javascript,lua,bash,swift --reporters console --fail-on-empty apps packages scripts",
 ]
 
+[tasks."lint:prose"]
+description = "Check documentation and source comments for concise, clear writing"
+run = "node scripts/lint-prose.mjs"
+
 [tasks."typecheck:swift"]
-description = "Type-check the macOS Rex panel and its screenshot build"
+description = "Type-check the macOS Rex panel and screenshot fixture"
 run = "node apps/rex/macos/build-panel.mjs"
 
 [tasks."smoke:rex"]
@@ -123,3 +181,19 @@ run = "node scripts/capture-screenshots.mjs"
 [tasks."screenshots:rex"]
 description = "Capture the macOS Rex launcher panel with sample checkouts"
 run = "node scripts/capture-rex-screenshots.mjs"
+
+[tasks."screenshots:storyboard"]
+description = "Build a labelled feature storyboard from the verified documentation screenshots"
+run = "mise -E capture exec -- node scripts/build-storyboard.mjs"
+
+[tasks."capture:permissions"]
+description = "Check the signed Peekaboo Bridge permissions"
+run = "mise -E capture exec -- peekaboo permissions status"
+
+[tasks."screenshots:palette:herdr"]
+description = "Capture the Worktree Launcher command in a disposable Herdr window"
+run = "mise -E capture exec -- node scripts/capture-screenshots.mjs --palette"
+
+[tasks."screenshots:palette:rex"]
+description = "Capture Worktree Launcher commands or local-only checkout and branch pickers in disposable Rex"
+run = "mise -E capture exec -- node scripts/capture-rex-palette.mjs"

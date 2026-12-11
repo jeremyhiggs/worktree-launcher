@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { copyFile, mkdir, readFile, rmdir, stat, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, rm, rmdir, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -9,9 +9,14 @@ const execute = promisify(execFile);
 const bridge = join(homedir(), 'Library/Application Support/Peekaboo/bridge.sock');
 const search = 'Worktree Launcher';
 
-async function peekaboo(...args) {
+function peekaboo(...args) {
+  return peekabooWithSignal(undefined, ...args);
+}
+
+async function peekabooWithSignal(signal, ...args) {
   const { stdout } = await execute('peekaboo', [...args, '--bridge-socket', bridge, '--json'], {
     timeout: 15000,
+    signal,
     maxBuffer: 4 * 1024 * 1024,
   }).catch((error) => {
     if (error.stdout?.trim().startsWith('{')) return error;
@@ -85,127 +90,269 @@ async function waitForWindow(app, subrole, foreground, excludeWindowID) {
   );
 }
 
-function captureFrame(target, path) {
-  return peekaboo('see', ...target, '--no-elements', '--capture-engine', 'modern', '--retina', '--path', path);
-}
-
-async function saveMovie({ root, output, name, target, firstFrame }) {
-  // Each frame resolves the same PID and window ID at its current bounds. Rex's
-  // popup can resize or be excluded from Peekaboo's live-window inventory.
-  const frames = [{ file: firstFrame, time: 0 }];
-  const start = performance.now();
-  const preroll = 1000;
-  console.log(`Recording the isolated ${name} window for 9 seconds.`);
-  while (performance.now() - start < 9000) {
-    const sample = performance.now();
-    const file = `movie-frame-${frames.length}.png`;
-    try {
-      await captureFrame(target, join(root, file));
-      frames.push({ file, time: sample - start + preroll });
-    } catch (error) {
-      if (!error.message.includes('target changed owner, process generation, or bounds')) throw error;
+async function recordPalette({ app, root, output, name, capture, window }) {
+  const pid = String(app.pid);
+  const verifiedWindow = async () => {
+    const inventory = await peekaboo('window', 'list', '--pid', pid);
+    const target = inventory.windows.find((w) => w.window_id === window.window_id && w.is_on_screen);
+    if (!target || inventory.target_application_info?.pid !== app.pid) {
+      throw new Error('The disposable window changed identity during recording.');
     }
-    await delay(Math.max(0, 250 - (performance.now() - sample)));
-  }
-  if (frames.length === 1) throw new Error('Peekaboo could not capture the filtered palette for the movie.');
-
-  let width = 0;
-  let height = 0;
-  const manifest = ['ffconcat version 1.0'];
-  for (const [index, { file, time }] of frames.entries()) {
-    const png = await readFile(join(root, file));
-    width = Math.max(width, png.readUInt32BE(16));
-    height = Math.max(height, png.readUInt32BE(20));
-    const end = frames[index + 1]?.time ?? 10000;
-    manifest.push(`file '${file}'`, `duration ${((end - time) / 1000).toFixed(3)}`);
-  }
-  manifest.push(`file '${frames.at(-1).file}'`);
-  await writeFile(join(root, 'movie.ffconcat'), `${manifest.join('\n')}\n`);
-
-  const canvas = `pad=${width + (width % 2)}:${height + (height % 2)}:(ow-iw)/2:(oh-ih)/2`;
-  const video = `${name}.mp4`;
-  await execute(
-    'ffmpeg',
+    return target;
+  };
+  const target = await verifiedWindow();
+  const index = target.window_index ?? target.index;
+  if (!Number.isInteger(index)) throw new Error('Peekaboo did not resolve the verified window index.');
+  const raw = join(root, 'live.mp4');
+  const frames = join(root, 'live-frames');
+  const video = join(root, `${name}.mp4`);
+  const duration = 25;
+  const controller = new AbortController();
+  let settled = false;
+  const started = Date.now();
+  const recording = execute(
+    'peekaboo',
     [
-      '-loglevel',
-      'error',
-      '-f',
-      'concat',
-      '-i',
-      'movie.ffconcat',
-      '-vf',
-      canvas,
-      '-r',
-      '24',
-      '-c:v',
-      'libx264',
-      '-pix_fmt',
-      'yuv420p',
-      '-movflags',
-      '+faststart',
-      '-an',
-      video,
+      'capture',
+      'live',
+      '--mode',
+      'window',
+      '--pid',
+      pid,
+      '--window-index',
+      String(index),
+      '--capture-engine',
+      'modern',
+      '--bridge-socket',
+      bridge,
+      '--duration',
+      `${duration}s`,
+      '--idle-fps',
+      '5',
+      '--active-fps',
+      '15',
+      '--threshold',
+      '0',
+      '--path',
+      frames,
+      '--video-out',
+      raw,
+      '--json',
     ],
-    { cwd: root, timeout: 30000 },
-  );
-  const destination = join(output, video);
-  await copyFile(join(root, video), destination);
-  console.log(destination);
+    { signal: controller.signal, timeout: (duration + 15) * 1000, maxBuffer: 4 * 1024 * 1024 },
+  )
+    .then(
+      () => null,
+      (error) => error,
+    )
+    .finally(() => {
+      settled = true;
+    });
+  const check = async () => {
+    if (settled) throw new Error('Peekaboo live recording ended early.', { cause: await recording });
+    await verifiedWindow();
+  };
+  try {
+    await delay(1800, undefined, { signal: controller.signal });
+    await check();
+    console.log(`Recording the isolated ${name} window. Keep it in front until the task ends.`);
+    const probe = await capture({ signal: controller.signal, check });
+    console.log('You can navigate the demo palette for the next 9 seconds. Keep the demo in front.');
+    await delay(9000, undefined, { signal: controller.signal });
+    const elapsed = (Date.now() - started) / 1000;
+    if (elapsed >= duration) throw new Error('The demo outlasted the recording.');
+    await check();
+    const error = await recording;
+    if (error)
+      throw new Error(
+        'Peekaboo live recording failed with the signed Bridge. Use still capture if the window changes identity.',
+        { cause: error },
+      );
+    await execute(
+      'ffmpeg',
+      [
+        '-loglevel',
+        'error',
+        '-nostdin',
+        '-y',
+        '-ss',
+        '1',
+        '-i',
+        raw,
+        '-t',
+        (elapsed - 1).toFixed(2),
+        '-vf',
+        "fps=30,scale='min(1280,iw)':-2,pad=ceil(iw/2)*2:ceil(ih/2)*2",
+        '-c:v',
+        'libx264',
+        '-pix_fmt',
+        'yuv420p',
+        '-movflags',
+        '+faststart',
+        '-an',
+        video,
+      ],
+      { timeout: 30000 },
+    );
+    await mkdir(output, { recursive: true });
+    const destination = join(output, basename(video));
+    await copyFile(video, destination);
+    await copyFile(probe, join(output, basename(probe)));
+    console.log(`${destination} — review the window and colours before sharing.`);
+  } finally {
+    if (!settled) controller.abort();
+    await recording;
+    await rm(raw, { force: true });
+    await rm(frames, { recursive: true, force: true });
+    await rm(video, { force: true });
+  }
 }
 
 export async function capturePalette({ app, root, output, name, foreground, record, open, dialog = false, canType }) {
+  if (record && !foreground) throw new Error('--record requires --foreground for live capture.');
   const pid = String(app.pid);
-  const main = await waitForWindow(app, 'AXStandardWindow', foreground);
+  let main = await waitForWindow(app, 'AXStandardWindow', foreground);
   if (foreground) await peekaboo('window', 'focus', '--pid', pid, '--window-id', String(main.window_id), '--verify');
+  if (record) main = await waitForWindow(app, 'AXStandardWindow', foreground);
   await open();
   const window = dialog ? await waitForWindow(app, 'AXSystemDialog', foreground, main.window_id) : main;
   const target = ['--pid', pid, '--window-id', String(window.window_id)];
-  const firstFrame = 'movie-frame-0.png';
-  if (record) await captureFrame(target, join(root, firstFrame));
   const probe = join(root, `${name}.png`);
-  const screenshot = () =>
-    peekaboo('see', ...target, '--capture-engine', 'modern', '--retina', '--ocr', '--path', probe);
-  const paletteVisible = (observation) => {
-    const labels = JSON.stringify(observation.ui_elements ?? []);
-    return /Worktree Launcher/i.test(labels) && /Launch Panel/i.test(labels);
-  };
-
   const state = await peekaboo('see', ...target, '--tree', '--no-screenshot').catch((error) => {
-    if (foreground || !error.message.includes('AX tree incomplete')) throw error;
+    if ((!record && foreground) || !error.message.includes('AX tree incomplete')) throw error;
     return null;
   });
   const searchField = state?.ui_elements?.find(
     (field) => field.is_value_settable && field.role === 'textField' && /search|command/i.test(field.label ?? ''),
   );
-  if (searchField && state.snapshot_id) {
-    await peekaboo(
-      'set-value',
-      search,
-      '--on',
-      searchField.id,
-      '--snapshot',
-      state.snapshot_id,
-      '--input-strategy',
-      'actionOnly',
-    );
-  } else if (canType) {
-    await peekaboo('type', search, ...target, '--accept-dispatched');
-  } else {
-    console.log(`Type “${search}” in the isolated app’s command palette (PID ${pid}).`);
-  }
-
-  const deadline = Date.now() + (searchField || canType ? 5000 : 60000);
-  for (let observation = await screenshot(); !paletteVisible(observation); observation = await screenshot()) {
-    if (Date.now() >= deadline) {
-      await writeFile(join(root, 'palette-observation.json'), JSON.stringify(observation, null, 2));
-      throw new Error('The capture does not show the Worktree Launcher command palette.');
+  if (record && !searchField && !canType)
+    throw new Error('Live recording needs Accessibility input or Event Synthesizing.');
+  const capture = async (recording) => {
+    const read = (...args) => peekabooWithSignal(recording?.signal, ...args);
+    const screenshot = () => read('see', ...target, '--capture-engine', 'modern', '--retina', '--ocr', '--path', probe);
+    const paletteVisible = (observation) => {
+      const labels = JSON.stringify(observation.ui_elements ?? []);
+      return /Worktree Launcher/i.test(labels) && /Launch Panel/i.test(labels);
+    };
+    await recording?.check();
+    if (searchField && state.snapshot_id) {
+      await read(
+        'set-value',
+        search,
+        '--on',
+        searchField.id,
+        '--snapshot',
+        state.snapshot_id,
+        '--input-strategy',
+        'actionOnly',
+      );
+    } else if (canType) {
+      await read('type', search, ...target, '--accept-dispatched', ...(recording ? ['--foreground'] : []));
+    } else {
+      console.log(`Type “${search}” in the isolated app’s command palette (PID ${pid}).`);
     }
+    await recording?.check();
+    const deadline = Date.now() + (searchField || canType ? 5000 : 60000);
+    for (let observation = await screenshot(); !paletteVisible(observation); observation = await screenshot()) {
+      if (Date.now() >= deadline) {
+        await writeFile(join(root, 'palette-observation.json'), JSON.stringify(observation, null, 2));
+        throw new Error('The capture does not show the Worktree Launcher command palette.');
+      }
+      await recording?.check();
+      await delay(500, undefined, { signal: recording?.signal });
+    }
+    return probe;
+  };
+  if (record) await recordPalette({ app, root, output, name, capture, window });
+  else {
+    await capture();
+    await mkdir(output, { recursive: true });
+    const destination = join(output, basename(probe));
+    await copyFile(probe, destination);
+    console.log(destination);
+  }
+}
+
+// Capture a local-only picker from the actual Rex action.
+export async function captureRexPicker({ scene, app, root, output, foreground, open }) {
+  const filename = scene === 'branch' ? 'local-only-base-branch.png' : 'local-only-checkout.png';
+  const required =
+    scene === 'branch' ? ['Choose starting branch', 'main', 'Back'] : ['Use current checkout', 'Refresh projects'];
+  const pid = String(app.pid);
+  await waitForWindow(app, 'AXStandardWindow', foreground);
+  // A newly connected client can still be creating or resizing its window.
+  await delay(1300);
+  for (let attempt = 0; attempt < 4; attempt++) {
+    let main = await waitForWindow(app, 'AXStandardWindow', foreground);
+    if (foreground) {
+      for (let tries = 0; tries < 3; tries++) {
+        main = await waitForWindow(app, 'AXStandardWindow', foreground);
+        try {
+          await peekaboo('window', 'focus', '--pid', pid, '--window-id', String(main.window_id), '--verify');
+          break;
+        } catch (error) {
+          if (tries === 2) {
+            // No keyboard or mouse input follows. The action targets the private
+            // Rex server, and the screenshot still verifies the exact app PID.
+            console.warn(`Could not verify focus: ${error.message}`);
+          } else {
+            await delay(400);
+          }
+        }
+      }
+    }
+    // The Rex action waits for the user's picker choice. Capture during that
+    // wait. Do not pick a checkout or create a worktree in this scene.
+    let finished = false;
+    let actionError;
+    void open()
+      .catch((error) => {
+        actionError = error;
+      })
+      .finally(() => {
+        finished = true;
+      });
+    const deadline = Date.now() + 10000;
+    while (Date.now() < deadline) {
+      const inventory = await peekaboo('window', 'list', '--pid', pid);
+      if (inventory.target_application_info?.pid !== app.pid) throw new Error('Disposable Rex app identity changed.');
+      for (const window of inventory.windows.filter((w) => w.is_on_screen && w.window_id !== main.window_id)) {
+        const path = join(root, filename);
+        let observation;
+        try {
+          observation = await peekaboo(
+            'see',
+            '--pid',
+            pid,
+            '--window-id',
+            String(window.window_id),
+            '--capture-engine',
+            'modern',
+            '--retina',
+            '--ocr',
+            '--path',
+            path,
+          );
+        } catch {
+          // A popup can close or resize after we list it and before we capture it.
+          continue;
+        }
+        const labels = JSON.stringify(observation.ui_elements ?? []);
+        if (!required.every((label) => labels.includes(label))) continue;
+        if (/Fetch remote branches/i.test(labels))
+          throw new Error('Local-only repository must not offer remote fetch.');
+        await mkdir(output, { recursive: true });
+        const destination = join(output, basename(path));
+        await copyFile(path, destination);
+        console.log(destination);
+        return;
+      }
+      if (finished) break;
+      await delay(100);
+    }
+    if (actionError) throw actionError;
+    if (!finished) throw new Error('The picker stayed open but could not be captured.');
     await delay(500);
   }
-  await mkdir(output, { recursive: true });
-  const destination = join(output, basename(probe));
-  await copyFile(probe, destination);
-  console.log(destination);
-
-  if (record) await saveMovie({ root, output, name, target, firstFrame });
+  throw new Error('The disposable Rex picker dismissed before capture. Try --foreground with the display unlocked.');
 }

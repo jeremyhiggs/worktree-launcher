@@ -1,3 +1,4 @@
+// Package testfixture builds test checkouts.
 package testfixture
 
 import (
@@ -43,6 +44,7 @@ func Setup(t *testing.T) Checkout {
 	}
 	t.Setenv("HOME", f.Home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(root, "config"))
+	t.Setenv("XDG_CACHE_HOME", filepath.Join(root, "cache"))
 	t.Setenv("PATH", f.Bin+":/usr/bin:/bin")
 	t.Setenv("WORKTRUNK_CONFIG_PATH", filepath.Join(root, "worktrunk.toml"))
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")

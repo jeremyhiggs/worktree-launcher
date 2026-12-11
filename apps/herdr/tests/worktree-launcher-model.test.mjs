@@ -109,7 +109,7 @@ test('deferred project scans are cached, preserve editing, report errors locally
     assert.equal(scans, 1);
     assert.equal(f.model.canCreate, true);
     if (outcome === 'failure') {
-      // A discovery failure must not affect the selected repository.
+      // A failed scan must not change the chosen repo.
       gate.reject(new Error('scan failed'));
       await pending;
       assert.equal(f.model.projectsError, 'scan failed');
@@ -140,6 +140,21 @@ test('deferred project scans are cached, preserve editing, report errors locally
       }
     }
   }
+});
+
+test('opening uses cached project discovery and explicit refresh requests a new scan', async () => {
+  const scans = [];
+  const f = setup({
+    git: {
+      discover: async (_config, refresh) => {
+        scans.push(refresh);
+        return [a, b];
+      },
+    },
+  });
+  await f.model.refresh();
+  await f.model.refresh(() => {}, false, true);
+  assert.deepEqual(scans, [false, true]);
 });
 
 test('recovery guards only the requested repository branch or destination, without blocking the form', async () => {

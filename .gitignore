@@ -7,3 +7,6 @@ apps/herdr/mod/gpui-kit.d.ts
 apps/herdr/mod/jsconfig.json
 node_modules/
 dist/
+/.vale/styles/**
+!/.vale/styles/**/
+!/.vale/styles/config/views/SourceComments.yml

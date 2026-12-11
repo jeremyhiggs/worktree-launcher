@@ -42,8 +42,8 @@ func Command(cwd, program string, args ...string) ([]byte, error) {
 func withoutGitContext(env []string) []string {
 	return slices.DeleteFunc(env, func(entry string) bool {
 		key, _, _ := strings.Cut(entry, "=")
-		// Repository-local variables from git rev-parse --local-env-vars must
-		// not override the checkout selected by the launcher.
+		// Repo env vars come from `git rev-parse --local-env-vars`. They must
+		// not override the checkout that the launcher picked.
 		switch key {
 		case "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_CONFIG", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT",
 			"GIT_OBJECT_DIRECTORY", "GIT_DIR", "GIT_WORK_TREE", "GIT_IMPLICIT_WORK_TREE", "GIT_GRAFT_FILE",

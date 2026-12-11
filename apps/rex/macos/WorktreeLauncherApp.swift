@@ -5,10 +5,11 @@ import SwiftUI
 enum WorktreeLauncherApp {
     @MainActor
     static func main() {
+        if CommandLine.arguments.dropFirst().elementsEqual(["--check"]) { return }
         do {
             let context = try RexContext.read(arguments: CommandLine.arguments)
             let directory = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
-            let helper = directory.appendingPathComponent("worktree-launcher")
+            let helper = context.helper.map { URL(fileURLWithPath: $0) } ?? directory.appendingPathComponent("worktree-launcher")
             guard FileManager.default.isExecutableFile(atPath: helper.path) else {
                 throw BackendError(message: "The Worktree Launcher helper is missing. Reinstall the Rex launcher.")
             }
@@ -36,7 +37,7 @@ private final class LauncherDelegate: NSObject, NSApplicationDelegate, NSWindowD
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         installMenu()
-        // A Rex action always starts a new panel for its own terminal context.
+        // Each Rex action opens a new panel for its terminal context.
         let appearance = RexAppearance(palette: backend.context.palette)
         let content = LauncherPanel(
             backend: backend,

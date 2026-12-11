@@ -10,5 +10,5 @@ for tool in go govulncheck; do
 done
 govulncheck ./...
 if [ "$(uname -s)" = Linux ]; then
-  CGO_ENABLED=1 govulncheck -tags rex_gui ./apps/cli
+  CGO_ENABLED=1 govulncheck -tags rex_gui ./apps/rex/panel
 fi

@@ -1,68 +1,68 @@
-# Build and test packages locally
+# Release binaries and installation
 
-Worktree Launcher releases contain source code. Start with the [installation commands](https://github.com/jeremyhiggs/worktree-launcher#readme) for your integration.
+Each release from v0.4.0 on ships a portable CLI and SHA256 checksums. It also bundles built-in Herdr and Rex support. The optional Rex panel sits under `libexec/`.
 
-For local package testing, run `mise run package`. It builds four standalone CLI archives, a Herdr mod archive, and `SHA256SUMS` in `dist/packages/`. From that directory, run `sha256sum -c SHA256SUMS` on Linux, or `shasum -a 256 -c SHA256SUMS` on macOS, before extracting the archives.
+## Install and register
 
-When preparing a release, use a fresh output directory to avoid mixing archives from different versions. For example, run `mise run package -- --output dist/releases/vVERSION`, then `mise run test:package -- dist/releases/vVERSION`, replacing `VERSION` with the release version.
+Run setup on the host from its home directory:
 
-## CLI
+```sh
+cd "$HOME"
+mise use -g github:jeremyhiggs/worktree-launcher@0.4.0
+```
 
-Choose `darwin` for macOS or `linux` for Linux. Choose `arm64` for Apple Silicon or ARM Linux, and `amd64` for Intel or AMD machines.
+Start the app or server, then choose one registration command:
 
-Extract the archive and enter its directory. Then run:
+| Target              | Command                                           |
+| ------------------- | ------------------------------------------------- |
+| Herdr desktop       | `mise x -- worktree-launcher register herdr`      |
+| Rex desktop         | `mise x -- worktree-launcher register rex`        |
+| Rex remote/headless | `mise x -- worktree-launcher register rex-server` |
+| Herdr Core only     | No registration                                   |
+
+The `register` command uses the installed binary. It leaves other settings alone, and you can run it again safely. Open **Worktree Launcher** from the app's command palette. Run `register` again after you upgrade, before you remove the old one. If a project overrides mise, pick the release you want with `mise x github:jeremyhiggs/worktree-launcher@VERSION -- worktree-launcher register TARGET`.
+
+### Requirements
+
+- On each checkout host: Git and, for creation, Worktrunk (`wt`). Install Worktrunk with `mise use -g worktrunk@latest` if missing.
+- Herdr needs a running Core (`hc`), and desktop setup also needs `herdr-app`. Remote Core hosts need the CLI, not the mod.
+- Rex needs a running server and `rex`. `register rex` turns on the bundled panel when its runtime check passes. The panel needs macOS 15+, or Linux with compatible glibc, OpenGL, and display libraries (built on Ubuntu 24.04). `register rex-server` skips panel checks. The CLI needs no graphics libraries.
+
+You do not need Go, Node, Lua, or a compiler. Install coding agents on their own. Rex reports missing Git and Worktrunk. It saves your shell's `PATH` unless you pass `--path`. Run `register` from your home directory, not inside a project.
+
+## Manual installation without mise
+
+Download the matching archive and `SHA256SUMS` from [GitHub Releases](https://github.com/jeremyhiggs/worktree-launcher/releases):
+
+| Archive                                 | Platform          |
+| --------------------------------------- | ----------------- |
+| `worktree-launcher-darwin-arm64.tar.gz` | Apple Silicon Mac |
+| `worktree-launcher-darwin-amd64.tar.gz` | Intel Mac         |
+| `worktree-launcher-linux-arm64.tar.gz`  | ARM64 Linux       |
+| `worktree-launcher-linux-amd64.tar.gz`  | AMD64 Linux       |
+
+1. Compute the archive's digest with `sha256sum ARCHIVE` (Linux) or `shasum -a 256 ARCHIVE` (macOS). Compare it with the exact archive entry in `SHA256SUMS`. Stop if the entry is missing or does not match.
+2. Extract into a new version-specific directory, such as `~/.local/share/worktree-launcher/0.4.0`. Keep `libexec/` next to the executable.
+3. From your home directory, run the new executable by its absolute path with `--version` and `register TARGET`. If you use Herdr Core without the desktop mod, skip registration.
+4. Add the new executable's directory to PATH. On upgrade, keep the old installation until registration and verification succeed.
+
+For offline hosts, transfer the verified archive. Run `worktree-launcher --skill` on an installed device for agent-assisted remote setup.
+
+CI ad-hoc signs the macOS binaries; they are not Developer ID-signed or notarized. If Gatekeeper blocks them, build from source. Do not disable system security checks.
+
+## Build from source
+
+Check out the release tag and use the locked mise toolchain:
 
 ```sh
 mise trust
-mise run install:cli
+mise install go
+mise run build:cli
+# Optional Rex panel:
+mise install node
+mise run build:rex
 ```
 
-The installer detects the bundled executable. It needs no Go installation. It installs the command in `~/.local/bin`; add that directory to PATH. Run the same command again to update it. An unrelated existing command is preserved.
+To build the panel, you need the macOS 26 SDK or Linux Fyne dev libraries. The build puts the CLI in `dist/worktree-launcher` and the panel in `dist/libexec/`. You can register that binary directly.
 
-The archive also includes `./scripts/install-cli.sh` for shells without mise or Node.
-
-Use `worktree-launcher` in scripts. Reinstalling removes the symlink created by earlier installers for `herdr-worktree-launcher`. The executable needs no Go or Node runtime. It uses Git and Worktrunk (`wt`). Herdr session commands also need Herdr Core (`hc`) on PATH. The Rex installer bundles its own copy of the helper.
-
-If Worktrunk is not already on PATH, [mise](https://mise.jdx.dev/getting-started.html) can supply a personal default:
-
-```sh
-mise use --global worktrunk@latest
-```
-
-No global change is needed if `wt` already works. Activate mise in the shell used by Herdr to use a mise-managed default. Git is already available on macOS. Use your existing `hc`, or obtain it through Herdr's installer. Mise's `herdr` registry entry installs the separate TUI, not `hc`.
-
-The CLI detects Herdr from `HC_SOCKET` or `HC_SESSION` and Rex from `REX_BLOCK`. Pass `--target` to choose a core or server explicitly. If neither or both contexts are set, the CLI asks for a target in an interactive terminal. Scripts and `--json` require `--target` in that case. Rex launches require the installed [Rex actions](https://github.com/jeremyhiggs/worktree-launcher/blob/main/docs/rex-worktree-launcher.md#automate-from-a-terminal).
-
-```sh
-worktree-launcher --help
-worktree-launcher --skill
-```
-
-`new` and `open` infer the repository from your current directory. Use `--checkout PATH` to select a checkout explicitly or run from elsewhere. Add `--fetch origin` (or another configured remote) to refresh branches before creation or opening. Fetch failure stops the command. `USAGE.txt` lists commands and options.
-
-## Rex launcher
-
-Use the release source archive or Git tag to install the Rex actions and their bundled helper on each Rex server. A headless host does not need the graphical panel or the standalone CLI; follow the [remote and headless installation steps](https://github.com/jeremyhiggs/worktree-launcher/blob/main/docs/rex-worktree-launcher.md#remote-and-headless-hosts).
-
-## Herdr desktop mod
-
-Install the CLI and its dependencies on each target machine first. Extract `worktree-launcher-mod.tar.gz` and enter its directory.
-
-With Node 24 or newer and `herdr-app` on PATH, run:
-
-```sh
-mise trust
-mise run install:herdr
-```
-
-To provide Node through mise for a single installation, run `mise exec node@24 -- node scripts/install-mod.mjs`. The mod archive contains the installer and source files.
-
-Run the same command again to update the mod. Saved roots and existing settings are preserved. The installer checks native loading before replacing installed code or settings and assigns Command+Shift+G. Use `--no-shortcut` to preserve a different binding.
-
-Avoid editing project roots or keybindings while installation is running. Concurrent edits to existing settings files can be overwritten because the conflict check and write are separate.
-
-You can also run `node scripts/install-mod.mjs` directly with Node 24 or newer.
-
-Node is required only for this installer. The running mod calls the standalone CLI. The mod supplies a verified running core ID automatically. No manual core environment export is required for the desktop UI.
-
-The installed mod's README describes project roots, branch selection, remote fetch, agents, and recovery. Packages contain no personal settings or saved operation records.
+Only GitHub CI builds official release files. Read the [release procedure](development.md#release) to see how it works.

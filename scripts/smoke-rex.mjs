@@ -42,6 +42,7 @@ const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !ke
 env.HOME = join(root, 'home');
 env.ZDOTDIR = env.HOME;
 env.XDG_CONFIG_HOME = join(root, 'config');
+env.XDG_CACHE_HOME = join(root, 'cache');
 env.XDG_DATA_HOME = join(root, 'data');
 env.XDG_STATE_HOME = join(root, 'xdg-state');
 const run = async (command, args, timeout = 30000) =>
@@ -131,6 +132,7 @@ try {
     ...env,
     HOME: join(root, 'remote-home'),
     XDG_CONFIG_HOME: join(root, 'remote-config'),
+    XDG_CACHE_HOME: join(root, 'remote-cache'),
     XDG_STATE_HOME: join(root, 'remote-xdg-state'),
     XDG_DATA_HOME: join(root, 'remote-data'),
   };
@@ -155,22 +157,28 @@ try {
   );
   const remoteConfigCheck = await execute(remoteRex, ['config', 'check', '--json'], { env: remoteEnv, cwd: root });
   assert.equal(JSON.parse(remoteConfigCheck.stdout).path, remoteConfig);
-  await execute(
-    process.execPath,
-    [
-      join(repository, 'scripts/install-rex.mjs'),
-      '--headless',
-      '--binary',
-      helper,
-      '--project-root',
-      remoteProjects,
-      '--worktree-root',
-      remoteWorktrees,
-    ],
-    { env: { ...remoteEnv, PATH: `${installerBin}:${remoteEnv.PATH}` }, cwd: root, timeout: 30000 },
+  const { stdout: registered } = await execute(
+    helper,
+    ['register', 'rex-server', '--project-root', remoteProjects, '--worktree-root', remoteWorktrees],
+    {
+      env: { ...remoteEnv, PATH: `${installerBin}:${remoteEnv.PATH}` },
+      cwd: root,
+      timeout: 30000,
+    },
   );
-  // The worker must use the installed executable path even without the installer's PATH.
-  assert.ok((await readFile(remoteConfig, 'utf8')).includes(remoteRex));
+  assert.match(registered, /Git: available/);
+  assert.match(registered, /Worktrunk \(wt\): available/);
+  // The worker must use the installed binary path. It must still work without the installer's `PATH`.
+  const registration = await readFile(remoteConfig, 'utf8');
+  assert.ok(registration.includes(remoteRex));
+  assert.match(registration, /"headless":true/);
+  assert.doesNotMatch(registration, /"panel_app":|"panel":/);
+  await execute(helper, ['register', 'rex-server'], {
+    env: { ...remoteEnv, PATH: `${installerBin}:${remoteEnv.PATH}` },
+    cwd: root,
+    timeout: 30000,
+  });
+  assert.equal(await readFile(remoteConfig, 'utf8'), registration);
   await startServer(config, endpoint, socket, join(root, 'state'), env);
   assert.equal(JSON.parse(await rex('whoami', '--json')).endpoint, endpoint);
   const { actions } = JSON.parse(await rex('actions', '--json'));

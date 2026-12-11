@@ -3,7 +3,7 @@ import AppKit
 @MainActor
 enum LauncherScreenshot {
     static func capture(project: String, branch: String?) {
-        // Give SwiftUI time to apply the loaded branch and lay out the native toolbar.
+        // Wait for SwiftUI to apply the branch and lay out the toolbar.
         DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(500)) {
             do {
                 try writeScreenshot(project: project, branch: branch)
@@ -28,7 +28,7 @@ enum LauncherScreenshot {
               let bitmap = chrome.bitmapImageRepForCachingDisplay(in: chrome.bounds)
         else { throw BackendError(message: "The launcher window is unavailable for capture.") }
 
-        // This build captures only its own window, including the toolbar.
+        // Capture only this app’s window, including its toolbar.
         chrome.cacheDisplay(in: chrome.bounds, to: bitmap)
         guard let png = bitmap.representation(using: .png, properties: [:])
         else { throw BackendError(message: "Could not encode the launcher window.") }

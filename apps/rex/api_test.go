@@ -137,3 +137,47 @@ func TestRexWorktreeBackendWithoutHerdr(t *testing.T) {
 		t.Fatal("Rex route exposed the Herdr open operation")
 	}
 }
+
+func TestRexLocalOnlyBaseBranch(t *testing.T) {
+	f := testfixture.Setup(t)
+	// A fresh repo has a symbolic `HEAD` but no base commit.
+	f.Repo = filepath.Join(f.Root, "projects", "new-repo")
+	if err := os.Mkdir(f.Repo, 0700); err != nil {
+		t.Fatal(err)
+	}
+	f.Git(t, "init", "-b", "main")
+	value, err := api(worktree.Input{Operation: "selection", Path: f.Repo}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	selection := value.(map[string]any)
+	project := selection["project"].(worktree.Project)
+	if selection["ref"] != "refs/heads/main" {
+		t.Fatalf("expected symbolic main, got %+v", selection)
+	}
+	value, err = api(worktree.Input{Operation: "choices", Project: project}, nil)
+	if err != nil || len(value.([]worktree.Ref)) != 0 {
+		t.Fatalf("unborn main is not a usable base: %+v, %v", value, err)
+	}
+	value, err = api(worktree.Input{Operation: "remotes", Project: project}, nil)
+	if err != nil || len(value.([]map[string]string)) != 0 {
+		t.Fatalf("unexpected remotes: %+v, %v", value, err)
+	}
+	f.Git(t, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "--allow-empty", "-m", "initial")
+	value, err = api(worktree.Input{Operation: "choices", Project: project}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	refs := value.([]worktree.Ref)
+	if len(refs) != 1 || refs[0].Ref != "refs/heads/main" || refs[0].Kind != "local" {
+		t.Fatalf("expected committed local main: %+v", refs)
+	}
+	value, err = api(worktree.Input{Operation: "plan", Project: project, Action: "new", Ref: refs[0].Ref, Name: "feature/local"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan := value.(worktree.Request)
+	if plan.Commit != f.Git(t, "rev-parse", "HEAD") || plan.Remote {
+		t.Fatalf("unexpected local base plan: %+v", plan)
+	}
+}

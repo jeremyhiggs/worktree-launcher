@@ -1,17 +1,6 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  mkdtemp,
-  mkdir,
-  writeFile,
-  readFile,
-  copyFile,
-  symlink,
-  lstat,
-  readlink,
-  rm,
-  realpath,
-} from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, readFile, symlink, lstat, readlink, rm, realpath } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { join, resolve } from 'node:path';
@@ -28,6 +17,14 @@ before(async () => {
 after(async () => {
   if (buildRoot) await rm(buildRoot, { recursive: true, force: true });
 });
+test('the CLI excludes desktop panel dependencies even when the panel build tag is enabled', async () => {
+  const { stdout } = await execute('go', ['list', '-deps', '-tags', 'rex_gui', './apps/cli'], { cwd: repository });
+  assert.doesNotMatch(stdout, /fyne\.io|github\.com\/go-gl|worktree-launcher\/apps\/rex\/panel/);
+  const build = await execute('go', ['version', '-m', cli]);
+  assert.match(build.stdout, /CGO_ENABLED=0/);
+  assert.doesNotMatch(build.stdout, /fyne\.io|github\.com\/go-gl/);
+});
+
 async function fixture(t) {
   const dir = await realpath(await mkdtemp('/tmp/wl-cli-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
@@ -276,25 +273,6 @@ test('CLI installation refuses unrelated commands and installation folders', asy
     execute('/bin/sh', [installer, '--prefix', prefix, '--binary', cli], { env: f.env }),
     /Refusing to replace a directory/,
   );
-});
-
-test('packaged CLI installation finds the bundled binary without Go or --binary', async (t) => {
-  const f = await fixture(t),
-    packaged = join(f.dir, 'package'),
-    prefix = join(f.dir, 'prebuilt-install');
-  await mkdir(join(packaged, 'scripts'), { recursive: true });
-  await copyFile(installer, join(packaged, 'scripts/install-cli.sh'));
-  await copyFile(cli, join(packaged, 'worktree-launcher'));
-  await execute('/bin/sh', [join(packaged, 'scripts/install-cli.sh'), '--prefix', prefix], {
-    env: { ...f.env, PATH: '/usr/bin:/bin' },
-  });
-  const version = await execute(join(prefix, 'bin/worktree-launcher'), ['--version'], {
-    cwd: f.elsewhere,
-    env: { ...f.env, PATH: f.elsewhere },
-  });
-  const manifest = JSON.parse(await readFile(join(repository, 'package.json'), 'utf8'));
-  assert.equal(version.stdout.trim(), `worktree-launcher ${manifest.version}`);
-  await assert.rejects(lstat(join(prefix, 'bin/herdr-worktree-launcher')), { code: 'ENOENT' });
 });
 
 test('CLI detects Rex and accepts explicit Herdr and Rex targets', async (t) => {

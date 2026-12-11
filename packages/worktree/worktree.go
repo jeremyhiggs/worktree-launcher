@@ -357,8 +357,9 @@ func Create(r Request, resolveRoot RootFunc, timeout time.Duration) (Result, err
 		args = append(args, r.Name)
 	}
 	out, runErr := commandTimeout(timeout, r.Project.Path, "wt", args...)
-	// Worktrunk may emit its successful checkout before a later failure. Parse that
-	// output even on nonzero exit; Git identity remains the authority for recovery.
+	// Worktrunk can print a valid checkout before a later step fails. Parse that
+	// output even when the exit code is not zero. Git identity is still the
+	// source of truth for recovery.
 	var wtResult struct {
 		Action string `json:"action"`
 	}

@@ -1,3 +1,4 @@
+// Package worktree finds Git checkouts and plans launches.
 package worktree
 
 import (
@@ -109,7 +110,7 @@ func pythonName(text string) string {
 			body = strings.ReplaceAll(body, "\r\n", "\n")
 			decoded, err := strconv.Unquote("\"" + strings.ReplaceAll(body, "\n", `\n`) + "\"")
 			if err != nil {
-				decoded = "" // Unsupported unrelated literals cannot become names.
+				decoded = "" // Do not treat other literal types as names.
 			}
 			body = decoded
 		}

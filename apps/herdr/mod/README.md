@@ -4,30 +4,17 @@ A native Herdr overlay for Git worktrees on local and connected Linux or macOS m
 
 ## Install or update
 
-From the source repository, run:
+Install the shared CLI on macOS or Linux, then register the Herdr UI:
 
 ```sh
-mise trust
-mise install
-mise run install:cli
-mise run install:herdr
+cd "$HOME"
+mise use -g github:jeremyhiggs/worktree-launcher@0.4.0
+mise x -- worktree-launcher register herdr
 ```
 
-These mise tasks use the declared Go, Node, and Worktrunk tools. Herdr.app and your existing Herdr Core installation remain separate. Git is already available on macOS. For launches outside this checkout, `wt` and `hc` must also be on PATH there. Global defaults are optional if those commands already work.
+To register, you need `herdr-app`. This step keeps your settings and adds **⌘⇧G** if that key is free. Pass `--no-shortcut` to keep your own shortcut. Do not edit settings while it runs. Register again after each upgrade.
 
-For an existing installation, run:
-
-```sh
-mise run install:herdr
-```
-
-The installer requires Node 24 or newer and `herdr-app` in your terminal. The installed mod needs no Node process or additional mod.
-
-It copies files into `${HERDR_APP_HOME:-$HOME/.config/herdr-app}/mods/worktree-launcher` and runs a native loading check. Updates preserve saved roots and recovery records.
-
-Avoid editing project roots or keybindings during installation. Existing-file conflict checks are not atomic with other writers, so concurrent edits can be overwritten. New files use exclusive creation; shortcut changes also back up existing keybindings.
-
-The installer adds **⌘⇧G** (Command+Shift+G) unless it already has another action. To preserve a conflicting shortcut, add `--no-shortcut`.
+Each checkout host needs Git, Worktrunk (`wt`), and a running Herdr Core (`hc`). If needed, install Worktrunk with `mise use -g worktrunk@latest`. Remote hosts need the CLI, not the mod.
 
 Open with **⌘⇧G**, choose **Worktree Launcher: Launch Panel…** in Herdr's command palette (**⌘⇧P**), or run:
 
@@ -37,78 +24,50 @@ herdr-app do mod.open --name worktree-launcher
 
 ## First use
 
-The launcher starts on the active space's machine. It resolves the current checkout directly and preselects its project and branch when available. This also works from a linked worktree. Enter a new branch name, or change the suggestions. A detached checkout leaves the base unselected.
-
-The lookup uses the focused terminal's live folder. Its fallbacks are a terminal in the active tab, then the space's starting folder.
-
-During startup, **Loading current checkout…** appears and the form stays disabled until the initial selections are ready. **Close** and **Esc** remain available. With a current project selected, the full project list loads when you open the **Project** picker and is cached for that window. Without a usable current checkout, the list loads for manual selection.
+The launcher preselects the project and branch from the active terminal when possible. A detached checkout leaves the base blank.
 
 1. Select **Local** or a connected machine.
-2. Use **Browse…** to choose the directory that contains your projects, or enter its absolute path.
-3. Select **Save**.
-4. Search for a project and select it.
-5. Choose **New branch** or **Existing branch**.
-6. Select a branch. For a new branch, this is the base.
-7. For a new branch, enter its name.
-8. Choose **Open with**: **Shell** or an available coding agent.
-9. Check the destination, then select **Create** or press **Enter**.
+2. Browse to an absolute project root and select **Save**.
+3. Choose a project, **New branch** or **Existing branch**, then a branch.
+4. For a new branch, enter its name.
+5. Select Shell or an agent in **Open with**, check the destination and launch.
 
-The launcher saves a separate project root for each machine. Remote browsing lists folders on the selected machine. Install the CLI, Worktrunk (`wt`), Git, and `hc` on each target. No remote mod or Node installation is necessary.
+Each machine saves its own roots. The project list loads when you need it and stays in cache for 24 hours. Select **Refresh** to rescan.
 
-The UI delegates repository and session operations to `worktree-launcher`. It obtains the running core's ID through `hc` and supplies that ID explicitly for creation and opening. The CLI rejects a changed core connection before mutation. No manual `HC_SOCKET` or `HC_SESSION` export is required for the UI. Standalone commands still require one of those variables. The launcher never starts a core.
+The UI uses your chosen running core on its own. Commands outside the UI need `--target herdr:SESSION`, `HC_SOCKET`, or `HC_SESSION`.
 
 ## Branches and programs
 
-The branch picker includes local and fetched remote branches. The launcher does not fetch automatically.
+Pick a **Git remote** and **Fetch** to update its refs. The launcher never fetches on its own. Repos with no remotes disable fetch. Fetch keeps uncommitted work. Pick `origin/main` for the remote tip or `main` for the local commit.
 
-After you select a project, choose a **Git remote** and select **Fetch** to update its branches. The default is `origin`, or the first available remote. **Fetching…** appears while other controls stay disabled.
+Existing checkouts open unchanged in a fresh tab, or a new space. Opening a fetched remote branch creates a tracking branch; new branches have no upstream. The standard Herdr sidebar groups worktrees under their primary project.
 
-The branch picker refreshes after fetching. A valid selection and your new branch name stay intact. Fetch runs on the selected machine and preserves your checkout and uncommitted work.
-
-For the latest remote base, choose a branch such as `origin/main`. Repositories without remotes keep fetch controls disabled.
-
-Checked-out branches show their paths. Select one and use **Open worktree** to open a session in its existing folder. Its files, branch, and tracking settings stay intact.
-
-The launcher detects an existing Herdr space for the worktree and adds a **new tab**. If none exists, it creates a space. Each launch starts a fresh shell or agent.
-
-Checked-out branches also remain available as bases for **New branch**.
-
-An existing remote branch creates a local branch that tracks that remote. A new branch has no upstream.
-
-**Open with** defaults to **Shell**. Claude Code, Pi, OpenCode, Codex, and Antigravity appear when the launcher detects them on the selected machine. The UI passes available Herdr launch settings to the CLI, which checks the executable on the target machine.
-
-Custom agent commands retain their configured options. The stock Codex command uses `codex --no-daemon`; a custom Codex command is not given that flag automatically.
-
-When you select an agent, **Initial prompt (optional)** appears below **Open with**. Enter the first task for the agent, or leave it blank. The field accepts multiple lines: **Enter** adds a line and **⌘Enter** creates/opens the worktree. Shell has no prompt field.
-
-The CLI reuses a space for the exact checkout, or assigns a new space to its terminal. Herdr's standard sidebar groups worktrees beneath their project. No `spaces-grouped` mod is required.
+**Open with** lists Shell and installed agents. The UI uses Herdr's agent settings. The stock Codex command uses `codex --no-daemon`; custom commands keep their options. Select an agent to enter an optional initial prompt.
 
 ## Controls
 
-| Key | Action |
-| --- | --- |
-| ↑ / ↓ | Move through an open choice list |
-| Enter | Select a choice, or create/open when the form is ready |
-| Enter in Project root | Save the root |
-| Enter in Initial prompt | Add a new line (⌘Enter creates/opens) |
-| Enter on Fetch / ⌘Enter in Git remote | Fetch the selected remote |
-| ⌘Enter | Create/open directly, or save when Project root has focus |
-| Tab / Shift+Tab | Move between controls |
-| Esc | Close when no operation is in progress |
-
-**Refresh** reloads settings and scans for projects. The UI follows Herdr's theme. Error messages and destination paths support text selection.
+| Key                                   | Action                                                    |
+| ------------------------------------- | --------------------------------------------------------- |
+| ↑ / ↓                                 | Move through an open choice list                          |
+| Enter                                 | Select a choice, or create/open when the form is ready    |
+| Enter in Project root                 | Save the root                                             |
+| Enter in Initial prompt               | Add a new line (⌘Enter creates/opens)                     |
+| Enter on Fetch / ⌘Enter in Git remote | Fetch the selected remote                                 |
+| ⌘Enter                                | Create/open directly, or save when Project root has focus |
+| Tab / Shift+Tab                       | Move between controls                                     |
+| Esc                                   | Close when no operation is in progress                    |
 
 ## Paths and settings
 
 Worktrees go to `~/.herdr/worktrees/<repository-name>/<branch-slug>` on the selected machine. The repository name comes from `origin`.
 
-To change the worktree root, create `~/.config/worktree-launcher/config.json` on that machine with `{"worktree_root":"/absolute/worktrees"}`. If `XDG_CONFIG_HOME` is set, use its `worktree-launcher/config.json` instead. If the new path is absent, the launcher still reads an existing `herdr-worktree-launcher/config.json`. The custom root must be an existing directory. `HERDR_WORKTREE_ROOT` overrides the file. Existing checkouts keep their folders.
+To change the worktree root, create `~/.config/worktree-launcher/config.json` on that machine with `{"worktree_root":"/absolute/worktrees"}`. If you set `XDG_CONFIG_HOME`, use its `worktree-launcher/config.json` instead. If the new path is absent, the launcher still reads an existing `herdr-worktree-launcher/config.json`. The custom root must be an existing directory. `HERDR_WORKTREE_ROOT` overrides the file. Existing checkouts keep their folders.
 
-Without an origin, the launcher checks the selected project's root `package.json` name, then `pyproject.toml` names under `[project]` or `[tool.poetry]`. An npm scope is removed. Missing or unusable names fall back to the selected project folder.
+With no origin, the launcher checks the root `package.json` name in the chosen project. Next, it checks `pyproject.toml` names under `[project]` or `[tool.poetry]`. It strips any npm scope. Missing or invalid names fall back to the project folder.
 
 For a layout such as `sample-api/main`, checkouts named `main`, `master`, or `trunk` use the enclosing `sample-api` folder. That folder must be inside the configured project root. Ordinary checkouts keep their folder names.
 
-For example, branch `feature/search` in `sample-api` uses `~/.herdr/worktrees/sample-api/feature-search`. An occupied destination stops creation. Existing worktrees keep their paths.
+For example, branch `feature/search` in `sample-api` uses `~/.herdr/worktrees/sample-api/feature-search`. If that path exists, the launcher stops and makes no new worktree. Existing worktrees keep their paths.
 
 Roots live in `<app-home>/data/worktree-launcher-config.json`:
 
@@ -123,19 +82,19 @@ Roots live in `<app-home>/data/worktree-launcher-config.json`:
 
 Paths must be absolute. The launcher does not expand `~` or environment variables in this file. Old `mods/worktree-launcher/config.json` settings migrate on save or installation.
 
-Discovery excludes ignored repositories, build directories, bare repositories, native JJ-only workspaces, and duplicate linked worktrees.
+The scan skips ignored repos, build folders, and bare repos. It does not list native JJ-only workspaces. It skips duplicate linked worktrees too.
 
 ## Troubleshooting and recovery
 
 If projects are missing, check the machine and root, then select **Refresh**. For local folder-access errors, check Herdr's Files and Folders permissions in macOS System Settings.
 
-If Git succeeds but app opening fails, select **Open created worktree**. This retries opening without repeating Git creation.
+If Git works but the app fails to open, pick **Open created worktree**. This tries again and does not run Git a second time.
 
-Operation records live in `<app-home>/data/worktree-launcher-operation.json`. Each record identifies its machine, repository, branch, and destination. Each record is cleared once Git creation is verified, before session opening. An opening failure offers an in-window retry; the next launcher run starts fresh. Recovery also clears a record when Git confirms no artifacts were created.
+An interrupted Git operation may finish after the window closes. The UI stores records in `<app-home>/data/worktree-launcher-operation.json`. The app home defaults to `~/.config/herdr-app` or `HERDR_APP_HOME`.
 
-Recovery runs when you select **Create** or **Open worktree**, and inspects only conflicting records. A conflict means the same destination, or the same branch in the same Git repository, on the same machine. Other repositories and unrelated worktrees remain usable, even on that machine. Recovery never changes the selected machine. The CLI stores no recovery state between invocations.
+On retry, it checks only matching records. A record matches on the machine and target path, or on the machine, repo, and branch. It clears the record when it finds a valid checkout or no artifacts. Unfinished runs block only requests that clash.
 
-For an incomplete operation:
+When a run does not finish:
 
 1. Wait for the original Git operation to finish.
 2. On the reported machine, inspect the project with `git worktree list --porcelain` and `git branch -vv`.
@@ -150,6 +109,8 @@ The launcher never removes branches or worktrees automatically. Closing the wind
 
 ## Remove
 
-Resolve pending operations first. Back up any legacy `mods/worktree-launcher/config.json`, then remove the installed mod directory and its shortcut.
+Finish or clear any pending runs first. Back up any old `mods/worktree-launcher/config.json` file. Then remove the installed mod folder and its shortcut.
 
 Settings under `data/`, Git worktrees, branches, and Herdr spaces remain.
+
+For more detail, see the [Herdr settings guide](https://github.com/jeremyhiggs/worktree-launcher/blob/main/docs/worktree-launcher.md).

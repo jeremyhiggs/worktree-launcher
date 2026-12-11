@@ -7,17 +7,38 @@
 - [`apps/herdr/`](apps/herdr/) owns Herdr Core integration and the desktop mod in `mod/`.
 - [`apps/rex/`](apps/rex/) owns the Lua palette actions, the Go helper API, the macOS SwiftUI panel, and the Linux Fyne panel.
 
-Keep session and UI behavior in each integration. In Rex, preserve the distinction between automatic checkout lookup and explicit selection. That distinction affects project labels even when both routes resolve to the same checkout. See [`TestRexCheckoutSelection`](apps/rex/api_test.go).
+Keep session and UI behavior in each integration. In Rex, keep auto checkout lookup distinct from an explicit pick. Both routes can point to the same checkout. Even then, that split changes project labels. See [`TestRexCheckoutSelection`](apps/rex/api_test.go).
 
 ## Build and verify
 
-- Use `mise install` from the checkout. Tool versions are locked in `mise.lock`. Use mise tasks for project commands.
+- Use `mise install` from the checkout. `mise.lock` locks tool versions. Use mise tasks for project commands.
 - Run `mise run lint:check` and `mise run test` for code changes. Use `mise run lint` when Go module metadata needs updating. `mise run validate` runs the full local check, audit, test, and build sequence.
 - Run `mise run typecheck:swift` with the macOS 26 SDK or newer when changing the SwiftUI panel. For integration changes, use `mise run smoke:rex` or `mise run smoke:herdr` to test against disposable checkouts and a temporary server. See [native smoke-test prerequisites](docs/development.md#run-native-smoke-tests).
-- Use `mise run package` and `mise run test:package` for installer and archive changes. Release versions come from `package.json` with matching notes in `CHANGELOG.md`. GitHub releases contain source archives. See the [release procedure](docs/development.md#release).
+- Use `mise run package` and `mise run test:package` for installer and archive changes. Release versions come from `package.json` with matching notes in `CHANGELOG.md`. CI builds and verifies all supported platform binaries and publishes immutable releases with SHA256SUMS using pinned Changelog Reader and GH Release actions. Use `mise run test:release` for release guard tests. Only the original version-bump push to main can publish; rerun that workflow after failure or bump the version again for new code. Never publish a local build. See the [release procedure](docs/development.md#release).
+
+## Quality checks
+
+Keep CI YAML declarative. Limit each inline run step to five nonblank lines. Put longer logic in a script and give it a Mise task.
+
+Use the pinned format and lint tools for each language:
+
+| Files               | Format             | Lint                             |
+| ------------------- | ------------------ | -------------------------------- |
+| Go                  | gofmt              | go vet, GolangCI-Lint            |
+| JavaScript and JSON | Biome              | Biome, Node syntax check         |
+| Lua                 | StyLua             | Lua language server              |
+| Swift (macOS)       | Swift source style | SDK type-check                   |
+| Shell               | shfmt              | ShellCheck                       |
+| TOML                | Taplo              | Taplo                            |
+| YAML                | Prettier           | actionlint, zizmor for workflows |
+| Markdown            | Prettier           | markdownlint, Vale               |
+
+Run `mise run lint:smells` to review Go complexity and repeated code. These metrics are advisory; do not change sound code to lower a score. Run `mise run lint:prose` to check docs and supported source comments. Fix all prose findings. Vale uses Voices, Direct and write-good, with the adverb rule off. Keep technical terms if they explain the code. Vale checks Go, Lua, JavaScript, YAML and TOML comments. It skips shell and Swift comments.
+
+## Distribution and registration
+
+GitHub hosts releases, and mise handles binaries. The app only registers its own integration. Prefer a pinned `mise use -g github:jeremyhiggs/worktree-launcher@VERSION` install. Then run `worktree-launcher register herdr|rex|rex-server` on its own. Register the installed binary. Check the proposed config first. Leave other settings as they are. Make each run idempotent. Reload when the host supports it. Embed UI source for each integration in the CLI. Put agent instructions there too. Release users must not need build tools or language runtimes. Do not add extra shell installers for release downloads. Pin the same version on remote execution hosts. Run dependency audits each day at 00:00 UTC.
 
 ## Screenshot and movie capture
 
-Use the shared `screenshot-capture` skill when available. Run `mise run screenshots:rex` or `mise run screenshots:herdr` for launcher panels. Run `mise -E capture run screenshots:palette:rex` or `mise -E capture run screenshots:palette:herdr` for command palettes. Append `-- --record` to a palette task to save an MP4 alongside the PNG.
-
-Use the disposable app and server from the task. Keep palette capture in the background unless the user asks to bring the demo forward. The panel tasks activate a sample window. Run these desktop capture tasks locally on macOS. See [capture onboarding and output paths](docs/development.md#capture-launcher-screenshots).
+Use the user-level `screen-capture` skill for general Peekaboo capture tips. Run the launcher’s macOS capture tasks (`mise run screenshots:rex`, `mise run screenshots:herdr`, or `mise run screenshots:palette:rex` / `mise run screenshots:palette:herdr`). See [capture onboarding, arguments, and output paths](docs/development.md#capture-launcher-screenshots). The panel tasks briefly bring a throwaway window to the front.

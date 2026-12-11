@@ -5,7 +5,7 @@ import { resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { acquireCaptureDesktop, capturePalette, copyCaptureApp } from './peekaboo-capture.mjs';
-import { clearGitEnvironment, pinSampleCLI } from './sample-cli.mjs';
+import { clearGitEnvironment } from './sample-cli.mjs';
 
 if (Number.parseInt(process.versions.node, 10) < 24) throw new Error('Node.js 24 or newer is required.');
 const repository = fileURLToPath(new URL('..', import.meta.url));
@@ -20,6 +20,7 @@ const { values } = parseArgs({
 });
 if (values.foreground && !values.palette) throw new Error('--foreground requires a palette capture.');
 if (values.record && !values.palette) throw new Error('--record requires a palette capture.');
+if (values.record && !values.foreground) throw new Error('--record requires --foreground for live capture.');
 const root = await realpath(await mkdtemp('/tmp/wld-'));
 const output = resolve(
   values.output ?? join(repository, values.palette ? '.artifacts/screenshots/herdr' : 'docs/screenshots/herdr'),
@@ -33,6 +34,7 @@ const env = {
   HC_SOCKET: join(root, 'run/herdr-core/docs.sock'),
   ZDOTDIR: join(root, 'shell'),
   XDG_CONFIG_HOME: join(root, 'config'),
+  XDG_CACHE_HOME: join(root, 'cache'),
   XDG_DATA_HOME: join(root, 'data'),
   XDG_STATE_HOME: join(root, 'state'),
   XDG_RUNTIME_DIR: join(root, 'run'),
@@ -101,11 +103,10 @@ try {
       await run('git', ['--git-dir', remote, 'branch', 'feature/from-remote', 'main']);
     }
   }
-  await run(process.execPath, [join(repository, 'scripts/install-mod.mjs'), '--project-root', join(root, 'projects')]);
+  await run(cli, ['register', 'herdr', '--project-root', join(root, 'projects')]);
   const version = (await app(['--version'])).trim().split(' ').at(-1);
   await writeFile(join(root, 'app/update-notes.json'), JSON.stringify({ last_run: version, presented: [version] }));
   const mod = join(root, 'app/mods/worktree-launcher');
-  await pinSampleCLI(mod, cli);
   await copyFile(join(mod, 'main.js'), join(mod, 'launcher.js'));
   await copyFile(join(repository, 'scripts/fixtures/screenshot-launcher.js'), join(mod, 'main.js'));
   await app(['check', mod]);
@@ -222,6 +223,19 @@ async function captureScenes() {
     );
     const state = await status();
     if (state.errors.length) throw new Error(JSON.stringify(state.errors));
+    if (['create', 'reuse', 'reuse-again'].includes(scene)) {
+      if (!result.terminal) throw new Error('Missing the sample shell terminal.');
+      await run('hc', [
+        'send',
+        result.terminal,
+        'precmd_functions=(); unfunction precmd 2>/dev/null; PROMPT="%1~ %# "; RPROMPT=""; clear',
+      ]);
+      await waitFor(
+        () => run('hc', ['read', result.terminal]),
+        (text) => /^(?:sample-api-pagination|feature-rate-limits) %$/.test(text.trimEnd().split(/\r?\n/).at(-1)),
+        'clean sample shell prompt',
+      );
+    }
     await delay(800);
     const screenshot = filename ?? `${scene}-opened.png`;
     await app(['shot', filename ? join(output, filename) : join(root, screenshot)]);

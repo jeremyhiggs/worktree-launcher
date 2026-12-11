@@ -24,6 +24,11 @@ test('UI routes JSON arguments to the selected machine and retains machine prove
   };
   const api = await connectCLI(exec, 'devbox');
   const [selected] = await api.discover({ project_root: '/code' });
+  await api.discover({ project_root: '/code' }, true);
+  assert.deepEqual(
+    calls.filter((c) => c.value.operation === 'discover').map((c) => c.value.refresh),
+    [false, true],
+  );
   const suggestion = await api.selection('/code/sample/src', { project_root: '/code' });
   assert.equal(suggestion.project.machine, 'devbox');
   assert.equal(suggestion.ref, 'refs/heads/feature/current');

@@ -15,8 +15,13 @@ import (
 	"worktree-launcher/packages/worktree"
 )
 
-//go:embed help.txt
-var help string
+//go:embed help.md
+var launchHelp string
+
+//go:embed register-help.md
+var registrationHelp string
+
+var help = registrationHelp + "\n" + launchHelp
 
 //go:embed skill.md
 var skill string
@@ -24,6 +29,22 @@ var skill string
 const targetExamples = "herdr:SESSION, herdr:/path/to/core.sock, or rex:unix:///path/to/rex.sock"
 
 func run(args []string) (any, bool, error) {
+	if len(args) > 0 && args[0] == "register" {
+		if len(args) == 1 || args[1] == "--help" || args[1] == "-h" {
+			fmt.Print(registrationHelp)
+			return nil, false, nil
+		}
+		switch args[1] {
+		case "herdr":
+			return nil, false, herdr.Register(args[2:])
+		case "rex":
+			return nil, false, rex.Register(args[2:], true)
+		case "rex-server":
+			return nil, false, rex.Register(args[2:], false)
+		default:
+			return nil, false, errors.New("Choose herdr, rex, or rex-server. Run worktree-launcher register --help.")
+		}
+	}
 	values := map[string]string{}
 	flags := map[string]bool{}
 	positionals := []string{}
@@ -68,9 +89,6 @@ func run(args []string) (any, bool, error) {
 	if flags["version"] {
 		fmt.Printf("worktree-launcher %s\n", launcher.Version())
 		return nil, false, nil
-	}
-	if len(positionals) == 1 && positionals[0] == "rex-panel" && len(values) == 1 && len(flags) == 0 {
-		return nil, false, rex.RunPanel([]byte(values["request"]))
 	}
 	if len(positionals) > 0 && positionals[0] == "rex-api" {
 		if len(positionals) != 1 || len(values) != 1 || values["request"] != "-" || len(flags) != 0 {
@@ -122,11 +140,12 @@ func run(args []string) (any, bool, error) {
 		if useHerdr {
 			reason = "Both Herdr and Rex contexts are set."
 		}
-		missing := worktree.Fail("context_missing", reason, "Supply --target with "+targetExamples+".")
+		missing := worktree.Fail("context_missing", reason, "Supply --target with "+targetExamples+". For first-time setup, run worktree-launcher register --help.")
 		if jsonOutput || !herdr.IsTerminal(os.Stdin) {
 			return nil, jsonOutput, missing
 		}
 		fmt.Fprintln(os.Stderr, reason)
+		fmt.Fprintln(os.Stderr, "For first-time setup, run worktree-launcher register --help.")
 		fmt.Fprintf(os.Stderr, "Launch target (%s): ", targetExamples)
 		line, err := reader.ReadString('\n')
 		target = strings.TrimSpace(line)

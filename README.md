@@ -1,42 +1,62 @@
 # Worktree Launcher
 
-Create or reopen a Git worktree and start a shell or coding agent in **Herdr** or **Rex**. Both integrations use Git and Worktrunk on the machine that holds the checkout.
+Create or reopen Git worktrees in **Herdr** or **Rex**, locally or on a connected host. Choose a project, branch, shell or coding agent, and an optional initial prompt. Existing worktrees keep their paths and the primary checkout stays unchanged.
 
-Choose a project and a new or existing branch. You can refresh a Git remote, review the destination, and give an agent an initial prompt. The launcher preserves the primary checkout and reuses a worktree already checked out for that branch.
+## Install
 
-| Use it with | Install from source | Open |
-| --- | --- | --- |
-| [Herdr](docs/herdr-worktree-launcher.md) | `mise run install:cli` and `mise run install:herdr` | **⌘⇧P** → **Worktree Launcher: Launch Panel…**, or **⌘⇧G** |
-| [Rex](docs/rex-worktree-launcher.md) | `mise run install:rex` on the Rex server host | **⌘⇧P** → **Worktree Launcher: Launch…** or **Launch Panel…** |
-| Terminal | `mise run install:cli` | `worktree-launcher new BRANCH` or `worktree-launcher open BRANCH` |
+Install the CLI on each checkout host (macOS or Linux, ARM64 or AMD64). Set it up from your home directory to avoid project mise overrides:
 
-**GitHub releases are source-only to avoid code-signing issues with prebuilt macOS executables.** Download the release’s **Source code** archive or check out its Git tag. Run `mise trust` and `mise install` in the source directory, then run the installer for your integration. For a headless Rex host, follow the [minimal installation steps](docs/rex-worktree-launcher.md#remote-and-headless-hosts) instead. See the [changelog](CHANGELOG.md) for release notes.
+```sh
+cd "$HOME"
+mise use -g github:jeremyhiggs/worktree-launcher@0.4.0
+```
 
-## Choose a terminal launch target
+You need Git. To create worktrees, install [Worktrunk](https://worktrunk.dev/) (`wt`) if you do not have it:
 
-`new` and `open` detect Herdr from `HC_SOCKET` or `HC_SESSION` and Rex from `REX_BLOCK`. If neither or both are set, the launcher asks for a target before changing Git. For scripts and `--json`, pass `--target` when the context is missing or ambiguous. An explicit target also overrides the current terminal context.
+```sh
+mise use -g worktrunk@latest
+```
+
+Start the app or server. Register the integration on its host:
+
+| Integration         | Registration                                      |
+| ------------------- | ------------------------------------------------- |
+| Herdr desktop       | `mise x -- worktree-launcher register herdr`      |
+| Rex desktop         | `mise x -- worktree-launcher register rex`        |
+| Rex remote/headless | `mise x -- worktree-launcher register rex-server` |
+
+Skip registration on Herdr Core-only hosts. Rex CLI launches still need one of the Rex registrations. Search the app’s command palette for **Worktree Launcher**. Register again after each upgrade.
+
+See [the package guide](docs/packages.md) for requirements, downloads, upgrades and source builds.
+
+For setup help, run `mise x -- worktree-launcher register --help`. For agent instructions, run `mise x -- worktree-launcher --skill`.
+
+[Watch the 0.4.0 feature storyboard (20 s)](docs/screenshots/worktree-launcher-storyboard.mp4). This clip uses still images.
+
+## Herdr
+
+Open **Worktree Launcher: Launch Panel…** to select a machine and checkout. Reopening an existing worktree adds a new tab in its space. See the [Herdr guide](docs/herdr-worktree-launcher.md).
+
+![Herdr panel creating a branch in a sample project](docs/screenshots/herdr/new-branch.png)
+
+## Rex
+
+Use **Worktree Launcher: Launch…** for native pickers on local or remote servers, including mobile clients. Use **Launch Panel…** for the graphical form on the server's local desktop. See the [Rex guide](docs/rex-worktree-launcher.md).
+
+![Rex macOS launcher](docs/screenshots/rex/rex-launcher.png)
+
+## Terminal CLI
+
+`new` and `open` detect Herdr from `HC_SOCKET`/`HC_SESSION` and Rex from `REX_BLOCK`. Use `--target` to override or resolve ambiguous context:
 
 ```sh
 worktree-launcher new feature/search --target herdr:default
 worktree-launcher open feature/search --target 'rex:unix:///path/to/rex.sock#SESSION_ID'
 ```
 
-Use the name or absolute socket path of a running Herdr core. For Rex, supply the local server socket and optionally add `#SESSION_ID` to open a tab in that session. [Herdr CLI guide](docs/herdr-worktree-launcher.md#use-the-terminal-cli) · [Rex CLI guide](docs/rex-worktree-launcher.md#automate-from-a-terminal)
+Run on the checkout host. See [Herdr CLI](docs/herdr-worktree-launcher.md#use-the-terminal-cli) or [Rex CLI](docs/rex-worktree-launcher.md#automate-from-a-terminal).
 
-## Herdr
-
-Open the panel in Herdr to select a local or connected machine, create a worktree, and open a tab in the matching Herdr space. Herdr shows an in-app toast when a worktree is created. The [Herdr guide](docs/herdr-worktree-launcher.md) covers installation, the CLI, remote machines, and keyboard controls.
-
-![Herdr panel creating feature/rate-limits from main in a sample project](docs/screenshots/herdr/new-branch.png)
-
-## Rex
-
-Use **Launch…** for keyboard-driven pickers, including from compatible mobile clients. Choose a connected Rex host that has Worktree Launcher installed to browse its projects and launch there. Use **Launch Panel…** for the graphical form on the server's local desktop. Creation sends a desktop notification on the selected server host. The [Rex guide](docs/rex-worktree-launcher.md) covers installation, server settings, the panel, and automation.
-
-![Rex macOS panel showing project, branch, action, and launch program for a sample repository](docs/screenshots/rex/rex-launcher.png)
-
-## Development
-
-See [development and releases](docs/development.md) and the [validation report](docs/validation/worktree-launcher.md). The screenshots use disposable sample repositories.
-
-License [MIT](LICENSE).
+- [Changelog](CHANGELOG.md)
+- [Development and release process](docs/development.md)
+- [Validation](docs/validation/worktree-launcher.md)
+- [MIT license](LICENSE)

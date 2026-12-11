@@ -169,7 +169,7 @@ export class WorktreeModel {
     this.name = '';
     this.error = '';
   }
-  async loadProjects(changed = () => {}) {
+  async loadProjects(changed = () => {}, refresh = false) {
     if (!this.editable || !this.git || !this.root || this.projectsLoaded || this.projectsLoading) return;
     const scan = this.projectScan,
       git = this.git,
@@ -179,7 +179,7 @@ export class WorktreeModel {
     this.projectsError = '';
     changed();
     try {
-      const projects = await git.discover({ project_root: root });
+      const projects = await git.discover({ project_root: root }, refresh);
       if (!current()) return;
       this.projects = projects;
       this.projectsLoaded = true;
@@ -192,7 +192,7 @@ export class WorktreeModel {
       }
     }
   }
-  async refresh(changed = () => {}, deferProjects = false) {
+  async refresh(changed = () => {}, deferProjects = false, refreshProjects = false) {
     if (this.busy || this.closed) return;
     const generation = ++this.generation;
     const previousLaunch = this.launch.key;
@@ -218,7 +218,10 @@ export class WorktreeModel {
       const git = await this.connect(this.machine);
       if (this.closed || generation !== this.generation) return;
       this.git = git;
-      const [, programs] = await Promise.all([deferProjects ? null : this.loadProjects(changed), programsTask]);
+      const [, programs] = await Promise.all([
+        deferProjects ? null : this.loadProjects(changed, refreshProjects),
+        programsTask,
+      ]);
       if (this.closed || generation !== this.generation) return;
       if (this.projectsError) throw new Error(this.projectsError);
       this.launches = launchChoices(programs);
@@ -400,7 +403,7 @@ export class WorktreeModel {
           try {
             this.onCreated?.(this.result.request);
           } catch {
-            // A notification failure must not delay opening the verified checkout.
+            // Open the verified checkout right away. Do not let a failed notice delay it.
           }
         }
         await this.openCreated(open);
