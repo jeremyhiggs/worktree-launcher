@@ -1,6 +1,6 @@
 # Release binaries and installation
 
-Each release from v0.4.0 on ships a portable CLI and SHA256 checksums. It also bundles built-in Herdr and Rex support. The optional Rex panel sits under `libexec/`.
+Each release from v0.4.1 on ships a portable CLI and SHA256 checksums. It also bundles built-in Herdr and Rex support. The optional Rex panel sits under `libexec/`.
 
 ## Install and register
 
@@ -8,7 +8,7 @@ Run setup on the host from its home directory:
 
 ```sh
 cd "$HOME"
-mise use -g github:jeremyhiggs/worktree-launcher@0.4.0
+mise use -g github:jeremyhiggs/worktree-launcher@0.4.1
 ```
 
 Start the app or server, then choose one registration command:
@@ -42,7 +42,7 @@ Download the matching archive and `SHA256SUMS` from [GitHub Releases](https://gi
 | `worktree-launcher-linux-amd64.tar.gz`  | AMD64 Linux       |
 
 1. Compute the archive's digest with `sha256sum ARCHIVE` (Linux) or `shasum -a 256 ARCHIVE` (macOS). Compare it with the exact archive entry in `SHA256SUMS`. Stop if the entry is missing or does not match.
-2. Extract into a new version-specific directory, such as `~/.local/share/worktree-launcher/0.4.0`. Keep `libexec/` next to the executable.
+2. Extract into a new version-specific directory, such as `~/.local/share/worktree-launcher/0.4.1`. Keep `libexec/` next to the executable.
 3. From your home directory, run the new executable by its absolute path with `--version` and `register TARGET`. If you use Herdr Core without the desktop mod, skip registration.
 4. Add the new executable's directory to PATH. On upgrade, keep the old installation until registration and verification succeed.
 

@@ -8,7 +8,7 @@ Install the CLI on each checkout host (macOS or Linux, ARM64 or AMD64). Set it u
 
 ```sh
 cd "$HOME"
-mise use -g github:jeremyhiggs/worktree-launcher@0.4.0
+mise use -g github:jeremyhiggs/worktree-launcher@0.4.1
 ```
 
 You need Git. To create worktrees, install [Worktrunk](https://worktrunk.dev/) (`wt`) if you do not have it:
@@ -31,7 +31,7 @@ See [the package guide](docs/packages.md) for requirements, downloads, upgrades 
 
 For setup help, run `mise x -- worktree-launcher register --help`. For agent instructions, run `mise x -- worktree-launcher --skill`.
 
-[Watch the 0.4.0 feature storyboard (20 s)](docs/screenshots/worktree-launcher-storyboard.mp4). This clip uses still images.
+[Watch the feature storyboard (20 s)](docs/screenshots/worktree-launcher-storyboard.mp4). This clip uses still images.
 
 ## Herdr
 
