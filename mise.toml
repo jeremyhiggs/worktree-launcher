@@ -7,7 +7,7 @@ lockfile_platforms = ["linux-x64", "linux-arm64", "macos-x64", "macos-arm64"]
 [tools]
 # Tested source-build and desktop-installer versions. `mise install` installs
 # these plus the development tools below. mise does not support >= ranges.
-go = "1.27.4"
+go = "1.27.5"
 node = "24.22.2"
 
 # Runtime dependency on each target machine. `mise install` selects it inside

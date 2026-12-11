@@ -2,7 +2,7 @@
 
 We use [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) for this file. We use [Semantic Versioning](https://semver.org/) for each release.
 
-## [0.4.0] - 2026-12-10
+## [0.4.1] - 2026-12-11
 
 ### Added
 
@@ -20,6 +20,7 @@ We use [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) for this file. W
 
 - Offer remote fetch only when a Git remote exists. Show local branches without a remote and explain when a repository needs its first commit.
 - Update `golang.org/x/net` to address three dependency alerts.
+- Build with Go 1.27.5 to fix a [standard library security issue](https://pkg.go.dev/vuln/GO-2026-7038).
 
 ## [0.3.0] - 2026-12-07
 
@@ -51,7 +52,7 @@ We use [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) for this file. W
 
 - First Herdr desktop launcher and standalone CLI. Use it to create and reopen worktrees and pick a shell or coding agent. It opens a fresh terminal in the matching space.
 
-[0.4.0]: https://github.com/jeremyhiggs/worktree-launcher/releases/tag/v0.4.0
+[0.4.1]: https://github.com/jeremyhiggs/worktree-launcher/releases/tag/v0.4.1
 [0.3.0]: https://github.com/jeremyhiggs/worktree-launcher/releases/tag/v0.3.0
 [0.2.0]: https://github.com/jeremyhiggs/worktree-launcher/releases/tag/v0.2.0
 [0.1.0]: https://github.com/jeremyhiggs/worktree-launcher/commit/564b956
