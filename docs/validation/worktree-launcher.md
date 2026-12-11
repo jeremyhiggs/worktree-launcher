@@ -43,7 +43,7 @@ The checks above used Go 1.27.3, Worktrunk 0.81.0, and Node 24.22.2. They also u
 
 The Linux `amd64` cross-build also passed. Native runs passed on macOS. No test has run the new remote binary on a connected host yet.
 
-The Linux Fyne dependency scan uses the `rex_gui` build tag. Its first run flagged issues in the Go standard library and `golang.org/x/image`. The project now pins Go 1.27.4 and `golang.org/x/image` v0.43.0. Those are the lowest versions that fix those issues. [Go standard library advisory](https://pkg.go.dev/vuln/GO-2026-6859) · [Image decoder advisory](https://pkg.go.dev/vuln/GO-2026-5066)
+The Linux Fyne dependency scan uses the `rex_gui` build tag. Its first run flagged issues in the Go standard library and `golang.org/x/image`. The project pins Go 1.27.5 and `golang.org/x/image` v0.43.0. Go 1.27.5 also fixes the [JSON standard library advisory](https://pkg.go.dev/vuln/GO-2026-7038). [Go standard library advisory](https://pkg.go.dev/vuln/GO-2026-6859) · [Image decoder advisory](https://pkg.go.dev/vuln/GO-2026-5066)
 
 One-off negative tests gave Gitleaks a fake secret. Gitleaks blocked the secret and redacted its value.
 
