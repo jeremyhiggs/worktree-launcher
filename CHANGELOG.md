@@ -2,6 +2,26 @@
 
 We use [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) for this file. We use [Semantic Versioning](https://semver.org/) for each release.
 
+## [0.5.0] - 2026-12-28
+
+### Added
+
+- Resume an existing Rex pane from the worktree list. See each worktree's branch, uncommitted changes, and linked panes.
+- Browse and search repos in the Rex block with a built-in fuzzy matcher. Use **Change Host…** to browse another connected Rex server.
+- Open the focused repo's worktree actions by default from **Worktree Launcher…** or **Ctrl+Shift+G**. Press Escape to choose another repo.
+
+### Changed
+
+- The Rex integration requires Rex Server 1.1 or later with API revision 65 or later. **Worktree Launcher…** opens a block over the focused tab.
+- Fetch branches, pick a base, open an existing branch in a new worktree, or select an agent and enter its prompt from the Rex block.
+- The custom block replaces the standalone Rex panels on macOS and Linux. Release archives contain the CLI and its embedded integrations.
+- Use `worktree-launcher register rex` on all Rex hosts. Update scripts that call `register rex-server`.
+
+### Fixed
+
+- On Linux, recover the working directory for Codex resumes with a thread ID or a confirmed worktree match.
+- On iOS, bring the launcher tab to the front when it opens.
+
 ## [0.4.1] - 2026-12-11
 
 ### Added
@@ -52,6 +72,7 @@ We use [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) for this file. W
 
 - First Herdr desktop launcher and standalone CLI. Use it to create and reopen worktrees and pick a shell or coding agent. It opens a fresh terminal in the matching space.
 
+[0.5.0]: https://github.com/jeremyhiggs/worktree-launcher/releases/tag/v0.5.0
 [0.4.1]: https://github.com/jeremyhiggs/worktree-launcher/releases/tag/v0.4.1
 [0.3.0]: https://github.com/jeremyhiggs/worktree-launcher/releases/tag/v0.3.0
 [0.2.0]: https://github.com/jeremyhiggs/worktree-launcher/releases/tag/v0.2.0

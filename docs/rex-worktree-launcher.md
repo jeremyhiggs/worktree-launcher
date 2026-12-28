@@ -1,6 +1,6 @@
 # Worktree Launcher for Rex
 
-You can use native pickers in a local or remote Rex session. The optional GUI panel runs on the server's local desktop.
+Worktree Launcher for Rex requires **Rex Server 1.1 or later** with API revision 65 or later and block plugin support. Registration and CLI automation check the server version before they run.
 
 ## Install
 
@@ -8,27 +8,19 @@ Install on the Rex server host. Start Rex first. See the [package guide](package
 
 ```sh
 cd "$HOME"
-mise use -g github:jeremyhiggs/worktree-launcher@0.4.1
+mise use -g github:jeremyhiggs/worktree-launcher@0.5.0
 mise x -- worktree-launcher register rex
 ```
 
-`register rex` turns on native pickers and the bundled panel when the runtime check passes. If that check fails, it sets up only the pickers. It then checks and reloads Rex's config. It reports missing Git and Worktrunk, and it never installs system packages.
+`register rex` adds the custom block and CLI actions. It works on local and remote Rex servers. It checks the server version, API revision, and plugin support before it adds the block. Run `rex --autostart=false whoami --json` to see the connected server's `rex_version` and `api_revision`. Registration also checks for Git and Worktrunk.
 
-### Remote and headless hosts
-
-On each remote server, run the same install command from its home directory. Then register with no desktop checks:
-
-```sh
-cd "$HOME"
-mise use -g github:jeremyhiggs/worktree-launcher@0.4.1
-mise x -- worktree-launcher register rex-server
-```
-
-If a remote host has no working launcher, the picker shows setup commands. On a device that has the tool, ask an agent to run `worktree-launcher --skill`. That skill sets up the remote host with mise or a verified archive. The picker never installs software on its own.
+If Rex lacks the plugin API when it loads the config, it skips the Worktree Launcher registration.
 
 ### Configuration
 
-You can add these options to either `register` command:
+Update older scripts to use `register rex`. For help with remote setup, run `worktree-launcher --skill`.
+
+You can add these options to registration:
 
 | Option                | Purpose                                                                                                     |
 | --------------------- | ----------------------------------------------------------------------------------------------------------- |
@@ -37,58 +29,35 @@ You can add these options to either `register` command:
 | `--path DIRECTORIES`  | Override the captured shell PATH for Git, Worktrunk and agents.                                             |
 | `--rex FILE`          | Use a specific local Rex CLI.                                                                               |
 
-Run `register` again after you upgrade. Saved settings stay in place unless you change them. To add a shortcut, use `rex.bind` for `worktrees_launch` in `init.lua`. Rex already uses **⇧⌘G** for **Go to Directory**.
+Run `register` again after you upgrade. Saved settings stay in place unless you change them. To use another shortcut, bind `worktrees_menu` in `init.lua`.
 
 To remove the integration, remove the managed Worktree Launcher block from `init.lua` and reload Rex. Worktrees and sessions remain.
 
-## Use the command palette
+## Open the worktree block
 
-Open **⇧⌘P** and search for **Worktree Launcher**.
+Choose **Worktree Launcher…** from the Rex command palette or press **Ctrl+Shift+G**. On desktop, the block opens over the current tab. On iOS, the launcher opens in its own tab. The launcher closes when you open or resume a workspace. Press Escape in the repo list to close it. On iOS, this returns you to your original pane.
 
-![Rex command palette](screenshots/rex/rex-command-palette.png)
+The launcher starts in the focused repo and selects **New Worktree…**. Choose **Open Existing Branch…** or pick a worktree to resume it. Press Escape to choose another repo. The launcher opens the repo list if it can't find a checkout.
 
-[Watch the earlier live palette search (10 s)](screenshots/rex/rex-command-palette-live.mp4).
+To keep the launcher in its own tab, bind `worktrees_menu` with `{ overlay = false }`.
 
-[Watch the launch steps (21 s)](screenshots/rex/rex-command-palette.mp4). This clip uses still images.
+Set `--project-root` to browse repos on the server. Type to search by name or path, or enter an absolute checkout path. The launcher loads the list the first time you visit it. Press Tab in the repo list to scan for changes.
 
-| Command                          | Action                                                     |
-| -------------------------------- | ---------------------------------------------------------- |
-| **Launch…**                      | Choose a project, branch and program.                      |
-| **Create Branch…**               | Create a new branch and worktree.                          |
-| **Open Branch…**                 | Open a local or remote-tracking branch.                    |
-| **New Tab in Current Checkout…** | Open a shell or agent in the focused checkout and session. |
-| **Launch Panel…**                | Open the graphical form on the server's local desktop.     |
+Pick a repo to see its worktrees, uncommitted changes, and linked panes. Select a worktree to resume its pane. If more than one pane matches, choose one. Restore a minimized pane in Rex before resuming it.
 
-Choose **Use current checkout**, **Enter checkout path…**, or **Load projects…**. The launcher caches project lists per host and root for 24 hours. Choose **Refresh projects…** to rescan now.
+![Rex worktree list with an existing pane and uncommitted changes on feature/search](screenshots/rex/workspace-resume.png)
 
-![Checkout picker with manual project refresh](screenshots/rex/local-only-checkout.png)
+On Linux, when Rex can’t read the working directory, the launcher can recover it from a local Codex resume thread. For the interactive `codex resume` picker, the saved path must match the shell’s Git worktree.
 
-Choose a local branch, or **Fetch remote branches…** if the repository has a remote. Fetch updates remote refs before final confirmation. Local branches need no remote; a new repository needs its first commit. Select a shell or installed agent, enter an optional initial prompt, and confirm the destination.
+Choose **New Worktree…**, select a base branch, then enter the new branch name. The picker preselects the current branch when available. The new worktree starts at the base branch's last commit.
 
-![Starting branch without a Git remote](screenshots/rex/local-only-base-branch.png)
+Choose **Open Existing Branch…** to create a worktree for a branch that has no checkout. In either branch picker, use **Fetch Branches…** or press Tab to fetch from a configured remote.
 
-**← Back** returns to the previous picker without repeating a fetch. Escape in a text prompt or remote-fetch prompt returns to the previous picker. Escape in a main picker cancels the launch.
+Choose **Shell** or an installed agent and review the destination path and host before launching. For an agent, you can also enter an initial prompt. To open another tab in the focused checkout, highlight it in the worktree list and press **Ctrl+N**.
 
-The launcher skips Worktrunk project hooks and preserves the primary checkout. If a matching Rex session exists, it prefers the focused session and opens a fresh tab. Otherwise, it creates a `project · branch` session. If more than one session matches, focus the one you want and use **New Tab in Current Checkout…**. New worktrees send a notification on the selected host.
+The launcher runs Worktrunk with automatic mise installs disabled. A current mise shim skips untrusted repo config and can use the global Worktrunk version. You can also put an installed Worktrunk binary on the launcher's PATH.
 
-### Connected hosts
-
-**Launch…**, **Create Branch…**, and **Open Branch…** ask which device to use when Rex has other hosts online. The focused host appears first. All discovery, Git, and launch operations stay on the selected host. The confirmation names that device. **New Tab in Current Checkout…** uses the focused host directly.
-
-| Status                                                                     | Meaning                                                                |
-| -------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| **Ready** / **Shell only**                                                 | Compatible launcher and tools; lists available agents.                 |
-| **Missing Git** / **Missing Worktrunk**                                    | You need Git; without Worktrunk, you can open only existing checkouts. |
-| **Launcher not configured** / **Update launcher** / **Launcher not ready** | Select the device for setup instructions.                              |
-| **Unavailable** / **Not checked** / **Tools unverified**                   | Connection or readiness is not verified. Select to check again.        |
-
-The launch stops if the chosen host goes offline, is not compatible, or changes its ID. It never falls back to another device. Reopen the picker after a connection change.
-
-### Graphical panel
-
-**Launch Panel…** requires a connected local desktop. On a remote, mobile or headless device, use **Launch…**. Use the refresh button beside **Project** to rescan. Type to filter choices, or move between fields with Tab and Shift+Tab. Review the destination before opening or creating.
-
-![Rex graphical launcher](screenshots/rex/rex-launcher.png)
+The launcher opens on the server that owns the focused session. Enable **Remote Control** in your Rex client to let the block switch sessions. From the repo list, choose **Change Host…** or press **Ctrl+H**. Pick a connected server or choose **This device** for the local server. Rex opens a temporary launcher there. Press Escape from its repo list to close it.
 
 ## Automate from a terminal
 
@@ -102,22 +71,21 @@ worktree-launcher open feature/search --target rex:unix:///path/to/rex.sock --ch
 You can also pass your own arguments to Rex actions:
 
 ```sh
-rex do worktrees_create --json checkout=/projects/api branch=feature/search base=refs/heads/main dry_run=true
-rex do worktrees_create --json checkout=/projects/api branch=feature/search base=refs/heads/main execute=codex prompt='Implement search pagination.'
-rex do worktrees_open --json checkout=/projects/api branch=refs/heads/feature/search execute=shell
-rex do worktrees_new_tab --json execute=shell
+rex do worktrees_menu --json --args '{"operation":"create","input":{"checkout":"/projects/api","branch":"feature/search","base":"main","dry_run":true}}'
+rex do worktrees_menu --json --args '{"operation":"open","input":{"checkout":"/projects/api","branch":"feature/search","execute":"codex","prompt":"Implement search pagination."}}'
+rex do worktrees_menu operation=new_tab --json
 ```
 
 Omit `checkout` inside a Git checkout. New branches default to its current branch; `execute` defaults to `shell`. Agent keys: `codex`, `claude`, `pi`, `opencode`, `agy`. `fetch=origin` fetches that remote before launch. Dry runs use local refs and a running Rex server, without fetching, creating Git worktrees or opening tabs. JSON launch results include path, session, window and block IDs.
 
 ### Recovery
 
-- If creation succeeds but opening fails, use **Open Branch…** or `worktrees_open` on the preserved checkout.
-- If fetch times out, fetch from a terminal on that host and reopen the picker.
-- Slow remote launches return an operation ID. If the palette cannot verify the result, query that receipt on the selected host. Get `host_id` and `instance_id` from `rex do worktrees_backend operation=capabilities --json`:
+- If creation succeeds but opening fails, use the block or `worktree-launcher open` on the preserved checkout.
+- If fetch times out, fetch from a terminal on that host and reopen the worktree block.
+- Slow remote launches return an operation ID. Query the receipt on the selected host. Get `host_id` and `instance_id` from `rex do worktrees_menu operation=capabilities --json`:
 
 ```sh
-rex do worktrees_backend --json --args '{"operation":"launch_status","input":{"operation_id":"OPERATION_ID"},"host_id":"HOST_ID","instance_id":"INSTANCE_ID"}'
+rex do worktrees_menu --json --args '{"operation":"launch_status","input":{"operation_id":"OPERATION_ID"},"host_id":"HOST_ID","instance_id":"INSTANCE_ID"}'
 ```
 
 Receipts last five minutes while the server and config stay up. If no receipt exists, check `git worktree list`, the reported path, and Rex sessions on that host before you try again.
