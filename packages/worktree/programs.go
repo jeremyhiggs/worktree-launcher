@@ -20,8 +20,8 @@ type Program struct {
 	Run       []string `json:"run"`
 }
 
-func Programs(overrides []Program) []Program {
-	stock := []Program{
+func stockPrograms() []Program {
+	return []Program{
 		{Key: "shell", Name: "Shell", Run: []string{}},
 		{Key: "claude", Name: "Claude", Run: []string{"claude"}},
 		{Key: "pi", Name: "Pi", Run: []string{"pi"}},
@@ -29,6 +29,28 @@ func Programs(overrides []Program) []Program {
 		{Key: "codex", Name: "Codex", Run: []string{"codex", "--no-daemon"}},
 		{Key: "agy", Name: "Antigravity", Run: []string{"agy"}},
 	}
+}
+
+var errInvalidProgramArgument = errors.New("Invalid program argument.")
+
+func resolveProgram(argv []string) ([]string, error) {
+	if len(argv) == 0 {
+		return nil, exec.ErrNotFound
+	}
+	for _, arg := range argv {
+		if strings.ContainsRune(arg, 0) {
+			return nil, errInvalidProgramArgument
+		}
+	}
+	path, err := exec.LookPath(argv[0])
+	if err != nil {
+		return nil, err
+	}
+	return append([]string{path}, argv[1:]...), nil
+}
+
+func Programs(overrides []Program) []Program {
+	stock := stockPrograms()
 	for i := range stock {
 		p := &stock[i]
 		if p.Key == "shell" {
@@ -44,18 +66,9 @@ func Programs(overrides []Program) []Program {
 				break
 			}
 		}
-		valid := len(p.Run) > 0
-		for _, arg := range p.Run {
-			if strings.ContainsRune(arg, 0) {
-				valid = false
-			}
-		}
-		if valid {
-			path, err := exec.LookPath(p.Run[0])
-			if err == nil {
-				p.Installed = true
-				p.Run = append([]string{path}, p.Run[1:]...)
-			}
+		if resolved, err := resolveProgram(p.Run); err == nil {
+			p.Installed = true
+			p.Run = resolved
 		}
 		if p.Run == nil {
 			p.Run = []string{}
@@ -77,25 +90,19 @@ func LaunchProgram(launch Launch) (string, []string, error) {
 		}
 		return key, []string{}, nil
 	}
-	for _, p := range Programs(nil) {
+	for _, p := range stockPrograms() {
 		if p.Key == key {
 			argv := p.Run
 			if len(launch.Argv) > 0 {
 				argv = launch.Argv
 			}
-			if len(argv) == 0 {
-				return "", nil, errors.New(key + " is not installed.")
+			resolved, err := resolveProgram(argv)
+			if err == errInvalidProgramArgument {
+				return "", nil, err
 			}
-			for _, arg := range argv {
-				if strings.ContainsRune(arg, 0) {
-					return "", nil, errors.New("Invalid program argument.")
-				}
-			}
-			path, err := exec.LookPath(argv[0])
 			if err != nil {
 				return "", nil, errors.New(key + " is not installed.")
 			}
-			resolved := append([]string{path}, argv[1:]...)
 			if launch.Prompt != "" {
 				prompt := launch.Prompt
 				switch key {
