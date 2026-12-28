@@ -6,21 +6,23 @@ We use [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) for this file. W
 
 ### Added
 
-- Resume an existing Rex pane from the worktree list. See each worktree's branch, uncommitted changes, and linked panes.
-- Browse and search repos in the Rex block with a built-in fuzzy matcher. Use **Change Host…** to browse another connected Rex server.
-- Open the focused repo's worktree actions by default from **Worktree Launcher…** or **Ctrl+Shift+G**. Press Escape to choose another repo.
+- Open the new Rex block with **Worktree Launcher…** or **Ctrl+Shift+G**. It starts in the focused repo.
+- Press Escape to search other repos by name or path. Use **Change Host…** to browse a connected Rex server.
+- See each worktree's branch, uncommitted changes, and linked panes. Select a linked worktree to focus its existing pane.
+- Read bundled third-party notices with `worktree-launcher --licenses`.
 
 ### Changed
 
-- The Rex integration requires Rex Server 1.1 or later with API revision 65 or later. **Worktree Launcher…** opens a block over the focused tab.
-- Fetch branches, pick a base, open an existing branch in a new worktree, or select an agent and enter its prompt from the Rex block.
-- The custom block replaces the standalone Rex panels on macOS and Linux. Release archives contain the CLI and its embedded integrations.
-- Use `worktree-launcher register rex` on all Rex hosts. Update scripts that call `register rex-server`.
+- Rex now requires Rex Server 1.1 or later with API revision 65 or later. Register on every Rex host with `worktree-launcher register rex`. Update scripts that call `register rex-server`.
+- The custom block replaces the standalone Rex panels. It opens over the focused tab on desktop and in its own tab on iOS. The release archive ships the CLI with the embedded integrations.
+- Fetch branches, open an existing branch in a new worktree, or create a branch from a selected base. Choose a shell or agent. Agents can receive an initial prompt.
 
 ### Fixed
 
-- On Linux, recover the working directory for Codex resumes with a thread ID or a confirmed worktree match.
-- On iOS, bring the launcher tab to the front when it opens.
+- On Linux, recover the working directory for explicit Codex resumes and for interactive resumes with a confirmed worktree match.
+- On iOS, bring the launcher tab to the front and restore the original pane when you dismiss it.
+- Preserve the executable name when Rex starts an agent. This fixes Codex and Antigravity launches through mise shims.
+- Let the Worktrunk shim use an existing global version when mise skips untrusted project config.
 
 ## [0.4.1] - 2026-12-11
 
