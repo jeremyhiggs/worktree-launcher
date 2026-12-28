@@ -17,9 +17,9 @@ before(async () => {
 after(async () => {
   if (buildRoot) await rm(buildRoot, { recursive: true, force: true });
 });
-test('the CLI excludes desktop panel dependencies even when the panel build tag is enabled', async () => {
-  const { stdout } = await execute('go', ['list', '-deps', '-tags', 'rex_gui', './apps/cli'], { cwd: repository });
-  assert.doesNotMatch(stdout, /fyne\.io|github\.com\/go-gl|worktree-launcher\/apps\/rex\/panel/);
+test('the CLI and its module graph exclude desktop graphics dependencies', async () => {
+  const { stdout } = await execute('go', ['list', '-m', 'all'], { cwd: repository });
+  assert.doesNotMatch(stdout, /fyne\.io|github\.com\/go-gl/);
   const build = await execute('go', ['version', '-m', cli]);
   assert.match(build.stdout, /CGO_ENABLED=0/);
   assert.doesNotMatch(build.stdout, /fyne\.io|github\.com\/go-gl/);
@@ -307,10 +307,10 @@ test('CLI detects Rex and accepts explicit Herdr and Rex targets', async (t) => 
     `#!/usr/bin/env node
 const args=process.argv.slice(2);
 if(args.includes('whoami')){
- console.log(JSON.stringify({endpoint:process.env.WL_TEST_REX_ENDPOINT}));
+ console.log(JSON.stringify({endpoint:process.env.WL_TEST_REX_ENDPOINT,rex_version:'1.1.0-preview.4',api_revision:69}));
 }else{
  const request=JSON.parse(require('node:fs').readFileSync(0,'utf8'));
- console.log(JSON.stringify({path:request.checkout,request,args}));
+ console.log(JSON.stringify({path:request.input.checkout,request:request.input,operation:request.operation,args}));
 }
 `,
     { mode: 0o755 },
@@ -321,13 +321,14 @@ if(args.includes('whoami')){
   assert.deepEqual(auto.args, [
     '--autostart=false',
     'do',
-    'worktrees_create',
+    'worktrees_menu',
     '--args',
     '-',
     '--json',
     '-b',
     'block:fixture',
   ]);
+  assert.equal(auto.operation, 'create');
   assert.deepEqual(auto.request, {
     checkout: f.project,
     branch: 'feature/example',
@@ -346,7 +347,7 @@ if(args.includes('whoami')){
     '--server',
     server,
     'do',
-    'worktrees_create',
+    'worktrees_menu',
     '--args',
     '-',
     '--json',

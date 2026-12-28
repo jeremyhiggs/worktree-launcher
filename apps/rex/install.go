@@ -14,29 +14,75 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
 	"unicode/utf8"
 
-	launcher "worktree-launcher"
 	"worktree-launcher/packages/install"
 )
 
 //go:embed worktree_launcher.lua
 var launcherModule []byte
 
+//go:embed workspace_block.lua
+var workspaceModule []byte
+
 const registrationStart = "-- BEGIN Worktree Launcher for Rex"
 const registrationEnd = "-- END Worktree Launcher for Rex"
+const workspaceBlockRevision = 65
+const workspaceRequirement = "Worktree Launcher requires Rex Server 1.1 or later with block plugin support (API revision 65 or later)."
 
-var requiredActions = []string{"worktrees_launch", "worktrees_launch_panel", "worktrees_create", "worktrees_open", "worktrees_new_tab", "worktrees_backend"}
+var rexVersionPattern = regexp.MustCompile(`^v?([0-9]+)\.([0-9]+)(\.[0-9]+)?([-+][0-9A-Za-z.+-]+)?$`)
+
+const launcherAction = "worktrees_menu"
+
+var launcherActions = []string{
+	launcherAction, "worktrees_launch_panel", "worktrees_create",
+	"worktrees_open", "worktrees_new_tab", "worktrees_backend",
+}
+
+type rexPlugin struct{ Name, Module string }
 
 type rexConfig struct {
 	Path        string
 	Actions     []struct{ Name string }
 	Diagnostics []struct{ Action string }
+	Plugins     []rexPlugin
+}
+
+type rexServer struct {
+	Endpoint    string `json:"endpoint"`
+	InstanceID  string `json:"instance_id"`
+	Version     string `json:"rex_version"`
+	APIRevision int    `json:"api_revision"`
+	Principal   struct{ Kind string }
+}
+
+func supportsRexVersion(version string, revision int) bool {
+	if revision < workspaceBlockRevision {
+		return false
+	}
+	parts := rexVersionPattern.FindStringSubmatch(version)
+	if parts == nil {
+		return false
+	}
+	major, majorErr := strconv.Atoi(parts[1])
+	minor, minorErr := strconv.Atoi(parts[2])
+	return majorErr == nil && minorErr == nil && (major > 1 || major == 1 && minor >= 1)
+}
+
+func checkedRexServer(identity []byte, matches func(rexServer) bool, mismatch string) (rexServer, error) {
+	var server rexServer
+	if json.Unmarshal(identity, &server) != nil || !matches(server) {
+		return rexServer{}, errors.New(mismatch)
+	}
+	if !supportsRexVersion(server.Version, server.APIRevision) {
+		return rexServer{}, errors.New(workspaceRequirement)
+	}
+	return server, nil
 }
 
 func parseRegistration(text string) (string, string, map[string]any, error) {
@@ -67,19 +113,19 @@ func luaLiteral(value string) string {
 }
 
 func verifyRegistered(config rexConfig) error {
-	for _, name := range requiredActions {
-		count := 0
-		for _, action := range config.Actions {
-			if action.Name == name {
-				count++
-			}
-		}
-		if count != 1 {
-			return fmt.Errorf("Rex did not register exactly one %s action", name)
+	count := 0
+	for _, action := range config.Actions {
+		if action.Name == launcherAction {
+			count++
+		} else if slices.Contains(launcherActions, action.Name) {
+			return fmt.Errorf("Rex still loads the retired launcher action %s", action.Name)
 		}
 	}
+	if count != 1 {
+		return fmt.Errorf("Rex registered %d copies of %s, expected one", count, launcherAction)
+	}
 	for _, diag := range config.Diagnostics {
-		if slices.Contains(requiredActions, diag.Action) {
+		if slices.Contains(launcherActions, diag.Action) {
 			return errors.New("Rex reported an action conflict while checking the launcher")
 		}
 	}
@@ -91,46 +137,42 @@ func rexInstallCommand(binary string, args ...string) ([]byte, error) {
 }
 
 func installRexModule(dir string) (string, error) {
-	digest := sha256.Sum256(launcherModule)
+	hash := sha256.New()
+	hash.Write(launcherModule)
+	hash.Write(workspaceModule)
 	storage := filepath.Join(dir, "worktree-launcher")
-	bundle := filepath.Join(storage, hex.EncodeToString(digest[:])[:24])
+	bundle := filepath.Join(storage, hex.EncodeToString(hash.Sum(nil))[:24])
 	for _, path := range []string{storage, bundle} {
 		if err := install.EnsureDir(path, 0700); err != nil {
 			return "", err
 		}
 	}
-	modulePath := filepath.Join(bundle, "worktree_launcher.lua")
-	s, err := install.Read(modulePath)
-	if err != nil {
-		return "", err
-	}
-	if s.Exists {
-		if !bytes.Equal(s.Bytes, launcherModule) {
-			return "", fmt.Errorf("An installed launcher file differs from its bundle at %s", modulePath)
+	for name, content := range map[string][]byte{"worktree_launcher.lua": launcherModule, "workspace_block.lua": workspaceModule} {
+		modulePath := filepath.Join(bundle, name)
+		s, err := install.Read(modulePath)
+		if err != nil {
+			return "", err
 		}
-	} else if err := s.Replace(modulePath, launcherModule, 0600); err != nil {
-		return "", err
+		if s.Exists {
+			if !bytes.Equal(s.Bytes, content) {
+				return "", fmt.Errorf("An installed launcher file differs from its bundle at %s", modulePath)
+			}
+		} else if err := s.Replace(modulePath, content, 0600); err != nil {
+			return "", err
+		}
 	}
-	return modulePath, nil
+	return filepath.Join(bundle, "worktree_launcher.lua"), nil
 }
 
 // Register adds the embedded Lua integration to the running local server.
-func Register(args []string, desktop bool) error {
-	name := "rex-server"
-	if desktop {
-		name = "rex"
-	}
-	f := flag.NewFlagSet("register "+name, flag.ContinueOnError)
+func Register(args []string) error {
+	f := flag.NewFlagSet("register rex", flag.ContinueOnError)
 	project := f.String("project-root", "", "existing absolute project directory")
 	worktrees := f.String("worktree-root", "", "existing absolute worktree directory")
 	path := f.String("path", "", "tool directories to prepend to the server PATH")
 	rexFlag := f.String("rex", "", "local Rex executable")
-	var panelFlag *string
-	if desktop {
-		panelFlag = f.String("panel", "", "panel application bundle on macOS or executable on Linux (default: bundled libexec panel)")
-	}
 	f.Usage = func() {
-		fmt.Fprintf(f.Output(), "Usage: worktree-launcher register %s [options]\n", name)
+		fmt.Fprintln(f.Output(), "Usage: worktree-launcher register rex [options]")
 		f.PrintDefaults()
 	}
 	if err := f.Parse(args); err != nil {
@@ -153,16 +195,15 @@ func Register(args []string, desktop bool) error {
 	if err != nil {
 		return err
 	}
-	var server struct {
-		Endpoint  string
-		Principal struct{ Kind string }
-	}
 	out, err := rexInstallCommand(binary, "whoami", "--json")
 	if err != nil {
 		return err
 	}
-	if json.Unmarshal(out, &server) != nil || server.Principal.Kind != "peer" || !strings.HasPrefix(server.Endpoint, "unix:///") {
-		return errors.New("Run the installer on the machine hosting your local Rex server.")
+	server, err := checkedRexServer(out, func(server rexServer) bool {
+		return server.Principal.Kind == "peer" && strings.HasPrefix(server.Endpoint, "unix:///")
+	}, "Run the installer on the machine hosting your local Rex server.")
+	if err != nil {
+		return err
 	}
 	call := func(result any, args ...string) error {
 		out, err := rexInstallCommand(binary, append([]string{"--server", server.Endpoint}, args...)...)
@@ -177,6 +218,14 @@ func Register(args []string, desktop bool) error {
 	var current rexConfig
 	if err := call(&current, "config", "check", "--json"); err != nil {
 		return err
+	}
+	if current.Plugins == nil {
+		return errors.New(workspaceRequirement)
+	}
+	if slices.ContainsFunc(current.Plugins, func(plugin rexPlugin) bool {
+		return plugin.Name == "worktree-launcher" && !strings.HasPrefix(plugin.Module, "worktree-launcher.")
+	}) {
+		return errors.New("A Rex plugin already uses the name worktree-launcher. Resolve the conflict before registering.")
 	}
 	if !filepath.IsAbs(current.Path) {
 		return errors.New("Rex did not report an absolute config path.")
@@ -194,7 +243,7 @@ func Register(args []string, desktop bool) error {
 	}
 	if settings == nil {
 		for _, action := range current.Actions {
-			if slices.Contains(requiredActions, action.Name) {
+			if slices.Contains(launcherActions, action.Name) {
 				return errors.New("Rex already loads a manually registered Worktree Launcher. Remove that registration before installing.")
 			}
 		}
@@ -216,56 +265,18 @@ func Register(args []string, desktop bool) error {
 		}
 		settings[strings.ReplaceAll(key, "-", "_")] = value
 	}
+	for _, retired := range []string{"workspace_block", "headless", "panel", "panel_app"} {
+		delete(settings, retired)
+	}
 	exe, err := install.Executable()
 	if err != nil {
 		return err
 	}
 	options := maps.Clone(settings)
-	options["helper"], options["rex"], options["endpoint"], options["headless"] = exe, binary, server.Endpoint, true
-	options["version"] = launcher.Version()
+	options["helper"], options["rex"], options["endpoint"] = exe, binary, server.Endpoint
 	if _, configured := settings["path"]; !configured {
 		if path := os.Getenv("PATH"); path != "" {
 			options["path"] = path
-		}
-	}
-	if desktop {
-		panelPath := *panelFlag
-		if panelPath == "" {
-			name := "WorktreeLauncherPanel"
-			if runtime.GOOS == "darwin" {
-				name = "Worktree Launcher.app"
-			}
-			panelPath = filepath.Join(filepath.Dir(exe), "libexec", name)
-		}
-		panelPath, err = filepath.Abs(panelPath)
-		if err != nil {
-			return err
-		}
-		executable := panelPath
-		if runtime.GOOS == "darwin" {
-			executable = filepath.Join(panelPath, "Contents", "MacOS", "WorktreeLauncherPanel")
-		}
-		info, checkErr := os.Stat(executable)
-		if checkErr == nil && (!info.Mode().IsRegular() || info.Mode().Perm()&0100 == 0) {
-			checkErr = errors.New("panel is not executable")
-		}
-		if checkErr == nil {
-			// Run the panel only in its no-window check mode. This catches
-			// missing shared libs, wrong OS or arch builds, and loader errors.
-			_, checkErr = install.Run(5*time.Second, nil, executable, "--check")
-		}
-		if checkErr != nil {
-			if *panelFlag != "" {
-				return fmt.Errorf("Supplied Rex desktop panel is unavailable: %w", checkErr)
-			}
-			fmt.Fprintf(os.Stderr, "Rex desktop panel unavailable (%v); registering the native palette only. Install the platform release archive or missing desktop runtime libraries, then register rex again.\n", checkErr)
-		} else {
-			options["headless"] = false
-			if runtime.GOOS == "darwin" {
-				options["panel_app"] = panelPath
-			} else {
-				options["panel"] = panelPath
-			}
 		}
 	}
 	if err := install.EnsureDir(filepath.Dir(current.Path), 0700); err != nil {
@@ -275,6 +286,11 @@ func Register(args []string, desktop bool) error {
 	if err != nil {
 		return err
 	}
+	blockPlugin := rexPlugin{
+		Name:   "worktree-launcher",
+		Module: "worktree-launcher." + filepath.Base(filepath.Dir(module)) + ".workspace_block",
+	}
+	options["workspace_module"] = blockPlugin.Module
 	settingsJSON, err := json.Marshal(settings)
 	if err != nil {
 		return err
@@ -283,7 +299,8 @@ func Register(args []string, desktop bool) error {
 	if err != nil {
 		return err
 	}
-	contents := []byte(before + registrationStart + "\n-- Settings: " + string(settingsJSON) + "\ndo\n  dofile(" + luaLiteral(module) + ")(rex.json.decode(" + luaLiteral(string(optionsJSON)) + "))\nend\n" + registrationEnd + "\n" + after)
+	registration := "if rex.plugin then\n  dofile(" + luaLiteral(module) + ")(rex.json.decode(" + luaLiteral(string(optionsJSON)) + "))\nend\n"
+	contents := []byte(before + registrationStart + "\n-- Settings: " + string(settingsJSON) + "\n" + registration + registrationEnd + "\n" + after)
 	reload := func() error {
 		if err := call(nil, "config", "reload", "--json"); err != nil {
 			return err
@@ -315,6 +332,9 @@ func Register(args []string, desktop bool) error {
 		if err := verifyRegistered(checked); err != nil {
 			return err
 		}
+		if !slices.Contains(checked.Plugins, blockPlugin) {
+			return errors.New("Rex did not load the Worktree Launcher block declaration. Check for a plugin with the same name.")
+		}
 		if err := original.Activate(current.Path, draft); err != nil {
 			return fmt.Errorf("Rex init.lua changed while installing: %w", err)
 		}
@@ -335,12 +355,7 @@ func Register(args []string, desktop bool) error {
 			return errors.Join(err, call(nil, "config", "reload", "--json"))
 		}
 	}
-	fmt.Println("Registered Worktree Launcher for Rex. Choose Worktree Launcher: Launch… from the command palette.")
-	if options["headless"] == false {
-		fmt.Println("Desktop panel: registered. Choose Worktree Launcher: Launch Panel… on the connected local desktop.")
-	} else {
-		fmt.Println("Desktop panel: not registered (native palette only).")
-	}
+	fmt.Println("Registered Worktree Launcher for Rex. Choose Worktree Launcher… from the command palette.")
 	var probe struct {
 		Result struct {
 			Protocol  int
@@ -348,7 +363,8 @@ func Register(args []string, desktop bool) error {
 			Worktrunk bool
 		}
 	}
-	if err := call(&probe, "api", "call", "client.action", `{"action":"worktrees_backend","args":{"operation":"capabilities"}}`); err != nil || probe.Result.Protocol != 1 {
+	probeRequest := `{"action":"` + launcherAction + `","args":{"operation":"capabilities"}}`
+	if err := call(&probe, "api", "call", "client.action", probeRequest); err != nil || probe.Result.Protocol != 1 {
 		fmt.Fprintln(os.Stderr, "Could not verify the registered Rex helper's runtime tools. Check Git and Worktrunk on the server.")
 	} else {
 		if probe.Result.Git {

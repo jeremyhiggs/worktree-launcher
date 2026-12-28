@@ -1,0 +1,508 @@
+local heading = rex.tui.style({ bold = true })
+local muted = rex.tui.style({ dim = true })
+local highlight = rex.tui.style({ fg = "#ffffff", bg = "#294573", bold = true })
+local warning = rex.tui.style({ fg = "#ffe2a1", bg = "#493413", bold = true })
+
+local function backend(cache, operation, input)
+  local reply, err = rex.call("client.action", {
+    action = "worktrees_menu",
+    args = { operation = operation, input = input, host_id = cache.host_id, instance_id = cache.instance_id },
+  })
+  if not reply then return nil, err or "The launcher request failed." end
+  return reply.result
+end
+
+local function filter_repositories(cache)
+  local query = cache.repo_field.text
+  cache.rows, cache.index = {}, 1
+  if query == "" then
+    cache.rows = cache.repositories or {}
+    return
+  end
+  local absolute = query:sub(1, 1) == "/"
+  if absolute then cache.rows[1] = { label = "Use entered path", path = query, explicit = true } end
+  if not cache.candidates or #cache.candidates == 0 then return end
+  local result = rex.exec({ rex.settings.helper, "rex-api", "--request", "-" }, {
+    stdin = rex.json.encode({ operation = "match_repositories", query = query, candidates = cache.candidates }),
+    env = rex.settings.env,
+    timeout = 2,
+  })
+  local indexes = result and result.ok and rex.json.decode(result.stdout)
+  if not indexes then
+    cache.message = "Could not search repositories. Try an absolute checkout path."
+    return
+  end
+  for _, index in ipairs(indexes) do
+    local repo = cache.repositories[index]
+    if not absolute or repo.path ~= query then cache.rows[#cache.rows + 1] = repo end
+  end
+end
+
+local function show_repositories(cache, refresh)
+  cache.page = "repositories"
+  if cache.repositories and not refresh then return filter_repositories(cache) end
+  cache.repositories = {}
+  if cache.current then cache.repositories[1] = { label = "Current checkout", path = cache.current } end
+  if cache.browse then
+    local repos, err = backend(cache, "block_repositories", { refresh = refresh })
+    if not repos then cache.message = err end
+    for _, repo in ipairs(repos or {}) do
+      cache.repositories[#cache.repositories + 1] = repo
+    end
+  end
+  if cache.hosts then cache.repositories[#cache.repositories + 1] = { label = "Change Host…", change_host = true } end
+  cache.candidates = {}
+  for i, repo in ipairs(cache.repositories) do
+    if repo.path then cache.candidates[i] = repo.label .. "\t" .. repo.path end
+  end
+  filter_repositories(cache)
+end
+
+local function leave_hosts(cache)
+  cache.page = "repositories"
+  filter_repositories(cache)
+end
+
+local function show_hosts(cache)
+  cache.page, cache.rows, cache.index = "hosts", cache.hosts, 1
+  for i, host in ipairs(cache.rows) do
+    if host.current then cache.index = i end
+  end
+  local entered, err = backend(cache, "block_host_mode", { launcher_id = cache.id })
+  if not entered then
+    leave_hosts(cache)
+    cache.message = err
+  end
+end
+
+local function show_worktrees(cache, repo)
+  local inventory, err = backend(cache, "block_worktrees", { path = repo.path, explicit = repo.explicit == true })
+  if not inventory then
+    cache.message = err
+    return false
+  end
+  cache.page, cache.repo, cache.inventory = "worktrees", repo, inventory
+  cache.rows, cache.index =
+    {
+      { label = "New Worktree…", action = "new" },
+      { label = "Open Existing Branch…", action = "existing" },
+    }, 1
+  for _, checkout in ipairs(inventory.checkouts) do
+    checkout.label = checkout.branch
+    local count = #checkout.panes
+    checkout.detail = count == 0 and "No linked pane" or count .. (count == 1 and " pane" or " panes")
+    if checkout.status == "Dirty" then
+      checkout.detail = "Uncommitted changes · " .. checkout.detail
+    elseif checkout.status ~= "Clean" then
+      checkout.detail = checkout.status .. " · " .. checkout.detail
+    end
+    cache.rows[#cache.rows + 1] = checkout
+  end
+  return true
+end
+
+local function show_programs(cache, input)
+  local programs, err = backend(cache, "programs")
+  if not programs then
+    cache.message = err
+    return
+  end
+  cache.launch = { input = input, page = cache.page, rows = cache.rows, index = cache.index }
+  cache.page, cache.rows, cache.index = "programs", {}, 1
+  cache.prompt_field = rex.tui.field({})
+  for _, program in ipairs(programs) do
+    if program.installed then cache.rows[#cache.rows + 1] = { label = program.name, key = program.key } end
+  end
+end
+
+local function filter_branches(cache)
+  local query = cache.ref_field.text:lower()
+  cache.rows, cache.index = {}, 1
+  for _, ref in ipairs(cache.refs) do
+    if ref.label:lower():find(query, 1, true) then cache.rows[#cache.rows + 1] = ref end
+  end
+  if query == "" and #cache.remotes > 0 then
+    cache.rows[#cache.rows + 1] = { label = "Fetch Branches…", fetch = true }
+  end
+end
+
+local function set_refs(cache, refs)
+  cache.refs = {}
+  for _, ref in ipairs(refs) do
+    if cache.intent == "new" or (not ref.checkout and ref.reason == "") then
+      local label = ref.ref:gsub("^refs/heads/", ""):gsub("^refs/remotes/", "")
+      local row = { label = label, ref = ref.ref, detail = ref.kind == "remote" and "Remote" or nil }
+      if ref.ref == cache.inventory.ref then
+        row.detail = "Current branch"
+        table.insert(cache.refs, 1, row)
+      else
+        cache.refs[#cache.refs + 1] = row
+      end
+    end
+  end
+  cache.page = "branches"
+  filter_branches(cache)
+end
+
+local function checkout_request(cache, operation, input)
+  input.path, input.explicit = cache.repo.path, cache.repo.explicit == true
+  input.launcher_id = cache.id
+  return backend(cache, operation, input)
+end
+
+local function show_branches(cache, intent)
+  local inventory, err = checkout_request(cache, "block_branches", {})
+  if not inventory then
+    cache.message = err
+    return
+  end
+  cache.intent, cache.remotes = intent, inventory.remotes
+  cache.ref_field, cache.branch_field = rex.tui.field({}), rex.tui.field({})
+  set_refs(cache, inventory.refs)
+end
+
+local function fetch_branches(cache, remote)
+  local refs, err = checkout_request(cache, "block_fetch", { remote = remote.name })
+  if not refs then
+    cache.message = err
+    return
+  end
+  set_refs(cache, refs)
+end
+
+local function choose_remote(cache)
+  if #cache.remotes == 1 then return fetch_branches(cache, cache.remotes[1]) end
+  cache.page, cache.rows, cache.index = "remotes", cache.remotes, 1
+end
+
+local function return_to_worktrees(cache)
+  if show_worktrees(cache, cache.repo) then return end
+  local err = cache.message
+  show_repositories(cache, false)
+  cache.message = err
+end
+
+local function dismiss_launcher(cache, restore)
+  local _, err = backend(cache, "block_dismiss", { launcher_id = cache.id, restore = restore })
+  cache.message = err
+end
+
+local function choose(cache, operation, input)
+  local opened, err = checkout_request(cache, operation, input)
+  if not opened then
+    cache.message = err
+    return
+  end
+  if cache.dismissible and not opened.warning then return dismiss_launcher(cache) end
+  if operation ~= "block_resume" then
+    return_to_worktrees(cache)
+    if opened.warning then cache.message = opened.warning end
+  else
+    cache.message = opened.warning or ("Opened " .. opened.path)
+  end
+end
+
+local function review_launch(cache, program)
+  local input = cache.launch.input
+  input.execute = program.key
+  input.prompt = program.key ~= "shell" and cache.prompt_field.text or nil
+  local preview, err = checkout_request(cache, "block_plan", input)
+  if not preview then
+    cache.message = err
+    return
+  end
+  input.reviewed, cache.launch.program = preview, program.label
+  cache.launch.review_from, cache.page = cache.page, "confirm"
+end
+
+local function has_source_pane(cache, row)
+  for _, pane in ipairs(row and row.panes or {}) do
+    if pane.block_id == cache.source_block then return true end
+  end
+  return false
+end
+
+local function submit(cache)
+  local row = cache.rows[cache.index]
+  if cache.page == "repositories" then
+    if row and row.change_host then
+      show_hosts(cache)
+    elseif row then
+      show_worktrees(cache, row)
+    end
+  elseif cache.page == "branches" and row then
+    if row.fetch then
+      choose_remote(cache)
+    elseif cache.intent == "new" then
+      cache.page, cache.base = "branch", row
+    else
+      show_programs(cache, { action = "existing", ref = row.ref })
+    end
+  elseif cache.page == "remotes" and row then
+    fetch_branches(cache, row)
+  elseif cache.page == "branch" then
+    if cache.branch_field.text ~= "" then
+      show_programs(cache, { action = "new", name = cache.branch_field.text, ref = cache.base.ref })
+    end
+  elseif cache.page == "programs" and row then
+    if row.key == "shell" then
+      review_launch(cache, row)
+    else
+      cache.page = "prompt"
+    end
+  elseif cache.page == "prompt" then
+    review_launch(cache, row)
+  elseif cache.page == "confirm" then
+    choose(cache, "block_launch", cache.launch.input)
+  elseif cache.page == "panes" and row then
+    choose(cache, "block_resume", { checkout = cache.checkout.path, pane = row })
+  elseif cache.page == "worktrees" and row then
+    if row.action then
+      show_branches(cache, row.action)
+    elseif #row.panes == 0 then
+      show_programs(cache, { checkout = row.path })
+    elseif #row.panes == 1 then
+      choose(cache, "block_resume", { checkout = row.path, pane = row.panes[1] })
+    else
+      cache.page, cache.checkout, cache.rows, cache.index = "panes", row, row.panes, 1
+    end
+  end
+end
+
+local function keys(cache, ev)
+  local key = ev.key
+  if cache.page == "hosts" then
+    if key == "esc" or key == "escape" then
+      leave_hosts(cache)
+      backend(cache, "block_host_mode", { launcher_id = cache.id, leave = true })
+      return
+    elseif key == "enter" then
+      return
+    end
+  end
+  if key == "enter" then
+    submit(cache)
+  elseif key == "esc" or key == "escape" then
+    if cache.page == "branch" then
+      cache.page = "branches"
+    elseif cache.page == "remotes" then
+      cache.page = "branches"
+      filter_branches(cache)
+    elseif cache.page == "confirm" then
+      cache.page = cache.launch.review_from
+    elseif cache.page == "prompt" then
+      cache.page = "programs"
+    elseif cache.page == "programs" then
+      cache.page, cache.rows, cache.index = cache.launch.page, cache.launch.rows, cache.launch.index
+    elseif cache.page == "panes" or cache.page == "branches" then
+      return_to_worktrees(cache)
+    elseif cache.page == "worktrees" then
+      show_repositories(cache, false)
+    elseif cache.dismissible then
+      dismiss_launcher(cache, true)
+    else
+      cache.repo_field = rex.tui.field({})
+      filter_repositories(cache)
+    end
+  elseif key == "ctrl+h" and cache.page == "repositories" and cache.hosts then
+    show_hosts(cache)
+  elseif key == "tab" and cache.page == "repositories" then
+    show_repositories(cache, true)
+  elseif key == "tab" and cache.page == "branches" and #cache.remotes > 0 then
+    choose_remote(cache)
+  elseif key == "ctrl+n" and cache.page == "worktrees" then
+    local row = cache.rows[cache.index]
+    if has_source_pane(cache, row) then show_programs(cache, { checkout = row.path, fresh_tab = true }) end
+  elseif cache.page == "branch" then
+    cache.branch_field:key(ev)
+  elseif cache.page == "prompt" then
+    cache.prompt_field:key(ev)
+  elseif key == "up" then
+    cache.index = math.max(1, cache.index - 1)
+  elseif key == "down" then
+    cache.index = math.min(math.max(1, #cache.rows), cache.index + 1)
+  elseif cache.page == "repositories" then
+    if cache.repo_field:key(ev) then filter_repositories(cache) end
+  elseif cache.page == "branches" then
+    if cache.ref_field:key(ev) then filter_branches(cache) end
+  end
+end
+
+local function line(frame, row, text, style)
+  if row < 1 or row > frame.height then return end
+  local printable = text:gsub("%c", " ")
+  frame:print(1, row, style and style(printable) or printable)
+end
+
+local function draw(ctx, frame)
+  local cache = ctx.cache
+  local field
+  if cache.page == "branch" then
+    line(frame, 1, "New worktree from " .. cache.base.label, heading)
+    line(frame, 2, "Branch name", muted)
+    field = cache.branch_field
+  elseif cache.page == "programs" then
+    line(frame, 1, "Choose what to launch", heading)
+    line(frame, 2, cache.launch.input.name or cache.launch.input.checkout, muted)
+  elseif cache.page == "prompt" then
+    line(frame, 1, "Launch " .. cache.rows[cache.index].label, heading)
+    line(frame, 2, "Initial prompt (optional)", muted)
+    field = cache.prompt_field
+  elseif cache.page == "confirm" then
+    local launch = cache.launch
+    local action = launch.input.checkout and "Open" or "Create worktree for"
+    line(frame, 1, action .. " " .. launch.input.reviewed.name, heading)
+    line(frame, 2, cache.inventory.host .. "  ·  " .. launch.program, muted)
+    line(frame, 4, launch.input.reviewed.path)
+  elseif cache.page == "branches" then
+    line(frame, 1, cache.intent == "new" and "Choose a base branch" or "Choose an existing branch", heading)
+    line(frame, 2, "Filter local and fetched remote branches", muted)
+    field = cache.ref_field
+  elseif cache.page == "remotes" then
+    line(frame, 1, "Fetch branches from", heading)
+    line(frame, 2, cache.inventory.project .. "  ·  " .. cache.inventory.host, muted)
+  elseif cache.page == "repositories" then
+    line(frame, 1, "Find a repository", heading)
+    line(frame, 2, cache.readiness, muted)
+    field = cache.repo_field
+  elseif cache.page == "hosts" then
+    line(frame, 1, "Change Host", heading)
+    line(frame, 2, "Choose a connected Rex host", muted)
+  else
+    line(frame, 1, cache.inventory.project .. "  ·  " .. cache.inventory.host, heading)
+    line(
+      frame,
+      2,
+      cache.page == "panes" and ("Choose pane for " .. cache.checkout.branch) or "Choose a worktree",
+      muted
+    )
+  end
+  if frame.height >= 3 and field then
+    local _, body = frame:cut_top(2)
+    body:field(field)
+  end
+  if cache.page ~= "branch" and cache.page ~= "prompt" and cache.page ~= "confirm" then
+    local height = math.max(0, frame.height - 7)
+    local offset = math.max(0, cache.index - height)
+    for i = offset + 1, math.min(offset + height, #cache.rows) do
+      local item = cache.rows[i]
+      local selected = i == cache.index
+      local prefix = selected and "› " or "  "
+      local title = item.label or item.block_id
+      local detail = item.detail
+      if cache.page == "hosts" and item.current then detail = "Current host" end
+      if cache.page == "panes" then
+        detail = (item.session_label or item.session_id) .. " · " .. (item.window_label or item.window_id)
+        if item.minimized then detail = "Minimized · " .. detail end
+      end
+      local row = 4 + i - offset
+      if selected then line(frame, row, string.rep(" ", frame.width), highlight) end
+      line(frame, row, prefix .. title .. (detail and "   " .. detail or ""), selected and highlight or nil)
+    end
+    local row = cache.rows[cache.index]
+    if row then
+      local detail = row.path or row.window_label
+      if detail then line(frame, frame.height - 2, detail, muted) end
+    elseif cache.page == "repositories" then
+      line(frame, 5, cache.loading and "Loading repositories…" or "No repositories match.", muted)
+    elseif cache.page == "branches" then
+      line(frame, 5, #cache.refs == 0 and "No eligible branches." or "No branches match.", muted)
+    end
+  end
+  if cache.message then line(frame, frame.height - 1, cache.message, warning) end
+  local enter = "Enter Select"
+  local selected = cache.rows[cache.index]
+  if cache.page == "branch" then
+    enter = "Enter Continue"
+  elseif cache.page == "confirm" then
+    enter = "Enter Launch"
+  elseif cache.page == "prompt" or cache.page == "programs" then
+    enter = "Enter Continue"
+  elseif cache.page == "panes" then
+    enter = selected and selected.minimized and "Pane minimized" or "Enter Resume pane"
+  elseif cache.page == "worktrees" and selected and selected.panes then
+    local count = #selected.panes
+    if count == 0 then
+      enter = "Enter Choose program"
+    elseif count == 1 then
+      enter = selected.panes[1].minimized and "Pane minimized" or "Enter Resume pane"
+    else
+      enter = "Enter Choose pane"
+    end
+  end
+  if cache.page ~= "branch" and cache.page ~= "prompt" and cache.page ~= "confirm" then
+    enter = enter .. "  ↑↓ Move"
+  end
+  local back = "  Esc Back"
+  if cache.page == "repositories" then
+    back = cache.browse and "  Tab Refresh" or ""
+    if cache.dismissible then back = back .. "  Esc Close" end
+    if cache.hosts then back = back .. "  Ctrl+H Change host" end
+  end
+  if cache.page == "branches" and #cache.remotes > 0 then back = back .. "  Tab Fetch" end
+  if cache.page == "worktrees" then
+    back = "  Esc Repos"
+    if has_source_pane(cache, selected) then back = back .. "  Ctrl+N New tab" end
+  end
+  line(frame, frame.height, enter .. back, muted)
+end
+
+rex.block_type({
+  name = "com.jeremyhiggs.worktrees.launcher",
+  title = "Worktree Launcher",
+  create = function(ctx)
+    local cache = ctx.cache
+    cache.id, cache.current, cache.browse = ctx.id, ctx.options.current, ctx.options.browse
+    cache.dismissible = ctx.options.dismissible
+    cache.hosts = ctx.options.hosts
+    cache.source_block = ctx.options.source_block
+    cache.repo_field = rex.tui.field({})
+    cache.page, cache.rows, cache.index = "repositories", {}, 1
+    cache.loading = true
+    local host, err = rex.call("server.status", {})
+    if not host then
+      cache.message, cache.loading = err, false
+      return
+    end
+    cache.host_id, cache.instance_id = host.host_id, host.instance_id
+    local ready = backend(cache, "capabilities")
+    local search = cache.browse and "Search by name or path" or "Enter an absolute checkout path"
+    if ready then
+      local tools = not ready.git and "Git unavailable" or (not ready.worktrunk and "Existing worktrees only")
+      cache.readiness = (ready.host and ready.host ~= "" and ready.host .. "  ·  " or "") .. (tools or search)
+    else
+      cache.readiness = search
+    end
+    if not (cache.current and show_worktrees(cache, { path = cache.current })) then
+      cache.current = nil
+      show_repositories(cache, false)
+    end
+    cache.loading = false
+  end,
+  draw = draw,
+  methods = {
+    host_picker = {
+      description = "Read or cancel the launcher host selection.",
+      args = { cancel = "boolean?", message = "string?" },
+      run = function(ctx, args)
+        local cache = ctx.cache
+        if cache.page ~= "hosts" then return {} end
+        if args.cancel then
+          leave_hosts(cache)
+          return {}
+        end
+        cache.message = args.message
+        local choice = cache.rows[cache.index]
+        if not choice then return {} end
+        return { active = true, current = choice.current, name = choice.name, local_server = choice.local_server }
+      end,
+    },
+  },
+  key = function(ctx, ev)
+    local cache = ctx.cache
+    if cache.loading then return true end
+    cache.message = nil
+    keys(cache, ev)
+    return true
+  end,
+})

@@ -1,0 +1,123 @@
+local block
+local path = "/projects/repo"
+local unavailable, selection, creation
+local rex_mock = {
+  block_type = function(spec) block = spec end,
+  call = function(method, request)
+    if method == "server.status" then return { host_id = "local", instance_id = "fixture" } end
+    assert(method == "client.action" and request.action == "worktrees_menu")
+    local operation = request.args.operation
+    if operation == "capabilities" then return { result = { git = true, worktrunk = true } } end
+    if operation == "block_repositories" then return { result = { { label = "repo", path = path } } } end
+    if operation == "block_branches" then
+      return {
+        result = {
+          refs = { { ref = "refs/remotes/origin/release", kind = "remote" }, { ref = "refs/heads/main" } },
+          remotes = { { name = "origin" } },
+        },
+      }
+    end
+    if operation == "block_plan" then return { result = { path = "/worktrees/fix", name = "fix" } } end
+    if operation == "block_launch" then
+      creation = request.args.input
+      return { result = { warning = "Checkout available at /worktrees/fix." } }
+    end
+    if operation == "programs" then
+      return {
+        result = {
+          { key = "shell", name = "Shell", installed = true },
+          { key = "codex", name = "Codex", installed = true },
+          { key = "pi", name = "Pi", installed = false },
+        },
+      }
+    end
+    assert(operation == "block_worktrees")
+    if unavailable then return nil, "Checkout is unavailable." end
+    selection = request.args.input
+    return {
+      result = {
+        project = "repo",
+        host = "fixture",
+        ref = "refs/heads/main",
+        checkouts = { { path = path, branch = "main", status = "Clean", panes = { {}, {} } } },
+      },
+    }
+  end,
+  tui = {
+    style = function()
+      return function(text) return text end
+    end,
+    field = function()
+      return {
+        text = "",
+        key = function(self, event)
+          self.text = self.text .. event.key
+          return true
+        end,
+      }
+    end,
+  },
+  settings = { helper = "fixture" },
+  exec = function() return { ok = true, stdout = { 1 } } end,
+  json = { encode = function(input) return input end, decode = function(output) return output end },
+}
+local module = assert(loadfile("apps/rex/workspace_block.lua"))
+setfenv(module, setmetatable({ rex = rex_mock }, { __index = _G }))
+module()
+local ctx = { cache = {}, options = { browse = true } }
+local function keys(...)
+  for _, key in ipairs({ ... }) do
+    block.key(ctx, { key = key })
+  end
+end
+block.create(ctx)
+keys("enter", "enter")
+assert(ctx.cache.page == "branches" and selection.path == path and not selection.explicit)
+assert(ctx.cache.rows[1].label == "main" and ctx.cache.rows[1].detail == "Current branch")
+keys("r", "e", "l", "enter")
+assert(ctx.cache.page == "branch" and ctx.cache.base.label == "origin/release")
+keys("f", "i", "x", "esc", "enter", "enter")
+assert(ctx.cache.page == "programs" and #ctx.cache.rows == 2 and not creation)
+keys("down", "enter")
+assert(ctx.cache.page == "prompt" and not creation)
+keys("H", "i", "enter")
+assert(ctx.cache.page == "confirm" and not creation)
+keys("enter")
+assert(creation.name == "fix" and creation.ref == "refs/remotes/origin/release")
+assert(creation.execute == "codex" and creation.prompt == "Hi")
+assert(ctx.cache.page == "worktrees")
+assert(ctx.cache.message == "Checkout available at /worktrees/fix.")
+keys("enter")
+unavailable = true
+keys("esc")
+assert(ctx.cache.page == "repositories" and ctx.cache.message == "Checkout is unavailable.")
+
+unavailable = false
+keys("enter", "down", "down", "enter")
+assert(ctx.cache.page == "panes")
+unavailable = true
+keys("esc")
+assert(ctx.cache.page == "repositories" and ctx.cache.message == "Checkout is unavailable.")
+
+unavailable = false
+for char in path:gmatch(".") do
+  keys(char)
+end
+assert(#ctx.cache.rows == 1 and ctx.cache.rows[1].label == "Use entered path")
+keys("enter")
+assert(ctx.cache.page == "worktrees" and selection.path == path and selection.explicit)
+
+ctx = { cache = {}, options = { browse = true, current = path } }
+block.create(ctx)
+assert(ctx.cache.page == "worktrees" and selection.path == path and not selection.explicit)
+assert(ctx.cache.rows[ctx.cache.index].label == "New Worktree…")
+keys("esc")
+assert(ctx.cache.page == "repositories" and ctx.cache.rows[2].path == path)
+
+unavailable = true
+ctx = { cache = {}, options = { browse = true, current = path } }
+block.create(ctx)
+assert(ctx.cache.page == "repositories" and ctx.cache.message == "Checkout is unavailable.")
+assert(#ctx.cache.rows == 1 and ctx.cache.rows[1].label == "repo")
+
+print("Rex workspace block tests passed")

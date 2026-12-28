@@ -7,6 +7,7 @@ import { basename, isAbsolute, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
+import { withRexTestClient } from './rex-test-client.mjs';
 import { clearGitEnvironment } from './sample-cli.mjs';
 
 const execute = promisify(execFile);
@@ -34,6 +35,8 @@ const remoteConfig = join(root, 'remote-config', 'rex', 'init.lua');
 const remoteProjects = join(root, 'remote-projects');
 const remoteProject = join(remoteProjects, 'remote-demo');
 const remoteWorktrees = join(root, 'remote-worktrees');
+const remoteBranch = 'smoke/remote-launcher';
+const origin = join(root, basename(repository));
 const project = join(root, 'demo');
 const worktrees = join(root, 'worktrees');
 const helper = join(root, 'worktree-launcher');
@@ -45,12 +48,14 @@ env.XDG_CONFIG_HOME = join(root, 'config');
 env.XDG_CACHE_HOME = join(root, 'cache');
 env.XDG_DATA_HOME = join(root, 'data');
 env.XDG_STATE_HOME = join(root, 'xdg-state');
+env.XDG_RUNTIME_DIR = join(root, 'runtime');
 const run = async (command, args, timeout = 30000) =>
   (await execute(command, args, { cwd: root, env, timeout })).stdout;
 const rex = (...args) => run(binary, ['--autostart=false', '--server', endpoint, ...args]);
 const remoteRexCall = (...args) => run(binary, ['--autostart=false', '--server', remoteEndpoint, ...args]);
 const git = (folder, ...args) => run('git', ['-C', folder, ...args]);
 const servers = [];
+const unsupportedRex = Symbol('Verified unsupported Rex');
 async function startServer(config, endpoint, socket, state, serverEnv) {
   const server = spawn(
     binary,
@@ -108,6 +113,7 @@ async function waitForCheckout(call, opened) {
 try {
   await clearGitEnvironment(env);
   await mkdir(env.HOME);
+  await mkdir(env.XDG_RUNTIME_DIR, { mode: 0o700 });
   await mkdir(worktrees);
   await mkdir(remoteWorktrees);
   await mkdir(remoteProjects);
@@ -117,17 +123,41 @@ try {
     env.PATH = `${bin}:${env.PATH}`;
   }
   await run(join(repository, 'scripts/build-cli.sh'), ['--output', helper], 60000);
-  await run('git', ['clone', '--quiet', '--no-hardlinks', repository, project]);
-  await run('git', ['clone', '--quiet', '--no-hardlinks', repository, remoteProject]);
+  await run('git', ['init', '--quiet', '-b', 'main', origin]);
+  const commitFixture = (message) =>
+    git(
+      origin,
+      '-c',
+      'user.name=Rex Smoke',
+      '-c',
+      'user.email=rex-smoke@example.invalid',
+      '-c',
+      'commit.gpgsign=false',
+      '-c',
+      'core.hooksPath=/dev/null',
+      'commit',
+      '--quiet',
+      '--allow-empty',
+      '-m',
+      message,
+    );
+  await commitFixture('Smoke fixture');
+  await run('git', ['clone', '--quiet', '--no-hardlinks', origin, project]);
+  await run('git', ['clone', '--quiet', '--no-hardlinks', origin, remoteProject]);
   const base = (await git(project, 'symbolic-ref', 'HEAD')).trim();
+  await git(origin, 'switch', '--quiet', '-c', 'release');
+  await commitFixture('Release base for worktree creation');
   const module = join(root, 'worktree_launcher.lua');
   await copyFile(join(repository, 'apps/rex/worktree_launcher.lua'), module);
-  await writeFile(
-    config,
-    `rex.host{label="remote", endpoint=${JSON.stringify(remoteEndpoint)}}\ndofile(${JSON.stringify(module)}){helper=${JSON.stringify(helper)}, worktree_root=${JSON.stringify(worktrees)}}\n`,
-  );
+  const configureLocal = (options) =>
+    writeFile(
+      config,
+      `rex.host{label="remote", endpoint=${JSON.stringify(remoteEndpoint)}}\ndofile(${JSON.stringify(module)})(rex.json.decode(${JSON.stringify(JSON.stringify({ helper, worktree_root: worktrees, ...options }))}))\n`,
+    );
+  await copyFile(join(repository, 'apps/rex/workspace_block.lua'), join(root, 'workspace_block.lua'));
+  await configureLocal({ workspace_module: 'workspace_block', project_root: root, rex: binary, endpoint });
   await mkdir(join(root, 'remote-config', 'rex'), { recursive: true });
-  await writeFile(remoteConfig, '-- disposable headless server\n');
+  await writeFile(remoteConfig, '-- disposable Rex server\n');
   const remoteEnv = {
     ...env,
     HOME: join(root, 'remote-home'),
@@ -135,14 +165,44 @@ try {
     XDG_CACHE_HOME: join(root, 'remote-cache'),
     XDG_STATE_HOME: join(root, 'remote-xdg-state'),
     XDG_DATA_HOME: join(root, 'remote-data'),
+    XDG_RUNTIME_DIR: join(root, 'remote-runtime'),
   };
   remoteEnv.ZDOTDIR = remoteEnv.HOME;
   await mkdir(remoteEnv.HOME);
+  await mkdir(remoteEnv.XDG_RUNTIME_DIR, { mode: 0o700 });
   // Model a real worktree creation that exceeds Rex's ten-second relay limit.
   const remoteBin = join(root, 'remote-bin');
   const realWt = (await run('sh', ['-c', 'command -v wt'])).trim();
   await mkdir(remoteBin);
-  await writeFile(join(remoteBin, 'wt'), `#!/bin/sh\nsleep 11\nexec ${JSON.stringify(realWt)} "$@"\n`, { mode: 0o700 });
+  await writeFile(
+    join(remoteBin, 'wt'),
+    `#!/bin/sh\nfor arg in "$@"; do\n  if [ "$arg" = '${remoteBranch}' ]; then sleep 11; break; fi\ndone\nexec ${JSON.stringify(realWt)} "$@"\n`,
+    { mode: 0o700 },
+  );
+  await writeFile(join(remoteBin, 'fzf'), '#!/bin/sh\nexit 99\n', { mode: 0o700 });
+  const agentSource = join(root, 'smoke-agent.go');
+  // A shell script would hide the original argv[0] supplied by Rex.
+  await writeFile(
+    agentSource,
+    `package main
+
+import (
+    "os"
+    "path/filepath"
+    "strings"
+    "time"
+)
+
+func main() {
+    args := append([]string{filepath.Base(os.Args[0])}, os.Args[1:]...)
+    if err := os.WriteFile(".smoke-agent-args", []byte(strings.Join(args, "\\n")+"\\n"), 0600); err != nil {
+        panic(err)
+    }
+    time.Sleep(30 * time.Second)
+}
+`,
+  );
+  await run('go', ['build', '-o', join(remoteBin, 'codex'), agentSource], 60000);
   remoteEnv.PATH = `${remoteBin}:${env.PATH}`;
   await startServer(remoteConfig, remoteEndpoint, remoteSocket, join(root, 'remote-state'), remoteEnv);
   // Pin the installer to the disposable remote server, not the live Rex socket.
@@ -157,23 +217,48 @@ try {
   );
   const remoteConfigCheck = await execute(remoteRex, ['config', 'check', '--json'], { env: remoteEnv, cwd: root });
   assert.equal(JSON.parse(remoteConfigCheck.stdout).path, remoteConfig);
-  const { stdout: registered } = await execute(
-    helper,
-    ['register', 'rex-server', '--project-root', remoteProjects, '--worktree-root', remoteWorktrees],
-    {
+  const remoteServer = JSON.parse(await remoteRexCall('whoami', '--json'));
+  const register = () =>
+    execute(helper, ['register', 'rex', '--project-root', remoteProjects, '--worktree-root', remoteWorktrees], {
       env: { ...remoteEnv, PATH: `${installerBin}:${remoteEnv.PATH}` },
       cwd: root,
       timeout: 30000,
-    },
-  );
+    });
+  if (remoteServer.api_revision < 65) {
+    const prior = await readFile(remoteConfig, 'utf8');
+    await assert.rejects(register(), /requires Rex Server 1\.1 or later/);
+    assert.equal(await readFile(remoteConfig, 'utf8'), prior);
+    await assert.rejects(access(join(root, 'remote-config', 'rex', 'worktree-launcher')), { code: 'ENOENT' });
+    await assert.rejects(
+      run(helper, [
+        'new',
+        'smoke/unsupported',
+        '--target',
+        `rex:${remoteEndpoint}`,
+        '--checkout',
+        remoteProject,
+        '--dry-run',
+      ]),
+      /requires Rex Server 1\.1 or later/,
+    );
+    console.log('Rex rejected registration and CLI use below the block API requirement without changing the config.');
+    throw unsupportedRex;
+  }
+  const { stdout: registered } = await register();
   assert.match(registered, /Git: available/);
   assert.match(registered, /Worktrunk \(wt\): available/);
   // The worker must use the installed binary path. It must still work without the installer's `PATH`.
   const registration = await readFile(remoteConfig, 'utf8');
   assert.ok(registration.includes(remoteRex));
-  assert.match(registration, /"headless":true/);
+  assert.doesNotMatch(registration, /"headless":/);
   assert.doesNotMatch(registration, /"panel_app":|"panel":/);
-  await execute(helper, ['register', 'rex-server'], {
+  const oldRegistration = registration.replace(
+    '-- Settings: {',
+    '-- Settings: {"workspace_block":false,"headless":false,"panel":"/old/panel","panel_app":"/old/app",',
+  );
+  assert.notEqual(oldRegistration, registration);
+  await writeFile(remoteConfig, oldRegistration);
+  await execute(helper, ['register', 'rex'], {
     env: { ...remoteEnv, PATH: `${installerBin}:${remoteEnv.PATH}` },
     cwd: root,
     timeout: 30000,
@@ -187,24 +272,17 @@ try {
       .map(({ name }) => name)
       .filter((name) => name.startsWith('worktrees_'))
       .sort(),
-    [
-      'worktrees_backend',
-      'worktrees_create',
-      'worktrees_launch',
-      'worktrees_launch_panel',
-      'worktrees_new_tab',
-      'worktrees_open',
-    ],
+    ['worktrees_menu'],
   );
 
-  // Exercise the same backend method sent by rex.server(label).call in the palette.
+  // Exercise the backend on the remote Rex server.
   const remote = async (operation, input, identity = {}) =>
     JSON.parse(
       await remoteRexCall(
         'api',
         'call',
         'client.action',
-        JSON.stringify({ action: 'worktrees_backend', args: { operation, input, ...identity } }),
+        JSON.stringify({ action: 'worktrees_menu', args: { operation, input, ...identity } }),
       ),
     ).result;
   const capabilities = await remote('capabilities');
@@ -212,7 +290,6 @@ try {
   assert.equal(capabilities.browse, true);
   assert.equal(capabilities.git, true);
   assert.equal(capabilities.worktrunk, true);
-  assert.equal(capabilities.async_launch, true);
   assert.ok(Array.isArray(capabilities.agents));
   assert.equal(capabilities.instance_id, JSON.parse(await remoteRexCall('whoami', '--json')).instance_id);
   const identity = { host_id: capabilities.host_id, instance_id: capabilities.instance_id };
@@ -224,7 +301,6 @@ try {
   assert.ok(
     (await remote('fetch', { project: projects[0], remote: 'origin' }, identity)).some((ref) => ref.ref === base),
   );
-  const remoteBranch = 'smoke/remote-launcher';
   const plan = await remote('plan', { project: projects[0], action: 'new', ref: base, name: remoteBranch }, identity);
   assert.equal(plan.path.startsWith(`${remoteWorktrees}/`), true);
   await assert.rejects(access(plan.path), { code: 'ENOENT' });
@@ -316,9 +392,535 @@ try {
   assert.equal(targeted.session_id, created.session_id);
   assert.equal((await git(targeted.path, 'symbolic-ref', 'HEAD')).trim(), 'refs/heads/smoke/target-session');
   assert.notEqual(targeted.window_id, reopened.window_id);
+
+  {
+    assert.match(registered, /Registered Worktree Launcher for Rex\./);
+    const palette = JSON.parse(await remoteRexCall('actions', '--json')).actions;
+    assert.deepEqual(
+      palette.map(({ name }) => name).filter((name) => name.startsWith('worktrees_')),
+      ['worktrees_menu'],
+    );
+    assert.match(registration, /if rex\.plugin then\n\s+dofile\(/);
+    const withoutPlugin = join(root, 'config-without-plugins.lua');
+    await writeFile(
+      withoutPlugin,
+      `local api = rex\nlocal rex = setmetatable({}, { __index = function(_, key)\n  if key ~= "plugin" then return api[key] end\nend })\n${registration}`,
+    );
+    const checked = JSON.parse(await remoteRexCall('config', 'check', withoutPlugin, '--json'));
+    assert.ok(checked.actions.every(({ name }) => !name.startsWith('worktrees_')));
+    assert.ok(checked.plugins.every(({ name }) => name !== 'worktree-launcher'));
+    const modernPreview = await launch(
+      'new',
+      'smoke/modern-cli',
+      remoteEndpoint,
+      '--checkout',
+      remoteProject,
+      '--dry-run',
+    );
+    assert.equal(modernPreview.worktree_action, 'create');
+    assert.equal(modernPreview.path, join(remoteWorktrees, projects[0].basename, 'smoke-modern-cli'));
+    const flavor = 'com.jeremyhiggs.worktrees.launcher';
+    const deadline = Date.now() + 10000;
+    for (;;) {
+      const types = JSON.parse(await remoteRexCall('block', 'types', '--json'));
+      if (types.creators.some((creator) => creator.flavors.some((choice) => choice.flavor === flavor))) break;
+      if (Date.now() >= deadline) throw new Error('The workspace block did not become available.');
+      await delay(100);
+    }
+    await waitForCheckout(remoteRexCall, remoteReopened);
+    await waitForCheckout(remoteRexCall, remoteTab);
+    await writeFile(join(remoteOpened.path, 'smoke-dirty.txt'), 'dirty\n');
+    const source = JSON.parse(await remoteRexCall('new', 'source', '--cwd', remoteOpened.path, '--json'));
+    const sessions = async () => JSON.parse(await remoteRexCall('ls', '--json')).sessions;
+    await withRexTestClient(remoteSocket, async (call, nextSelection) => {
+      await call('session.bootstrap', { event_scope: 'session', attach_session_ids: [source.session_id] });
+      const keymap = await call('client.keymap', {
+        actions: [
+          { name: 'session.select', args: { session_id: 'string', window_id: 'string?' } },
+          { name: 'client.mode.enter', args: { name: 'string' } },
+          { name: 'client.mode.exit', args: {} },
+        ],
+      });
+      const openLauncher = (args) =>
+        withRexTestClient(
+          socket,
+          (callLocal) =>
+            callLocal('client.action', {
+              action: 'worktrees_menu',
+              args,
+              origin: 'palette',
+              session_id: source.session_id,
+              server: 'remote',
+              servers: [{ name: 'remote', id: 'remote' }],
+            }),
+          (event) => {
+            assert.equal(event.server, 'remote');
+            assert.equal(event.method, 'client.action');
+            return call(event.method, event.args);
+          },
+        );
+      async function waitFor(read, accepts, message) {
+        const deadline = Date.now() + 5000;
+        for (;;) {
+          const value = await read();
+          if (accepts(value)) return value;
+          if (Date.now() >= deadline) throw new Error(`${message}: ${JSON.stringify(value)}`);
+          await delay(100);
+        }
+      }
+      const capture = (id, text) =>
+        waitFor(
+          () => remoteRexCall('block', 'capture', '-b', id, '--trim'),
+          (screen) => screen.includes(text),
+          `Expected ${text} in the workspace block`,
+        );
+      const view = () => call('session.view', { session_id: source.session_id });
+      const shortcut = keymap.bindings.find(({ keys }) => keys[0] === 'ctrl+shift+g');
+      assert.equal(shortcut?.action, 'worktrees_menu');
+      assert.equal(shortcut.args, undefined);
+      const { result: overlay, client_actions: overlayActions } = await openLauncher();
+      const [overlayBlock] = overlay.block_ids;
+      assert.equal(overlay.window_id, source.initial_windows[0].window_id);
+      assert.equal(overlayActions?.length ?? 0, 0);
+      const overlayView = await view();
+      const [overlayWindow] = overlayView.windows;
+      assert.equal(overlayView.windows.length, 1);
+      assert.equal(overlayWindow.focused_block_id, overlayBlock);
+      assert.equal(overlayWindow.layers.find((layer) => layer.layer_id === overlay.layer_id)?.kind, 'floating');
+      await remoteRexCall('block', 'call', '-b', overlayBlock, 'resize', '{"columns":170,"rows":24}');
+      await remoteRexCall('block', 'send-key', '-b', overlayBlock, 'up');
+      await capture(overlayBlock, '› New Worktree…');
+      await remoteRexCall('block', 'send-key', '-b', overlayBlock, '--action=press', 'esc');
+      await capture(overlayBlock, 'Esc Close');
+      const styled = await remoteRexCall('block', 'capture', '-b', overlayBlock, '--format', 'vt', '--trim');
+      assert.ok(styled.split('\x1b[').some((span) => /^[\d;:]*1mFind a repository/.test(span)));
+      assert.match(styled, /48[;:]2[;:]/);
+      await remoteRexCall('block', 'send-key', '-b', overlayBlock, '--action=press', 'esc');
+      await waitFor(
+        view,
+        (current) =>
+          current.windows.every((window) => window.layers.every((layer) => layer.layer_id !== overlay.layer_id)),
+        'Expected Escape to close the workspace overlay',
+      );
+
+      const [sourceBlock] = source.initial_windows[0].block_ids;
+      const sourceWindow = overlay.window_id;
+      const {
+        block_ids: [otherBlock],
+      } = JSON.parse(await remoteRexCall('split', '-b', sourceBlock, '--cwd', root, '--focus=false', '--json'));
+      const ownerView = () => remoteRexCall('session', 'inspect', source.session_id, '--json').then(JSON.parse);
+      async function assertMobileSelection(event, window, block) {
+        assert.equal(event.action, 'session.select');
+        assert.equal(event.session_id, source.session_id);
+        assert.equal(event.block_id, block);
+        assert.deepEqual(event.args, { session_id: source.session_id, window_id: window });
+        const state = await ownerView();
+        assert.equal(state.active_window_id, window);
+        assert.equal(state.windows.find(({ window_id }) => window_id === window)?.focused_block_id, block);
+      }
+      for (const test of ['direct', 'relay', 'refused']) {
+        const relayed = test !== 'direct';
+        const refused = test === 'refused';
+        let selection;
+        const select = async (event) => {
+          assert.equal(selection, undefined);
+          selection = event;
+          await assertMobileSelection(event, event.args.window_id, event.block_id);
+          return refused ? { error: { code: 'refused', message: 'Remote Control is off' } } : { result: {} };
+        };
+        await withRexTestClient(
+          remoteSocket,
+          async (callMobile, nextReturn) => {
+            await callMobile('session.attach', { session_id: source.session_id });
+            const mobileKeymap = {
+              actions: [{ name: 'session.select', args: { session_id: 'string', window_id: 'string?' } }],
+            };
+            await callMobile('client.keymap', mobileKeymap);
+            const action = {
+              action: 'worktrees_menu',
+              origin: 'palette',
+              session_id: source.session_id,
+              block_id: sourceBlock,
+            };
+            const { result: mobile, client_actions: mobileActions } = relayed
+              ? await withRexTestClient(
+                  socket,
+                  async (callOrigin) => {
+                    await callOrigin('client.keymap', mobileKeymap);
+                    return callOrigin('client.action', {
+                      ...action,
+                      server: 'remote',
+                      servers: [{ name: 'remote', id: 'remote' }],
+                    });
+                  },
+                  (event) => {
+                    assert.equal(event.server, 'remote');
+                    assert.equal(event.method, 'client.action');
+                    return callMobile(event.method, event.args);
+                  },
+                  'ios',
+                  select,
+                )
+              : await callMobile('client.action', action);
+            assert.equal(mobile.layer_id, undefined);
+            const [mobileBlock] = mobile.block_ids;
+            assert.notEqual(mobile.window_id, sourceWindow);
+            await assertMobileSelection(selection, mobile.window_id, mobileBlock);
+            assert.deepEqual(
+              mobileActions,
+              refused
+                ? [{ action: 'session.select', args: { session_id: source.session_id, window_id: mobile.window_id } }]
+                : [],
+            );
+            await remoteRexCall('block', 'call', '-b', mobileBlock, 'resize', '{"columns":56,"rows":26}');
+            await remoteRexCall('block', 'send-key', '-b', mobileBlock, 'up');
+            await capture(mobileBlock, '› New Worktree…');
+            await remoteRexCall('block', 'send-key', '-b', mobileBlock, '--action=press', 'esc');
+            await capture(mobileBlock, 'Find a repository');
+            await remoteRexCall('focus', '-s', source.session_id, otherBlock);
+            await remoteRexCall('focus', '-s', source.session_id, mobileBlock);
+            await Promise.all([
+              remoteRexCall('block', 'send-key', '-b', mobileBlock, '--action=press', 'esc'),
+              nextReturn().then(async (event) => {
+                await assertMobileSelection(event, sourceWindow, sourceBlock);
+                await callMobile('client.reply', { call_id: event.call_id, result: {} });
+              }),
+            ]);
+            await waitFor(
+              view,
+              ({ windows }) => windows.length === 1 && windows[0].window_id === sourceWindow,
+              'Expected Escape to close only the iOS launcher tab',
+            );
+          },
+          undefined,
+          'ios',
+          relayed ? undefined : select,
+        );
+      }
+      await remoteRexCall('block', 'close', otherBlock, '-s', source.session_id);
+
+      const { result, client_actions } = await openLauncher({ overlay: false });
+      const [block] = result.block_ids;
+      assert.deepEqual(client_actions, [
+        { action: 'session.select', args: { session_id: source.session_id, window_id: result.window_id } },
+      ]);
+      const placement = JSON.parse(await remoteRexCall('block', 'inspect', block, '--json'));
+      assert.equal(placement.block.flavor, flavor);
+      await remoteRexCall('block', 'call', '-b', block, 'resize', '{"columns":170,"rows":24}');
+      const send = (...keys) => remoteRexCall('block', 'send-key', '-b', block, ...keys);
+      const screenWith = (text) => capture(block, text);
+      function selectAfter(trigger, reply = { result: {} }) {
+        return Promise.all([
+          nextSelection().then(async ({ call_id, args }) => {
+            await call('client.reply', { call_id, ...reply });
+            return args;
+          }),
+          trigger(),
+        ]);
+      }
+      const label = projects[0].label;
+      await send('up');
+      await screenWith('› New Worktree…');
+      await send('--action=press', 'esc');
+      await send('r', 'm', 't', 'd', 'm');
+      await screenWith('› remote-demo');
+      await send('enter');
+      assert.ok((await screenWith(`${remoteBranch}   Uncommitted changes`)).startsWith(`${label}  ·  `));
+      const beforeResume = (await sessions()).map(({ session_id }) => session_id);
+      await send('down', 'down', 'down', 'enter');
+      await screenWith(`Choose pane for ${remoteBranch}`);
+      const expectedTab = { session_id: remoteOpened.session_id, window_id: remoteOpened.window_id };
+      const [resumedTab] = await selectAfter(() => send('enter'));
+      assert.deepEqual(resumedTab, expectedTab);
+      const [detachedTab, detachedResume] = await selectAfter(() =>
+        withRexTestClient(remoteSocket, (call) =>
+          call('client.action', {
+            action: 'worktrees_menu',
+            args: {
+              operation: 'block_resume',
+              input: {
+                path: remoteProject,
+                checkout: remoteOpened.path,
+                pane: { session_id: remoteOpened.session_id, block_id: remoteOpened.block_id },
+                launcher_id: block,
+              },
+              ...identity,
+            },
+          }),
+        ),
+      );
+      assert.deepEqual(detachedTab, expectedTab);
+      assert.equal(detachedResume.result.block_id, remoteOpened.block_id);
+      assert.deepEqual(
+        (await sessions()).map(({ session_id }) => session_id),
+        beforeResume,
+      );
+
+      const blockBranch = 'smoke/block-created';
+      await send('esc', 'enter');
+      const bases = await screenWith('Choose a base branch');
+      assert.ok(bases.includes('› main   Current branch'));
+      assert.doesNotMatch(bases, /Uncommitted changes/);
+      await send(...'release');
+      await screenWith('› origin/release');
+      await send('enter');
+      await screenWith('New worktree from origin/release');
+      await send(...blockBranch);
+      await send('enter');
+      await screenWith('Choose what to launch');
+      const programs = (await remote('programs', {}, identity)).filter(({ installed }) => installed);
+      const codexIndex = programs.findIndex(({ key }) => key === 'codex');
+      assert.ok(codexIndex > 0);
+      await send(...Array(codexIndex).fill('down'));
+      await screenWith('› Codex');
+      await send('enter');
+      await screenWith('Initial prompt (optional)');
+      const prompt = 'review fixture';
+      await send(...Array.from(prompt, (char) => (char === ' ' ? 'space' : char)));
+      await send('enter');
+      await screenWith(`Create worktree for ${blockBranch}`);
+      await screenWith(join(remoteWorktrees, projects[0].basename, 'smoke-block-created'));
+      assert.equal(await git(remoteProject, 'branch', '--list', blockBranch), '');
+      const [createdTab] = await selectAfter(() => send('enter'), {
+        error: { code: 'conflict', message: 'Smoke test declined tab selection.' },
+      });
+      assert.equal(
+        (await sessions()).find((s) => s.session_id === createdTab.session_id)?.label,
+        `${label} · ${blockBranch}`,
+      );
+      assert.ok(
+        (await git(remoteProject, 'worktree', 'list', '--porcelain')).includes(`branch refs/heads/${blockBranch}\n`),
+      );
+      assert.equal(await git(remoteProject, 'rev-parse', blockBranch), await git(origin, 'rev-parse', 'release'));
+      assert.notEqual(
+        await git(remoteProject, 'rev-parse', blockBranch),
+        await git(remoteProject, 'rev-parse', 'main'),
+      );
+      const launchedArgs = join(remoteWorktrees, projects[0].basename, 'smoke-block-created', '.smoke-agent-args');
+      await waitFor(
+        () => readFile(launchedArgs, 'utf8').catch(() => ''),
+        (contents) => contents === `codex\n--no-daemon\n--\n${prompt}\n`,
+        'Expected Rex to preserve the agent executable name and prompt argument',
+      );
+      const refreshed = await screenWith('Rex could not select its tab.');
+      assert.ok(refreshed.includes('Choose a worktree') && refreshed.includes(blockBranch), refreshed);
+
+      await send('esc', 'esc');
+      await screenWith('› Current checkout');
+      await send('enter');
+      await screenWith('Choose a worktree');
+      await send('down', 'down');
+      const beforeOpen = await git(remoteProject, 'worktree', 'list', '--porcelain');
+      await send('enter');
+      await screenWith('Choose what to launch');
+      await send('enter');
+      await screenWith('Open main');
+      const [existingTab] = await selectAfter(() => send('enter'));
+      const baseBranch = base.replace(/^refs\/heads\//, '');
+      assert.equal(
+        (await sessions()).find((s) => s.session_id === existingTab.session_id)?.label,
+        `${label} · ${baseBranch}`,
+      );
+      assert.equal(await git(remoteProject, 'worktree', 'list', '--porcelain'), beforeOpen);
+
+      // A ref published after discovery requires a fetch from the block.
+      await git(origin, 'branch', 'ready-to-open', 'release');
+      await send('down', 'enter');
+      const beforeFetch = await screenWith('Choose an existing branch');
+      assert.doesNotMatch(beforeFetch, /ready-to-open/);
+      await send('tab', ...'ready');
+      await screenWith('› origin/ready-to-open');
+      await send('enter', 'enter');
+      const previewExisting = await screenWith('Create worktree for ready-to-open');
+      const existingPath = join(remoteWorktrees, projects[0].basename, 'ready-to-open');
+      assert.ok(previewExisting.includes(existingPath));
+      await assert.rejects(access(existingPath), { code: 'ENOENT' });
+      await selectAfter(() => send('enter'));
+      assert.equal((await git(existingPath, 'symbolic-ref', '--short', 'HEAD')).trim(), 'ready-to-open');
+      assert.equal(await git(existingPath, 'rev-parse', 'HEAD'), await git(origin, 'rev-parse', 'release'));
+
+      for (let i = 0; i < 8; i++) {
+        if ((await screenWith('Choose a worktree')).includes(`› ${remoteBranch}`)) break;
+        await send('down');
+      }
+      await screenWith(`› ${remoteBranch}`);
+      await send('ctrl+n');
+      await screenWith('Choose what to launch');
+      await send('enter');
+      await screenWith(`Open ${remoteBranch}`);
+      const [freshTab] = await selectAfter(() => send('enter'));
+      assert.equal(freshTab.session_id, source.session_id);
+      assert.notEqual(freshTab.window_id, source.initial_windows[0].window_id);
+
+      await send('esc', 'esc', ...'/tmp/wlr-');
+      await screenWith('› Use entered path');
+      await screenWith('  remote-demo');
+
+      await withRexTestClient(
+        socket,
+        async (callLocal, nextLocalSelection) => {
+          const connected = [{ name: 'remote', id: 'remote' }];
+          const context = {
+            origin: 'key',
+            server: 'remote',
+            session_id: source.session_id,
+            block_id: block,
+            servers: connected,
+          };
+          const modeAfter = async (trigger, client, next, action) => {
+            const [, request] = await Promise.all([
+              trigger(),
+              next(action).then(async (event) => {
+                await client('client.reply', { call_id: event.call_id, result: {} });
+                return event;
+              }),
+            ]);
+            return request;
+          };
+          const enterMode = async (keys, client, next) =>
+            (await modeAfter(() => keys('ctrl+h'), client, next, 'client.mode.enter')).args.name;
+          const mode = await enterMode(send, call, nextSelection);
+          await screenWith('› remote   Current host');
+          const keymap = await callLocal('client.keymap', {
+            actions: [
+              { name: 'session.select', args: { session_id: 'string', window_id: 'string?' } },
+              { name: 'client.mode.enter', args: { name: 'string' } },
+              { name: 'client.mode.exit', args: {} },
+            ],
+          });
+          const modeKey = (key, context) => {
+            const binding = keymap.bindings.find((item) => item.mode === mode && item.keys[0] === key);
+            assert.ok(binding);
+            return callLocal('client.action', { ...context, action: binding.action, args: binding.args });
+          };
+          const canceled = await modeKey('esc', context);
+          assert.deepEqual(canceled.client_actions, [{ action: 'client.mode.exit' }]);
+          await screenWith('Find a repository');
+
+          await enterMode(send, call, nextSelection);
+          await modeAfter(() => send('--action=press', 'esc'), call, nextSelection, 'client.mode.exit');
+          await screenWith('Find a repository');
+
+          assert.equal(await enterMode(send, call, nextSelection), mode);
+          await send('up');
+          await screenWith('› This device');
+          const switched = await modeKey('enter', context);
+          const destination = switched.result;
+          assert.deepEqual(switched.client_actions, [
+            { action: 'client.mode.exit' },
+            {
+              action: 'session.select',
+              args: { session_id: destination.session_id, window_id: destination.window_id },
+            },
+          ]);
+          await waitFor(
+            view,
+            ({ windows }) => windows.every(({ window_id }) => window_id !== result.window_id),
+            'Expected the old launcher tab to close after switching',
+          );
+          const [localBlock] = destination.block_ids;
+          await rex('block', 'call', '-b', localBlock, 'resize', '{"columns":130,"rows":24}');
+          const sendLocal = (...keys) => rex('block', 'send-key', '-b', localBlock, ...keys);
+          const localScreen = (expected) =>
+            waitFor(
+              () => rex('block', 'capture', '-b', localBlock, '--trim'),
+              (text) => text.includes(expected),
+              `Expected ${expected} on the selected host`,
+            );
+          await sendLocal('d', 'e', 'm', 'o');
+          await localScreen('› demo');
+          await sendLocal('enter');
+          await localScreen('Choose a worktree');
+          await sendLocal('enter', 'enter');
+          await localScreen('Branch name');
+          await sendLocal(...'smoke/selected-host', 'enter', 'enter');
+          const localPath = join(worktrees, basename(repository), 'smoke-selected-host');
+          await localScreen(localPath);
+          const [selection] = await Promise.all([
+            nextLocalSelection().then(async ({ call_id, args }) => {
+              await callLocal('client.reply', { call_id, result: {} });
+              return args;
+            }),
+            sendLocal('--action=press', 'enter'),
+          ]);
+          assert.notEqual(selection.session_id, destination.session_id);
+          assert.equal((await git(localPath, 'symbolic-ref', '--short', 'HEAD')).trim(), 'smoke/selected-host');
+          assert.equal(await git(remoteProject, 'branch', '--list', 'smoke/selected-host'), '');
+          await waitFor(
+            () => rex('ls', '--json').then(JSON.parse),
+            ({ sessions }) => sessions.every(({ session_id }) => session_id !== destination.session_id),
+            'Expected the temporary host-switch session to close',
+          );
+
+          await callLocal('session.attach', { session_id: selection.session_id });
+          const worktreeSession = await callLocal('session.view', { session_id: selection.session_id });
+          const worktreeWindow = worktreeSession.windows.find(({ window_id }) => window_id === selection.window_id);
+          await waitForCheckout(rex, { ...selection, block_id: worktreeWindow.focused_block_id, path: localPath });
+          const { result: localLauncher } = await callLocal('client.action', {
+            action: 'worktrees_menu',
+            origin: 'palette',
+            session_id: selection.session_id,
+            servers: connected,
+          });
+          const [switchBack] = localLauncher.block_ids;
+          const localKeys = (...keys) => rex('block', 'send-key', '-b', switchBack, ...keys);
+          await rex('block', 'call', '-b', switchBack, 'resize', '{"columns":130,"rows":24}');
+          const captureBack = (text) =>
+            waitFor(
+              () => rex('block', 'capture', '-b', switchBack, '--trim'),
+              (screen) => screen.includes(text),
+              `Expected ${text} in the local launcher`,
+            );
+          await localKeys('up');
+          await captureBack('› New Worktree…');
+          await localKeys('--action=press', 'esc');
+          await captureBack('Change Host…');
+          assert.equal(await enterMode(localKeys, callLocal, nextLocalSelection), mode);
+          await captureBack('› This device   Current host');
+          await localKeys('down');
+          await captureBack('› remote');
+          const localContext = { origin: 'key', session_id: selection.session_id, block_id: switchBack };
+          const beforeSwitch = await sessions();
+          const unavailable = await modeKey('enter', { ...localContext, servers: [] });
+          assert.equal(unavailable.client_actions?.length ?? 0, 0);
+          await captureBack('That Rex host is no longer connected.');
+          assert.deepEqual(await sessions(), beforeSwitch);
+          const returned = await modeKey('enter', { ...localContext, servers: connected });
+          const remoteLauncher = returned.result;
+          assert.deepEqual(returned.client_actions, [
+            { action: 'client.mode.exit' },
+            {
+              action: 'session.select',
+              args: { session_id: remoteLauncher.session_id, window_id: remoteLauncher.window_id },
+            },
+          ]);
+          const [returnedBlock] = remoteLauncher.block_ids;
+          await remoteRexCall('block', 'call', '-b', returnedBlock, 'resize', '{"columns":130,"rows":24}');
+          await remoteRexCall('block', 'send-key', '-b', returnedBlock, 'up');
+          await capture(returnedBlock, 'remote-demo');
+          await remoteRexCall('block', 'send-key', '-b', returnedBlock, '--action=press', 'esc');
+          await waitFor(
+            sessions,
+            (current) => current.every(({ session_id }) => session_id !== remoteLauncher.session_id),
+            'Expected Escape to close the temporary remote session',
+          );
+        },
+        (event) => {
+          assert.equal(event.server, 'remote');
+          return call(event.method, event.args);
+        },
+      );
+    });
+    console.log(
+      'Rex block passed: desktop overlay, selected iOS tab, current repo by default, fuzzy search, same-host resume, selected base branch creation, unlinked checkouts, and connected host switching.',
+    );
+  }
+
   console.log(
-    'Rex smoke passed: local CLI preview and creation, session reuse, explicit session target, and headless remote installation, discovery, identity check, creation and new tab.',
+    'Rex smoke passed: local CLI preview and creation, session reuse, explicit session target, and remote registration, discovery, identity check, creation and new tab.',
   );
+} catch (error) {
+  if (error !== unsupportedRex) throw error;
 } finally {
   for (const server of servers.reverse()) {
     if (!server.pid || server.exitCode !== null || server.signalCode !== null) continue;

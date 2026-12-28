@@ -5,7 +5,7 @@ locked = true
 lockfile_platforms = ["linux-x64", "linux-arm64", "macos-x64", "macos-arm64"]
 
 [tools]
-# Tested source-build and desktop-installer versions. `mise install` installs
+# Tested source-build versions. `mise install` installs
 # these plus the development tools below. mise does not support >= ranges.
 go = "1.27.5"
 node = "24.22.2"
@@ -35,16 +35,12 @@ gitleaks = "8.30.1"
 "go:golang.org/x/vuln/cmd/govulncheck" = "1.9.0"
 
 [tasks.build]
-description = "Build the portable CLI and the Rex panel for this host"
-run = ["mise run build:cli", "mise run build:rex"]
+description = "Build the portable CLI for this host"
+run = "mise run build:cli"
 
 [tasks."build:cli"]
 description = "Build the CLI with both integrations and the shared worktree package"
 run = "./scripts/build-cli.sh"
-
-[tasks."build:rex"]
-description = "Build the Rex desktop panel in dist/libexec"
-run = "node apps/rex/build.mjs"
 
 [tasks."install:cli"]
 description = "Install the standalone Worktree Launcher CLI"
@@ -54,24 +50,20 @@ run = "./scripts/install-cli.sh"
 description = "Build the local CLI and register the Herdr mod"
 run = ["mise run build:cli", "dist/worktree-launcher register herdr"]
 
-[tasks."register:rex-server"]
-description = "Build the local CLI and register the Rex native palette only"
-run = ["mise run build:cli", "dist/worktree-launcher register rex-server"]
-
 [tasks."register:rex"]
-description = "Build the local CLI and panel and register Rex desktop"
-run = ["mise run build", "dist/worktree-launcher register rex"]
+description = "Build the local CLI and register the Rex block and CLI actions"
+run = ["mise run build:cli", "dist/worktree-launcher register rex"]
 
 [tasks.test]
 description = "Run all Go, JavaScript and Lua tests"
 run = "./scripts/test.sh"
 
 [tasks."benchmark:discovery"]
-description = "Measure cold project discovery, cache hits, and refresh in a sample Git tree"
+description = "Measure project discovery, cache hits, fuzzy search, and worktree checks in a sample Git tree"
 run = "node scripts/benchmark-discovery.mjs"
 
 [tasks."test:lua"]
-description = "Run Rex Lua palette tests"
+description = "Run Rex Lua tests"
 run = "./scripts/test-lua.sh"
 
 [tasks."test:app"]
@@ -87,7 +79,7 @@ description = "Check formatting across the workspace"
 run = "./scripts/format.sh --check"
 
 [tasks."audit:deps"]
-description = "Check Go dependencies, including the Fyne build on Linux"
+description = "Check Go dependencies"
 run = "./scripts/audit-deps.sh"
 
 [tasks.audit]
@@ -104,7 +96,7 @@ run = [
 ]
 
 [tasks.package]
-description = "Build the platform CLI and Rex panel release archive and checksum"
+description = "Build the platform CLI release archive and checksum"
 run = "./scripts/package.sh"
 
 [tasks."test:package"]
@@ -141,26 +133,18 @@ run = ["go mod tidy", "mise run lint:check"]
 
 [tasks."lint:check"]
 description = "Check formatting, lint, and syntax across the workspace"
-run = ["./scripts/lint.sh", """
-if [ "$(uname -s)" = Darwin ]; then
-  mise run typecheck:swift
-fi
-"""]
+run = "./scripts/lint.sh"
 
 [tasks."lint:smells"]
 description = "Report Go complexity and code duplication without failing on metrics"
 run = [
   "golangci-lint run --enable gocyclo --issues-exit-code 0",
-  "jscpd --format go,javascript,lua,bash,swift --reporters console --fail-on-empty apps packages scripts",
+  "jscpd --format go,javascript,lua,bash --reporters console --fail-on-empty apps packages scripts",
 ]
 
 [tasks."lint:prose"]
 description = "Check documentation and source comments for concise, clear writing"
 run = "node scripts/lint-prose.mjs"
-
-[tasks."typecheck:swift"]
-description = "Type-check the macOS Rex panel and screenshot fixture"
-run = "node apps/rex/macos/build-panel.mjs"
 
 [tasks."smoke:rex"]
 description = "Check worktree creation and reopening on an isolated Rex server"
@@ -178,10 +162,6 @@ run = "node scripts/capture-screenshots.mjs --output .artifacts/screenshots/herd
 description = "Refresh the Herdr screenshots used in the documentation"
 run = "node scripts/capture-screenshots.mjs"
 
-[tasks."screenshots:rex"]
-description = "Capture the macOS Rex launcher panel with sample checkouts"
-run = "node scripts/capture-rex-screenshots.mjs"
-
 [tasks."screenshots:storyboard"]
 description = "Build a labelled feature storyboard from the verified documentation screenshots"
 run = "mise -E capture exec -- node scripts/build-storyboard.mjs"
@@ -195,5 +175,5 @@ description = "Capture the Worktree Launcher command in a disposable Herdr windo
 run = "mise -E capture exec -- node scripts/capture-screenshots.mjs --palette"
 
 [tasks."screenshots:palette:rex"]
-description = "Capture Worktree Launcher commands or local-only checkout and branch pickers in disposable Rex"
+description = "Capture the Worktree Launcher command in disposable Rex"
 run = "mise -E capture exec -- node scripts/capture-rex-palette.mjs"

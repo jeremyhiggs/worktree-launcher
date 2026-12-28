@@ -26,6 +26,9 @@ var help = registrationHelp + "\n" + launchHelp
 //go:embed skill.md
 var skill string
 
+//go:embed third-party-notices.txt
+var thirdPartyNotices string
+
 const targetExamples = "herdr:SESSION, herdr:/path/to/core.sock, or rex:unix:///path/to/rex.sock"
 
 func run(args []string) (any, bool, error) {
@@ -38,11 +41,9 @@ func run(args []string) (any, bool, error) {
 		case "herdr":
 			return nil, false, herdr.Register(args[2:])
 		case "rex":
-			return nil, false, rex.Register(args[2:], true)
-		case "rex-server":
-			return nil, false, rex.Register(args[2:], false)
+			return nil, false, rex.Register(args[2:])
 		default:
-			return nil, false, errors.New("Choose herdr, rex, or rex-server. Run worktree-launcher register --help.")
+			return nil, false, errors.New("Choose herdr or rex. Run worktree-launcher register --help.")
 		}
 	}
 	values := map[string]string{}
@@ -53,7 +54,7 @@ func run(args []string) (any, bool, error) {
 		if strings.HasPrefix(arg, "--") {
 			key, value, has := strings.Cut(strings.TrimPrefix(arg, "--"), "=")
 			switch key {
-			case "help", "skill", "version", "json", "attach", "dry-run":
+			case "help", "skill", "version", "licenses", "json", "attach", "dry-run":
 				if has {
 					return nil, false, fmt.Errorf("Option --%s takes no value", key)
 				}
@@ -88,6 +89,10 @@ func run(args []string) (any, bool, error) {
 	}
 	if flags["version"] {
 		fmt.Printf("worktree-launcher %s\n", launcher.Version())
+		return nil, false, nil
+	}
+	if flags["licenses"] {
+		fmt.Print(thirdPartyNotices)
 		return nil, false, nil
 	}
 	if len(positionals) > 0 && positionals[0] == "rex-api" {

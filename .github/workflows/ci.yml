@@ -30,11 +30,11 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Install shell, Lua, and Rex panel prerequisites
+      - name: Install shell and Lua prerequisites
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install --yes zsh build-essential pkg-config libreadline-dev libgl1-mesa-dev xorg-dev libwayland-dev libxkbcommon-dev
+          sudo apt-get install --yes zsh build-essential pkg-config libreadline-dev
       - uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b # v5
         with:
           version: "2026.12.5"
@@ -102,11 +102,6 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - name: Install Rex panel build prerequisites
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes build-essential pkg-config libgl1-mesa-dev xorg-dev libwayland-dev libxkbcommon-dev
       - uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b # v5
         with:
           version: "2026.12.5"

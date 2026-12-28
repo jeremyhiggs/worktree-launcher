@@ -27,6 +27,7 @@ Options
     --skill           Show agent instructions.
     --help            Show help without checking tools.
     --version         Show the version.
+    --licenses        Show third-party license notices.
 
 Run on the checkout host. You need Git and Worktrunk (wt). Herdr needs
 a live core and hc. Rex needs a live server, rex CLI and registered actions.
