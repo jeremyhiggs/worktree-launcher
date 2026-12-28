@@ -9,9 +9,6 @@ const destination = resolve(values.output ?? join(root, '.artifacts/screenshots/
 const screenshots = join(root, 'docs/screenshots');
 const scenes = [
   ['rex/rex-command-palette.png', 'Open Worktree Launcher from the Rex palette'],
-  ['rex/local-only-checkout.png', 'Reuse the daily project cache or refresh on demand'],
-  ['rex/local-only-base-branch.png', 'Choose local main without a remote — go back with Back'],
-  ['rex/rex-launcher.png', 'Refresh projects from the Rex desktop panel'],
   ['herdr/new-branch.png', 'Herdr uses the same daily project cache'],
 ];
 const args = ['-hide_banner', '-loglevel', 'error', '-nostdin', '-y'];
