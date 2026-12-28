@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -42,6 +43,21 @@ func TestGitEnvironmentMatchesGitLocalVariables(t *testing.T) {
 	}
 	if got := withoutGitContext(env); !slices.Equal(got, keep) {
 		t.Fatalf("repository-local Git variables must be removed without changing other settings: %q", got)
+	}
+}
+
+func TestWorktrunkMiseEnvironment(t *testing.T) {
+	bin := t.TempDir()
+	t.Setenv("PATH", bin)
+	t.Setenv("MISE_SHIMS_UNTRUSTED_CONFIG", "error")
+	t.Setenv("MISE_AUTO_INSTALL", "1")
+	shim := "#!/bin/sh\nprintf '%s %s' \"$MISE_SHIMS_UNTRUSTED_CONFIG\" \"$MISE_AUTO_INSTALL\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "wt"), []byte(shim), 0755); err != nil {
+		t.Fatal(err)
+	}
+	out, err := commandTimeout(time.Second, bin, "wt")
+	if err != nil || string(out) != "skip 0" {
+		t.Fatalf("Worktrunk should skip untrusted mise config with auto-install disabled: %q, %v", out, err)
 	}
 }
 

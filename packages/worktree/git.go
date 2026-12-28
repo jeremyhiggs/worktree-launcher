@@ -62,6 +62,10 @@ func commandTimeout(timeout time.Duration, cwd, program string, args ...string) 
 	if program == "git" || program == "wt" {
 		cmd.Env = withoutGitContext(cmd.Environ())
 	}
+	if program == "wt" {
+		// A mise shim can use the installed global tool in an untrusted checkout.
+		cmd.Env = append(cmd.Env, "MISE_SHIMS_UNTRUSTED_CONFIG=skip", "MISE_AUTO_INSTALL=0")
+	}
 	cmd.WaitDelay = 5 * time.Second
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
@@ -147,4 +151,45 @@ func worktrees(path string) ([]worktree, error) {
 		}
 	}
 	return rows, nil
+}
+
+type CheckoutStatus struct {
+	Path   string `json:"path"`
+	Branch string `json:"branch"`
+	Status string `json:"status"`
+}
+
+// CheckoutStatuses reports the available Git worktrees in the current repository.
+func CheckoutStatuses(path string) ([]CheckoutStatus, error) {
+	source, err := Identify(path)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := worktrees(source.Top)
+	if err != nil {
+		return nil, err
+	}
+	checkouts := []CheckoutStatus{}
+	for _, row := range rows {
+		if row.Bare || row.Prunable {
+			continue
+		}
+		id, err := Identify(row.Path)
+		if err != nil || id.ID != source.ID {
+			continue
+		}
+		branch := strings.TrimPrefix(row.Branch, "refs/heads/")
+		if branch == "" {
+			branch = "Detached HEAD"
+		}
+		status := "Clean"
+		changes, err := Git(id.Top, "-c", "core.fsmonitor=false", "status", "--porcelain=v1", "--untracked-files=normal")
+		if err != nil {
+			status = "Status unavailable"
+		} else if changes != "" {
+			status = "Dirty"
+		}
+		checkouts = append(checkouts, CheckoutStatus{Path: id.Top, Branch: branch, Status: status})
+	}
+	return checkouts, nil
 }
