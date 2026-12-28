@@ -4,6 +4,9 @@ Create or reopen Git worktrees in **Herdr** or **Rex**, locally or on a connecte
 
 ## Install
 
+> [!IMPORTANT]
+> The Rex integration requires **Rex Server 1.1 or later** with API revision 65 or later and block plugin support on each Rex host. Check the connected server with `rex --autostart=false whoami --json`.
+
 Install the CLI on each checkout host (macOS or Linux, ARM64 or AMD64). Set it up from your home directory to avoid project mise overrides:
 
 ```sh
@@ -38,7 +41,7 @@ Open **Worktree Launcher: Launch Panel…** to select a machine and checkout. Re
 
 ## Rex
 
-Worktree Launcher for Rex requires Rex Server 1.1 or later with API revision 65 or later. Choose **Worktree Launcher…** in Rex to search repos and resume worktrees. See the [Rex guide](docs/rex-worktree-launcher.md).
+Choose **Worktree Launcher…** in Rex to search repos and resume worktrees. See the [Rex guide](docs/rex-worktree-launcher.md).
 
 ## Terminal CLI
 
