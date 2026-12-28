@@ -10,7 +10,8 @@ import { pathToFileURL } from 'node:url';
 const execute = promisify(execFile);
 const repository = resolve(import.meta.dirname, '../../..');
 const launcher = join(repository, 'scripts/test-app.mjs');
-const goCache = (await execute('go', ['env', 'GOCACHE'])).stdout.trim();
+// Resolve Go caches before replacing HOME so read-only modules stay outside the fixture.
+const goCaches = JSON.parse((await execute('go', ['env', '-json', 'GOCACHE', 'GOMODCACHE'])).stdout);
 async function fixture(t) {
   const root = await mkdtemp(join(tmpdir(), 'worktree-launcher-'));
   const bin = join(root, 'bin'),
@@ -44,7 +45,7 @@ else if (args[0]==='ls') console.log(JSON.stringify({spaces:[],terminals:[]}));
   const env = {
     ...process.env,
     HOME: userHome,
-    GOCACHE: goCache,
+    ...goCaches,
     XDG_CONFIG_HOME: join(root, 'user-config'),
     HC_SOCKET: join(root, 'live.sock'),
     PATH: `${bin}:${process.env.PATH}`,
