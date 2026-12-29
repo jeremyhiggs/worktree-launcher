@@ -38,6 +38,8 @@ const workspaceRequirement = "Worktree Launcher requires Rex Server 1.1 or later
 var rexVersionPattern = regexp.MustCompile(`^v?([0-9]+)\.([0-9]+)(\.[0-9]+)?([-+][0-9A-Za-z.+-]+)?$`)
 
 const launcherAction = "worktrees_menu"
+const launcherPlugin = "worktree-launcher"
+const workspaceFlavor = "com.jeremyhiggs.worktrees.launcher"
 
 var launcherActions = []string{
 	launcherAction, "worktrees_launch_panel", "worktrees_create",
@@ -51,6 +53,14 @@ type rexConfig struct {
 	Actions     []struct{ Name string }
 	Diagnostics []struct{ Action string }
 	Plugins     []rexPlugin
+}
+
+type rexBlockCreators struct {
+	Creators []struct {
+		Plugin       string
+		Availability *json.RawMessage
+		Flavors      []struct{ Flavor string }
+	}
 }
 
 type rexServer struct {
@@ -223,7 +233,7 @@ func Register(args []string) error {
 		return errors.New(workspaceRequirement)
 	}
 	if slices.ContainsFunc(current.Plugins, func(plugin rexPlugin) bool {
-		return plugin.Name == "worktree-launcher" && !strings.HasPrefix(plugin.Module, "worktree-launcher.")
+		return plugin.Name == launcherPlugin && !strings.HasPrefix(plugin.Module, launcherPlugin+".")
 	}) {
 		return errors.New("A Rex plugin already uses the name worktree-launcher. Resolve the conflict before registering.")
 	}
@@ -287,8 +297,8 @@ func Register(args []string) error {
 		return err
 	}
 	blockPlugin := rexPlugin{
-		Name:   "worktree-launcher",
-		Module: "worktree-launcher." + filepath.Base(filepath.Dir(module)) + ".workspace_block",
+		Name:   launcherPlugin,
+		Module: launcherPlugin + "." + filepath.Base(filepath.Dir(module)) + ".workspace_block",
 	}
 	options["workspace_module"] = blockPlugin.Module
 	settingsJSON, err := json.Marshal(settings)
@@ -309,7 +319,20 @@ func Register(args []string) error {
 		if err := call(&cfg, "actions", "--json"); err != nil {
 			return err
 		}
-		return verifyRegistered(cfg)
+		if err := verifyRegistered(cfg); err != nil {
+			return err
+		}
+		var creators rexBlockCreators
+		if err := call(&creators, "api", "call", "block_creator.list"); err != nil {
+			return err
+		}
+		workspace := struct{ Flavor string }{Flavor: workspaceFlavor}
+		for _, creator := range creators.Creators {
+			if creator.Plugin == launcherPlugin && creator.Availability == nil && slices.Contains(creator.Flavors, workspace) {
+				return nil
+			}
+		}
+		return errors.New("Rex did not make the Worktree Launcher block available after reloading its config.")
 	}
 	if original.Exists && bytes.Equal(original.Bytes, contents) {
 		if err := reload(); err != nil {

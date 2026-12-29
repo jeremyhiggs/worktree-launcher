@@ -8,7 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { withRexTestClient } from './rex-test-client.mjs';
-import { clearGitEnvironment } from './sample-cli.mjs';
+import { clearGitEnvironment, goCacheEnvironment } from './sample-cli.mjs';
 
 const execute = promisify(execFile);
 const repository = fileURLToPath(new URL('..', import.meta.url));
@@ -111,6 +111,7 @@ async function waitForCheckout(call, opened) {
   }
 }
 try {
+  Object.assign(env, await goCacheEnvironment());
   await clearGitEnvironment(env);
   await mkdir(env.HOME);
   await mkdir(env.XDG_RUNTIME_DIR, { mode: 0o700 });
@@ -194,6 +195,9 @@ import (
 )
 
 func main() {
+    if os.Getenv("MISE_SHIMS_UNTRUSTED_CONFIG") != "skip" || os.Getenv("MISE_AUTO_INSTALL") != "0" {
+        panic("missing mise launch policy")
+    }
     args := append([]string{filepath.Base(os.Args[0])}, os.Args[1:]...)
     if err := os.WriteFile(".smoke-agent-args", []byte(strings.Join(args, "\\n")+"\\n"), 0600); err != nil {
         panic(err)
@@ -730,7 +734,10 @@ func main() {
       assert.doesNotMatch(beforeFetch, /ready-to-open/);
       await send('tab', ...'ready');
       await screenWith('› origin/ready-to-open');
-      await send('enter', 'enter');
+      await send('enter');
+      await screenWith('Choose what to launch');
+      await screenWith('refs/remotes/origin/ready-to-open');
+      await send('enter');
       const previewExisting = await screenWith('Create worktree for ready-to-open');
       const existingPath = join(remoteWorktrees, projects[0].basename, 'ready-to-open');
       assert.ok(previewExisting.includes(existingPath));

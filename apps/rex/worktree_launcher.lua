@@ -283,8 +283,12 @@ return function(config)
     if session_id and require_new_session then return nil, "A Rex pane already exists. Refresh the worktree list." end
     local options = { cwd = plan.path }
     if #spec.argv > 0 then
-      -- Direct commands need their original name, including tools launched via mise shims.
-      options.shell, options.login, options.command = "none", false, spec.argv
+      -- Use installed tools when mise skips an untrusted config.
+      local command = { "/usr/bin/env", "MISE_SHIMS_UNTRUSTED_CONFIG=skip", "MISE_AUTO_INSTALL=0" }
+      for _, arg in ipairs(spec.argv) do
+        command[#command + 1] = arg
+      end
+      options.shell, options.login, options.command = "none", false, command
     end
     local window = {
       window_label = spec.program == "shell" and "Shell" or spec.program,
@@ -671,6 +675,7 @@ return function(config)
     if parameters.host_id ~= server.host_id or parameters.instance_id ~= server.instance_id then
       error("The selected Rex host changed. Reopen Worktree Launcher.", 0)
     end
+    if operation == "terminal_directory" then return { path = current_directory(ctx, server.host_id) } end
     if operation:sub(1, 6) == "block_" then return block_request(server, operation, input) end
     if operation == "finish" then return checked(finish_request(ctx, server.host_id, input)) end
     if operation == "start_launch" or operation == "launch_status" then
@@ -925,25 +930,26 @@ return function(config)
   end
 
   local function new_tab(ctx, args)
-    local host, query, remote
+    local host, query, remote, cwd
     if ctx.server then
       remote = checked(rex.server(ctx.server))
-      local function relay(operation, input, identity)
+      local function relay(operation, input, identity, target)
         local reply, err = call_launcher(remote.call, {
           operation = operation,
           input = input,
           host_id = identity and identity.host_id,
           instance_id = identity and identity.instance_id,
-        })
+        }, target)
         return reply and reply.result, err
       end
       host = checked(relay("capabilities"))
       if host.protocol ~= 1 then error("Incompatible Worktree Launcher on " .. ctx.server .. ".", 0) end
       query = function(operation, input) return relay(operation, input, host) end
+      cwd = checked(relay("terminal_directory", {}, host, ctx)).path
     else
       host, query = supported_server(), request
+      cwd = current_directory(ctx, host.host_id)
     end
-    local cwd = current_directory(ctx, host.host_id)
     if not cwd then
       error("Focus a running terminal on this Rex server and wait for its shell or agent to start.", 0)
     end

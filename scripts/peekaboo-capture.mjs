@@ -208,6 +208,13 @@ async function recordPalette({ app, root, output, name, capture, window }) {
   }
 }
 
+export function paletteEntriesVisible(observation, entries) {
+  const labels = (observation.ui_elements ?? [])
+    .filter((element) => element.role !== 'textField' && !element.is_value_settable)
+    .flatMap(({ label, title, description, value }) => [label, title, description, value]);
+  return entries.every((entry) => labels.some((label) => typeof label === 'string' && entry.test(label)));
+}
+
 export async function capturePalette({
   app,
   root,
@@ -241,10 +248,6 @@ export async function capturePalette({
   const capture = async (recording) => {
     const read = (...args) => peekabooWithSignal(recording?.signal, ...args);
     const screenshot = () => read('see', ...target, '--capture-engine', 'modern', '--retina', '--ocr', '--path', probe);
-    const paletteVisible = (observation) => {
-      const labels = JSON.stringify(observation.ui_elements ?? []);
-      return entries.every((entry) => entry.test(labels));
-    };
     await recording?.check();
     if (searchField && state.snapshot_id) {
       await read(
@@ -264,7 +267,11 @@ export async function capturePalette({
     }
     await recording?.check();
     const deadline = Date.now() + (searchField || canType ? 5000 : 60000);
-    for (let observation = await screenshot(); !paletteVisible(observation); observation = await screenshot()) {
+    for (
+      let observation = await screenshot();
+      !paletteEntriesVisible(observation, entries);
+      observation = await screenshot()
+    ) {
       if (Date.now() >= deadline) {
         await writeFile(join(root, 'palette-observation.json'), JSON.stringify(observation, null, 2));
         throw new Error('The capture does not show the Worktree Launcher command palette.');

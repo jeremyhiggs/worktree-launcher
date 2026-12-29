@@ -313,6 +313,8 @@ local function keys(cache, ev)
   elseif key == "ctrl+n" and cache.page == "worktrees" then
     local row = cache.rows[cache.index]
     if has_source_pane(cache, row) then show_programs(cache, { checkout = row.path, fresh_tab = true }) end
+  elseif cache.page == "confirm" then
+    return
   elseif cache.page == "branch" then
     cache.branch_field:key(ev)
   elseif cache.page == "prompt" then
@@ -342,8 +344,9 @@ local function draw(ctx, frame)
     line(frame, 2, "Branch name", muted)
     field = cache.branch_field
   elseif cache.page == "programs" then
+    local input = cache.launch.input
     line(frame, 1, "Choose what to launch", heading)
-    line(frame, 2, cache.launch.input.name or cache.launch.input.checkout, muted)
+    line(frame, 2, input.name or input.checkout or input.ref, muted)
   elseif cache.page == "prompt" then
     line(frame, 1, "Launch " .. cache.rows[cache.index].label, heading)
     line(frame, 2, "Initial prompt (optional)", muted)
@@ -392,6 +395,7 @@ local function draw(ctx, frame)
       local detail = item.detail
       if cache.page == "hosts" and item.current then detail = "Current host" end
       if cache.page == "panes" then
+        title = item.label and (item.label .. " [" .. item.block_id:sub(-8) .. "]") or item.block_id
         detail = (item.session_label or item.session_id) .. " · " .. (item.window_label or item.window_id)
         if item.minimized then detail = "Minimized · " .. detail end
       end
@@ -401,7 +405,7 @@ local function draw(ctx, frame)
     end
     local row = cache.rows[cache.index]
     if row then
-      local detail = row.path or row.window_label
+      local detail = cache.page == "panes" and row.block_id or row.path
       if detail then line(frame, frame.height - 2, detail, muted) end
     elseif cache.page == "repositories" then
       line(frame, 5, cache.loading and "Loading repositories…" or "No repositories match.", muted)

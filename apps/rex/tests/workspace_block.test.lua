@@ -12,7 +12,10 @@ local rex_mock = {
     if operation == "block_branches" then
       return {
         result = {
-          refs = { { ref = "refs/remotes/origin/release", kind = "remote" }, { ref = "refs/heads/main" } },
+          refs = {
+            { ref = "refs/remotes/origin/release", kind = "remote", reason = "" },
+            { ref = "refs/heads/main" },
+          },
           remotes = { { name = "origin" } },
         },
       }
@@ -39,7 +42,17 @@ local rex_mock = {
         project = "repo",
         host = "fixture",
         ref = "refs/heads/main",
-        checkouts = { { path = path, branch = "main", status = "Clean", panes = { {}, {} } } },
+        checkouts = {
+          {
+            path = path,
+            branch = "main",
+            status = "Clean",
+            panes = {
+              { label = "Shell", window_label = "Shell", session_label = "repo", block_id = "pane-first001" },
+              { label = "Shell", window_label = "Shell", session_label = "repo", block_id = "pane-other002" },
+            },
+          },
+        },
       },
     }
   end,
@@ -70,6 +83,11 @@ local function keys(...)
     block.key(ctx, { key = key })
   end
 end
+local function draw()
+  local rows = {}
+  block.draw(ctx, { height = 20, width = 90, print = function(_, _, row, text) rows[row] = text end })
+  return rows
+end
 block.create(ctx)
 keys("enter", "enter")
 assert(ctx.cache.page == "branches" and selection.path == path and not selection.explicit)
@@ -82,6 +100,9 @@ keys("down", "enter")
 assert(ctx.cache.page == "prompt" and not creation)
 keys("H", "i", "enter")
 assert(ctx.cache.page == "confirm" and not creation)
+keys("up", "esc")
+assert(ctx.cache.page == "prompt" and ctx.cache.rows[ctx.cache.index].key == "codex")
+keys("enter")
 keys("enter")
 assert(creation.name == "fix" and creation.ref == "refs/remotes/origin/release")
 assert(creation.execute == "codex" and creation.prompt == "Hi")
@@ -95,6 +116,9 @@ assert(ctx.cache.page == "repositories" and ctx.cache.message == "Checkout is un
 unavailable = false
 keys("enter", "down", "down", "enter")
 assert(ctx.cache.page == "panes")
+local panes = draw()
+assert(panes[5]:find("first001", 1, true) and panes[6]:find("other002", 1, true))
+assert(panes[18] == "pane-first001")
 unavailable = true
 keys("esc")
 assert(ctx.cache.page == "repositories" and ctx.cache.message == "Checkout is unavailable.")
@@ -111,6 +135,10 @@ ctx = { cache = {}, options = { browse = true, current = path } }
 block.create(ctx)
 assert(ctx.cache.page == "worktrees" and selection.path == path and not selection.explicit)
 assert(ctx.cache.rows[ctx.cache.index].label == "New Worktree…")
+keys("down", "enter", "enter")
+assert(ctx.cache.page == "programs")
+assert(draw()[2] == "refs/remotes/origin/release")
+keys("esc", "esc")
 keys("esc")
 assert(ctx.cache.page == "repositories" and ctx.cache.rows[2].path == path)
 

@@ -6,7 +6,12 @@ local ctx =
   { client_id = "client", origin = "palette", server = "devbox", session_id = "remote-session", block_id = "pane" }
 local capabilities = { protocol = 1, host_id = "remote-id", instance_id = "instance" }
 local fail, status_calls = nil, 0
-local exec_handler = function(argv)
+local on_target = false
+local exec_handler = function(argv, options)
+  if on_target then
+    assert(argv[2] == "rex-api" and options.stdin.operation == "codex_cwd" and options.stdin.pid == 123)
+    return { ok = true, stdout = { cwd = project.path } }
+  end
   assert(argv[1] == "/bin/sleep")
   return { ok = true, stdout = "" }
 end
@@ -23,6 +28,17 @@ local mock_rex = {
         if args.operation == "capabilities" then return { result = capabilities } end
         assert(args.host_id == "remote-id" and args.instance_id == "instance")
         if fail then return nil, fail end
+        if args.operation == "terminal_directory" then
+          assert(input.session_id == ctx.session_id and input.block_id == ctx.block_id)
+          on_target = true
+          local result = actions.worktrees_menu({
+            origin = "api",
+            session_id = input.session_id,
+            block_id = input.block_id,
+          }, args)
+          on_target = false
+          return { result = result }
+        end
         if args.operation == "selection" then
           assert(args.input.path == project.path and args.input.explicit)
           return { result = { project = project, ref = ref.ref, checkout = project.path } }
@@ -41,6 +57,7 @@ local mock_rex = {
   end,
   call = function(method, input)
     if method == "server.status" then
+      if on_target then return { host_id = "remote-id", instance_id = "instance", api_revision = 69 } end
       assert(not ctx.server)
       return { host_id = "local-id", instance_id = "local-instance", api_revision = 69 }
     end
@@ -49,13 +66,13 @@ local mock_rex = {
         client = { info = { kind = "app", platform = "linux" }, principal = { kind = "peer", transport = "unix" } },
       }
     end
-    assert(ctx.server == "devbox" and method == "com.superlogical.terminal.process")
+    assert(on_target and method == "com.superlogical.terminal.process")
     assert(input.session_id == ctx.session_id and input.block_id == ctx.block_id)
-    return { foreground = { cwd = project.path } }
+    return { foreground = { name = "codex", pid = 123 } }
   end,
   session = {
     view = function()
-      assert(ctx.server == "devbox")
+      assert(on_target)
       return {
         windows = {
           {
@@ -92,7 +109,7 @@ end
 setup({})
 
 assert(run("new_tab", ctx, { execute = "shell" }) == opened)
-assert(requests[3].operation == "start_launch" and status_calls == 2 and #queued == 1)
+assert(requests[4].operation == "start_launch" and status_calls == 2 and #queued == 1)
 assert(queued[1].window_id == opened.window_id)
 
 fail, queued = "remote checkout unavailable", {}

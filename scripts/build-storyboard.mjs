@@ -8,7 +8,7 @@ const { values } = parseArgs({ options: { output: { type: 'string' } } });
 const destination = resolve(values.output ?? join(root, '.artifacts/screenshots/worktree-launcher-storyboard.mp4'));
 const screenshots = join(root, 'docs/screenshots');
 const scenes = [
-  ['rex/rex-command-palette.png', 'Open Worktree Launcher from the Rex palette'],
+  ['rex/workspace-resume.png', 'Resume a worktree from the Rex block'],
   ['herdr/new-branch.png', 'Herdr uses the same daily project cache'],
 ];
 const args = ['-hide_banner', '-loglevel', 'error', '-nostdin', '-y'];

@@ -55,7 +55,7 @@ Choose **Open Existing Branch…** to create a worktree for a branch that has no
 
 Choose **Shell** or an installed agent and review the destination path and host before launching. For an agent, you can also enter an initial prompt. To open another tab in the focused checkout, highlight it in the worktree list and press **Ctrl+N**.
 
-The launcher runs Worktrunk with automatic mise installs disabled. A current mise shim skips untrusted repo config and can use the global Worktrunk version. You can also put an installed Worktrunk binary on the launcher's PATH.
+The launcher runs Worktrunk and selected agents with automatic mise installs disabled. A current mise shim skips untrusted repo config and can use an installed global version. You can also put the installed binaries on the launcher's PATH.
 
 The launcher opens on the server that owns the focused session. Enable **Remote Control** in your Rex client to let the block switch sessions. From the repo list, choose **Change Host…** or press **Ctrl+H**. Pick a connected server or choose **This device** for the local server. Rex opens a temporary launcher there. Press Escape from its repo list to close it.
 
@@ -82,7 +82,7 @@ Omit `checkout` inside a Git checkout. New branches default to its current branc
 
 - If creation succeeds but opening fails, use the block or `worktree-launcher open` on the preserved checkout.
 - If fetch times out, fetch from a terminal on that host and reopen the worktree block.
-- Slow remote launches return an operation ID. Query the receipt on the selected host. Get `host_id` and `instance_id` from `rex do worktrees_menu operation=capabilities --json`:
+- A timed-out `new_tab` action on a connected host can report an operation ID. If the error includes an ID, query the receipt on the selected host. Get `host_id` and `instance_id` from `rex do worktrees_menu operation=capabilities --json`:
 
 ```sh
 rex do worktrees_menu --json --args '{"operation":"launch_status","input":{"operation_id":"OPERATION_ID"},"host_id":"HOST_ID","instance_id":"INSTANCE_ID"}'

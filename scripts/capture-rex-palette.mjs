@@ -7,7 +7,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs, promisify } from 'node:util';
 import { acquireCaptureDesktop, capturePalette, copyCaptureApp } from './peekaboo-capture.mjs';
-import { clearGitEnvironment } from './sample-cli.mjs';
+import { clearGitEnvironment, goCacheEnvironment } from './sample-cli.mjs';
 
 const { values } = parseArgs({
   options: {
@@ -57,7 +57,7 @@ try {
   const module = join(root, 'worktree_launcher.lua');
   const worktrees = join(root, 'worktrees');
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('REX_')));
-  Object.assign(env, {
+  Object.assign(env, await goCacheEnvironment(), {
     HOME: join(root, 'home'),
     CFFIXED_USER_HOME: join(root, 'home'),
     ZDOTDIR: join(root, 'home'),
@@ -208,7 +208,7 @@ try {
     record: values.record,
     canType,
     dialog: true,
-    entries: [/Worktree Launcher/i],
+    entries: [/^Worktree Launcher(?:…|\.{3})(?:\s+\(.*\))?$/i],
     open: () =>
       run(rex, ['--autostart=false', '--server', endpoint, '-C', client.client_id, 'do', 'client.palette.toggle']),
   });

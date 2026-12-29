@@ -98,6 +98,12 @@ if(args[0] === 'config' && args[1] === 'reload') {
   console.log('{}'); process.exit(0);
 }
 if(args[0] === 'api' && args[1] === 'call') {
+  if(args[2] === 'block_creator.list') {
+    const creators = process.env.WL_NO_CREATOR ? [] : [
+      {plugin:'worktree-launcher',flavors:[{flavor:'com.jeremyhiggs.worktrees.launcher'}]},
+    ];
+    console.log(JSON.stringify({creators})); process.exit(0);
+  }
   console.log(JSON.stringify({result:{protocol:1,git:!process.env.WL_NO_GIT,worktrunk:!process.env.WL_NO_WT}})); process.exit(0);
 }
 const path = args[0] === 'config' && args[1] === 'check' ? (args[2] || config) : config;
@@ -134,6 +140,11 @@ console.log(JSON.stringify({path:config,actions,diagnostics:[],plugins}));
   await run('rex');
   assert.equal(await readFile(config, 'utf8'), palette);
   await assert.rejects(run('rex', ['--project-root', home], { WL_FAIL_RELOAD: '1' }), /injected reload failure/);
+  assert.equal(await readFile(config, 'utf8'), palette);
+  await assert.rejects(
+    run('rex', ['--project-root', home], { WL_NO_CREATOR: '1' }),
+    /did not make the .* block available/,
+  );
   assert.equal(await readFile(config, 'utf8'), palette);
   await run('rex');
   assert.equal(await readFile(config, 'utf8'), palette);
