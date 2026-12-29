@@ -205,9 +205,24 @@ mise run screenshots
 
 ### Rex block demos
 
-Use a test Rex server with sample repos. Capture the worktree list, repo search, host picker, and branch review. To show a browser view of the running block, use `rex block capture -b BLOCK --format html --trim`. Label the recording with its viewport. Use a real Rex client to show native window or tab behavior.
+Use the `rex-block-capture` skill with a disposable Rex server and sample repos. Show the same changed workflow on the first three targets. Save a screenshot and a short recording for each target you cover.
 
-Review each image before you commit. Check the form, menu contents, sidebar, terminal, and visible paths. Screenshots show how the UI draws and integrates through code. They do not test physical keyboard routing.
+| Target           | Capture source                              | Flows to show                                                      |
+| ---------------- | ------------------------------------------- | ------------------------------------------------------------------ |
+| macOS desktop    | Native Rex.app window                       | Check the overlay, native window controls, and pane focus          |
+| Linux desktop    | Live Rex block in a 1280 × 800 browser view | Check the desktop overlay and keyboard navigation                  |
+| iPhone portrait  | iPhone or simulated 430 × 932 viewport      | Check the launcher tab, mobile layout, and exact focus restoration |
+| iPhone landscape | iPhone or simulated 932 × 430 viewport      | Repeat the mobile checks for changes to focus or layout            |
+
+For pane resume, confirm Rex brings forward the original pane without creating a duplicate. For branch launch, show how to open an existing branch or fetch and select a base. Show the new worktree and use an agent fixture that labels the prompt it receives.
+
+Use `rex block capture -b BLOCK --format html --trim` for the browser view. Resize the live block to match each viewport before driving the flow. Label browser renders and simulated mobile captures. Report missing targets, and verify native focus and keyboard behavior in a real client.
+
+For continuous macOS footage, use `screencapture` with the disposable Rex window in front. Limit recording to the window's bounds on a clean desktop with screen recording access. Use FFmpeg to trim the clip and crop blank space. If you use Peekaboo's sampled capture, preserve the frame timestamps and name the capture source.
+
+Play each exported clip and confirm that all steps are visible and the text is legible. Check that any hostnames and paths belong to the demo fixture. Report live capture as blocked if you can only save stills. Close each disposable session after capture.
+
+Use one PR disclosure per topic. Put the native and preview variants together under that disclosure. With `gh pr edit --body-file`, put `![](PATH/TO/VIDEO.mp4)` on its own line and pass the matching file with `--attach`. Check that GitHub renders each video as a player inside its disclosure. Use ordinary links in the README when it points to demo files.
 
 ## Source layout
 

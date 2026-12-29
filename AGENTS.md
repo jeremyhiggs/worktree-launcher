@@ -41,3 +41,5 @@ GitHub hosts releases, and mise handles binaries. The app only registers its own
 ## Screenshot and movie capture
 
 Use the user-level `screen-capture` skill for general Peekaboo capture tips. Run the launcher’s macOS capture tasks (`mise run screenshots:herdr` or `mise run screenshots:palette:rex` / `mise run screenshots:palette:herdr`). See [capture onboarding, arguments, and output paths](docs/development.md#capture-launcher-screenshots). The Herdr window capture briefly brings a throwaway window to the front.
+
+For Rex block UI changes, use the `rex-block-capture` skill and follow the [Rex capture matrix](docs/development.md#rex-block-demos). Show the same workflow at iPhone size, on a Linux desktop, and in native Rex.app on macOS. Check both mobile orientations when focus or layout changes. Embed PR videos under one disclosure per topic and report any capture you could not verify.
