@@ -50,9 +50,31 @@ You can pass `--output DIRECTORY` when you pack a build. A package holds only th
 
 If `lint:check` prints a diff for `go.mod` or `go.sum`, run `mise run lint` and review the changes.
 
-CI runs `mise run validate` on Ubuntu 24.04 and macOS 26 for pushes to `main`, pull requests, manual runs, and the daily schedule. Both runners check formatting, lint, secrets, dependencies, and tests, and build the CLI.
+CI runs `mise run validate` on Ubuntu 24.04 AMD64 and Intel macOS 26 for pushes to `main`, pull requests, manual runs, and the daily schedule. Both runners check formatting, lint, secrets, dependencies, and tests, and build the CLI.
 
-Outside scheduled runs, four native runners build and check the platform archives. They cover macOS and Linux on ARM64 and AMD64. Each job verifies that the unpacked CLI registers. Each job uploads its own artifacts and checksums.
+### Pre-merge verification
+
+Every PR waits for one approval before CI builds and tests its packages. The version can stay the same.
+
+1. Wait for routine validation and the release plan to pass. The release plan checks the changelog if the version increases.
+2. Open the latest **CI** run. Review the commit and any workflow changes. Choose **Review deployments**, select **pre-merge-verification**, and choose **Approve and deploy** to start native package verification.
+3. Four fresh runners build the archives with the mise action cache off. Each runner checks the checksum, unpacks the CLI and tests Herdr and Rex registration. Both Mac runners verify the ad hoc signature. CI then checks the complete archive set and its combined checksum manifest.
+4. Wait for `merge-readiness`. It requires success from routine validation, the release plan, approval, every package job, and archive-set verification. A new push cancels the previous PR run and requires fresh approval.
+
+| Native package runner | AMD64            | ARM64              |
+| --------------------- | ---------------- | ------------------ |
+| Linux                 | `ubuntu-24.04`   | `ubuntu-24.04-arm` |
+| macOS                 | `macos-26-intel` | `macos-26`         |
+
+Manual runs can test packages. Only the PR run reports `merge-readiness`. Scheduled runs skip packaging.
+
+#### Repository settings
+
+- Before pushing this workflow, configure the `pre-merge-verification` environment with a required maintainer reviewer. Allow the maintainer to review their own run, disable administrator bypass, and leave the environment free of secrets.
+- Require the GitHub Actions `merge-readiness` check on `main`. Use strict checks so PRs must be up to date. Preserve the existing PR rules and leave the bypass list empty.
+- Enable the required check only after the workflow can report it on every open PR targeting `main`. Check the current runs before changing branch rules.
+
+### Validation tools
 
 CI checks out full history and does not keep credentials. Keep inline CI scripts to five nonblank lines; use named Mise tasks for longer logic. Vale checks docs and comments in Go, Lua, JavaScript, YAML and TOML. Daily validation and dependency vulnerability audits start at 00:00 UTC. All workflow actions use full commit SHA pins. Lua, StyLua, Lua Language Server, Biome, shfmt, ShellCheck, actionlint, Gitleaks, and govulncheck have exact versions in `mise.toml`.
 
@@ -253,7 +275,7 @@ The installer distributes the mod's README with its code. Keep that guide self-c
 1. Maintain a single manually updated version in `package.json`, exposed through `worktree-launcher --version`, and a matching nonempty `## [VERSION] - YYYY-MM-DD` section in [CHANGELOG.md](../CHANGELOG.md).
 2. Run formatting, linting, tests, security/dependency audits and a native smoke test for affected integrations. Merge the version bump and notes to `main`.
 3. CI compares versions against the base of a push to `main` or a PR. The first version on an existing base can start a release. No release starts for a new Git branch with no base commit, a decrease or an unchanged version. [Changelog Reader](https://github.com/mindsers/changelog-reader-action) checks Keep a Changelog format and reads the matching notes. A version bump needs nonempty notes. For a patch bump, use only the Fixed or Security sections. Other PRs do not need a new version or notes. Fresh GitHub-hosted native runners build the standalone CLI with pinned mise tooling. They run on Linux and macOS for ARM64 and AMD64. Each runner checks the archive and runs the native CLI. It uploads the archive with its SHA256 sum. This project does not support Windows.
-4. CI downloads all four verified platform artifacts. The combined `SHA256SUMS` must match those four nonempty archives byte for byte. Only a version increase on a push to `main` permits publication. `mise run release:prepare` checks the archives and pushes the exact tag without force. Then [GH Release](https://github.com/softprops/action-gh-release) uploads the archives and checksum to a draft and publishes it. CI checks the tag, immutable release, asset names and signed release attestation with the pinned GitHub CLI. After a new release, it checks each asset against the files from CI. GitHub also supplies source ZIP and tar.gz downloads. Never attach local builds as official release assets.
+4. A version increase on a push to `main` starts fresh native packaging and verification of the merged commit. CI uses the archives from that run. The combined `SHA256SUMS` must match all four nonempty archives byte for byte. `mise run release:prepare` checks the archives and pushes the exact tag without force. Then [GH Release](https://github.com/softprops/action-gh-release) uploads the archives and checksum to a draft and publishes it. CI checks the tag, immutable release, asset names and signed release attestation with the pinned GitHub CLI. After a new release, it checks each asset against the files from CI. GitHub also supplies source ZIP and tar.gz downloads. Never attach local builds as official release assets.
 
 Go to **Settings → General → Releases** and turn on immutable releases. Turn on security and Dependabot alerts. Leave auto update PRs off. Checks for dependencies run each day at 00:00 UTC. If a publish fails, rerun the same version-bump workflow. It can resume a matching draft. It will never change a published release. If new code merges instead, bump the version again. See `mise run test:release` for the local safety tests.
 

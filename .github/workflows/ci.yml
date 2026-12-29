@@ -15,15 +15,15 @@ env:
   GOTOOLCHAIN: local
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   validate:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-26]
+        os: [ubuntu-24.04, macos-26-intel]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
@@ -80,9 +80,23 @@ jobs:
           RELEASE_NOTES: ${{ steps.changelog.outputs.changes }}
         run: mise run release:check-notes
 
+  approve-verification:
+    if: github.event_name == 'pull_request'
+    needs: [validate, release-plan]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: pre-merge-verification
+    permissions: {}
+    steps:
+      - run: echo "Native verification approved"
+
   package:
-    if: github.event_name != 'schedule'
-    needs: validate
+    needs: [validate, release-plan, approve-verification]
+    if: >-
+      ${{ !cancelled() && needs.validate.result == 'success' && needs.release-plan.result == 'success' &&
+      ((github.event_name == 'pull_request' && needs.approve-verification.result == 'success') ||
+       github.event_name == 'workflow_dispatch' ||
+       (github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.release-plan.outputs.release_tag != '')) }}
     strategy:
       fail-fast: false
       matrix:
@@ -125,8 +139,7 @@ jobs:
   verify-release:
     env:
       MISE_TASK_RUN_AUTO_INSTALL: "false"
-    if: github.event_name != 'schedule'
-    needs: [package, release-plan]
+    needs: package
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -144,6 +157,19 @@ jobs:
           path: dist/artifacts
       - name: Verify complete release artifact set
         run: mise run release:verify-artifacts
+
+  merge-readiness:
+    if: always() && github.event_name == 'pull_request'
+    needs:
+      [validate, release-plan, approve-verification, package, verify-release]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Require every verification job to succeed
+        env:
+          RESULTS: ${{ toJSON(needs.*.result) }}
+        run: jq -e 'length == 5 and all(. == "success")' <<< "$RESULTS"
 
   release:
     env:
