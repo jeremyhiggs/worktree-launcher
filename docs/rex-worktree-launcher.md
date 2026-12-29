@@ -35,9 +35,9 @@ To remove the integration, remove the managed Worktree Launcher block from `init
 
 ## Open the worktree block
 
-Choose **Worktree Launcher…** from the Rex command palette or press **Ctrl+Shift+G**. On desktop, the block opens over the current tab. On iOS, the launcher opens in its own tab. The launcher closes when you open or resume a workspace. Press Escape in the repo list to close it. On iOS, this returns you to your original pane.
+Choose **Worktree Launcher…** from the Rex command palette or press **Ctrl+Shift+G**. On desktop, the block opens over the current tab. On iOS, the launcher opens in its own tab. The overlay and the default iOS launcher tab close after you open or resume a workspace.
 
-The launcher starts in the focused repo and selects **New Worktree…**. Choose **Open Existing Branch…** or pick a worktree to resume it. Press Escape to choose another repo. The launcher opens the repo list if it can't find a checkout.
+The launcher starts in the focused repo and selects **New Worktree…**. Choose **Open Existing Branch…** or pick a worktree to resume it. The launcher opens the repo list if it can't find a checkout.
 
 To keep the launcher in its own tab, bind `worktrees_menu` with `{ overlay = false }`.
 
@@ -57,7 +57,14 @@ Choose **Shell** or an installed agent and review the destination path and host 
 
 The launcher runs Worktrunk and selected agents with automatic mise installs disabled. A current mise shim skips untrusted repo config and can use an installed global version. You can also put the installed binaries on the launcher's PATH.
 
-The launcher opens on the server that owns the focused session. Enable **Remote Control** in your Rex client to let the block switch sessions. From the repo list, choose **Change Host…** or press **Ctrl+H**. Pick a connected server or choose **This device** for the local server. Rex opens a temporary launcher there. Press Escape from its repo list to close it.
+The launcher opens on the server that owns the focused session. Enable **Remote Control** in your Rex client to let the block switch sessions. From the repo list, choose **Change Host…** or press **Ctrl+H**. Pick a connected server or choose **This device** for the local server. Rex opens a temporary launcher there.
+
+### Keyboard navigation
+
+- Press **Esc** to cancel the current step and go back. From the worktree list, it returns to the repo list.
+- In the repo list, **Esc** closes the overlay, the default iOS launcher tab, or a temporary host launcher. On iOS, dismissing the default launcher tab this way returns focus to the original pane when the client allows it. In a persistent launcher tab, **Esc** clears the search instead.
+- Use **Left** and **Right** to move the cursor in text fields. The footer shows the launcher keys available on the current screen.
+- To close a pane through Rex, find **Close Pane** in the command palette. The launcher leaves the client shortcut out of its footer because the block can't read the assigned key.
 
 ## Automate from a terminal
 
