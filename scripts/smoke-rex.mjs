@@ -166,13 +166,13 @@ try {
   await git(origin, 'switch', '--quiet', '-c', 'release');
   await commitFixture('Release base for worktree creation');
   const module = join(root, 'worktree_launcher.lua');
-  await copyFile(join(repository, 'apps/rex/lua/worktree_launcher/actions.lua'), module);
+  await copyFile(join(repository, 'apps/rex/rex/worktree_launcher/actions.lua'), module);
   const configureLocal = (options) =>
     writeFile(
       config,
       `rex.host{label="remote", endpoint=${JSON.stringify(remoteEndpoint)}}\ndofile(${JSON.stringify(module)})(rex.json.decode(${JSON.stringify(JSON.stringify({ helper, worktree_root: worktrees, ...options }))}))\n`,
     );
-  await copyFile(join(repository, 'apps/rex/lua/worktree_launcher/picker.lua'), join(root, 'workspace_block.lua'));
+  await copyFile(join(repository, 'apps/rex/rex/worktree_launcher/block.lua'), join(root, 'workspace_block.lua'));
   await configureLocal({ workspace_module: 'workspace_block', project_root: root, rex: binary, endpoint });
   await mkdir(join(root, 'remote-config', 'rex'), { recursive: true });
   await writeFile(remoteDotfile, '-- disposable Rex server\n');
@@ -382,7 +382,7 @@ printf '%s\\n' '${JSON.stringify({ version: '0.0.0', helper: mismatchedHelper, p
       const { plugins } = JSON.parse(check.stdout);
       assert.equal(
         plugins.find(({ name }) => name === 'worktree-launcher')?.module,
-        rexPath ? 'worktree_launcher.picker' : undefined,
+        rexPath ? 'worktree_launcher.block' : undefined,
       );
     }
     await assert.rejects(access(shellTrace), { code: 'ENOENT' });
@@ -399,7 +399,7 @@ printf '%s\\n' '${JSON.stringify({ version: '0.0.0', helper: mismatchedHelper, p
         '{"action":"worktrees_menu","args":{"operation":"registration"}}',
       ),
     );
-    assert.equal(loaded.result.module, 'worktree_launcher.picker');
+    assert.equal(loaded.result.module, 'worktree_launcher.block');
     console.log(
       'Amber passed: missing and mismatched helpers, restricted PATH, and migration without duplicate registration.',
     );

@@ -96,8 +96,8 @@ try {
   } else {
     await run('git', ['clone', '--quiet', '--no-local', '--depth=1', '--single-branch', repository, project]);
   }
-  await copyFile(join(repository, 'apps/rex/lua/worktree_launcher/actions.lua'), module);
-  await copyFile(join(repository, 'apps/rex/lua/worktree_launcher/picker.lua'), join(root, 'workspace_block.lua'));
+  await copyFile(join(repository, 'apps/rex/rex/worktree_launcher/actions.lua'), module);
+  await copyFile(join(repository, 'apps/rex/rex/worktree_launcher/block.lua'), join(root, 'workspace_block.lua'));
   await writeFile(
     config,
     `dofile(${JSON.stringify(module)}){helper=${JSON.stringify(helper)}, project_root=${JSON.stringify(root)}, worktree_root=${JSON.stringify(worktrees)}, workspace_module="workspace_block"}\n`,

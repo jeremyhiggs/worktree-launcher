@@ -20,7 +20,7 @@ local mock_rex = {
     end,
   },
 }
-local entry = assert(loadfile("apps/rex/lua/worktree_launcher/init.lua"))
+local entry = assert(loadfile("apps/rex/rex/worktree_launcher.lua"))
 setfenv(entry, setmetatable({ rex = mock_rex }, { __index = _G }))
 local setup = entry().setup
 local ctx = { dir = assert(os.getenv("PWD")) }
@@ -77,5 +77,5 @@ assert(#calls == 1 and calls[1][1] == "/selected/worktree-launcher" and calls[1]
 assert(config.helper == "/installed/worktree-launcher" and config.rex == "/selected/rex")
 assert(config.endpoint == "unix:///profile/rex.sock" and config.path == "/tools/bin")
 assert(config.project_root == "/projects" and config.worktree_root == "/worktrees")
-assert(config.workspace_module == "worktree_launcher.picker")
+assert(config.workspace_module == "worktree_launcher.block")
 print("Amber helper discovery, diagnostics, version checks, and configuration passed")

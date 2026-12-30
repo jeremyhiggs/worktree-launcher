@@ -118,6 +118,8 @@ Both tasks build the current CLI and use disposable Git checkouts. They verify w
 
 To exercise the Rex smoke test with Amber 0.2.5, set `WLR_AMBER_LUA` to the absolute path of that version's `amber.lua` and run `mise run smoke:rex`. The test first checks standalone registration, then switches the target server to Amber and runs the picker and host routing checks. It uses the current worktree as a local Amber plugin and needs no downloads.
 
+Amber loads `apps/rex/rex/worktree_launcher.lua`. The CLI embeds the shared actions and block from `apps/rex/rex/worktree_launcher/`.
+
 ## Open an isolated test app
 
 ```sh

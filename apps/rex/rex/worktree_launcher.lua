@@ -103,7 +103,7 @@ return {
       helper = info.helper,
       rex = info.rex,
       endpoint = local_socket(endpoint) and endpoint or nil,
-      workspace_module = "worktree_launcher.picker",
+      workspace_module = "worktree_launcher.block",
       project_root = opts.project_root,
       worktree_root = opts.worktree_root,
       path = opts.path,

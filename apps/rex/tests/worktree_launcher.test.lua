@@ -97,7 +97,7 @@ local mock_rex = {
     end,
   },
 }
-local chunk = assert(loadfile("apps/rex/lua/worktree_launcher/actions.lua"))
+local chunk = assert(loadfile("apps/rex/rex/worktree_launcher/actions.lua"))
 setfenv(chunk, setmetatable({ rex = mock_rex, os = setmetatable({}, { __index = os }) }, { __index = _G }))
 local function setup(config)
   config.workspace_module = "fixture.workspace_block"

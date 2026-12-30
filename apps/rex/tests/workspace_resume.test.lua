@@ -142,7 +142,7 @@ local mock_rex = {
   json = { encode = function(value) return value end, decode = function(value) return value end },
 }
 
-local module = assert(loadfile("apps/rex/lua/worktree_launcher/actions.lua"))
+local module = assert(loadfile("apps/rex/rex/worktree_launcher/actions.lua"))
 setfenv(module, setmetatable({ rex = mock_rex }, { __index = _G }))
 local ctx = { client_id = "client", origin = "palette", session_id = "source_session", block_id = "source" }
 module()({ workspace_module = "fixture.workspace_block" })
