@@ -18,6 +18,27 @@ mise x -- worktree-launcher register rex
 
 If Rex lacks the plugin API when it loads the config, it skips the Worktree Launcher registration.
 
+Rex loads Worktree Launcher's actions and picker from two versioned Lua files next to its configuration entry. The CLI embeds both files. A standard installation of 0.5.0 looks like this:
+
+```text
+~/.config/rex/
+├── init.lua
+├── worktree_launcher_0_5_0.lua
+└── worktree_launcher_picker_0_5_0.lua
+```
+
+Registration adds these lines to `init.lua`:
+
+```lua
+-- BEGIN Worktree Launcher for Rex
+if rex.plugin then
+  require("worktree_launcher_0_5_0").setup()
+end
+-- END Worktree Launcher for Rex
+```
+
+The actions module stores the binary paths and launcher settings. Change those settings with the registration flags. Files outside the managed section stay in place. If `init.lua` is a symlink, registration updates its target and keeps the Lua modules next to the symlink, where Rex looks for them.
+
 ### Configuration
 
 Update older scripts to use `register rex`. For help with remote setup, run `worktree-launcher --skill`.
@@ -30,8 +51,17 @@ You can add these options to registration:
 | `--worktree-root DIR` | Existing absolute destination root; defaults to `~/.rex/worktrees`.                                         |
 | `--path DIRECTORIES`  | Override the captured shell PATH for Git, Worktrunk and agents.                                             |
 | `--rex FILE`          | Use a specific local Rex CLI.                                                                               |
+| `--config FILE`       | Install into an alternate configuration and skip reload.                                                    |
 
-Run `register` again after you upgrade. Saved settings stay in place unless you change them. To use another shortcut, bind `worktrees_menu` in `init.lua`.
+Run `register` again after you upgrade. It keeps your saved settings and replaces the old loader. It leaves old versions on disk and updates the files for the version you run.
+
+If you sync `init.lua` to a new host, run `register` there to add its own Lua modules. If the old actions file is missing, registration warns you and uses the flags you pass and the defaults.
+
+Registration asks Rex to check the draft. It then writes the files and reloads the default config. It lists the files it wrote. If reload fails or the launcher does not load, it restores the old files.
+
+Use `--config FILE` or `REX_CONFIG` to set up a separate Rex profile. This checks the files and skips reload. Set `REX_SERVER` to the profile's local Unix endpoint to enable host switching. The launcher saves that endpoint for later runs of `register`. Reload that server with `rex --autostart=false --server ENDPOINT config reload`.
+
+To use another shortcut, bind `worktrees_menu` in `init.lua`.
 
 To remove the integration, remove the managed Worktree Launcher block from `init.lua` and reload Rex. Worktrees and sessions remain.
 
@@ -40,6 +70,13 @@ To remove the integration, remove the managed Worktree Launcher block from `init
 Choose **Worktree Launcher…** from the Rex command palette or press **Ctrl+Shift+G**. On desktop, the block opens over the current tab. On iOS, the launcher opens in its own tab. The overlay and the default iOS launcher tab close after you open or resume a workspace.
 
 The launcher starts in the focused repo and selects **New Worktree…**. Choose **Open Existing Branch…** or pick a worktree to resume it. The launcher opens the repo list if it can't find a checkout.
+
+The Rex palette also offers two shortcuts into the block:
+
+- **Open Branch in New Worktree…** opens the branch picker. You can fetch branches there.
+- **New Worktree…** opens the base branch picker and preselects the current branch when available.
+
+Both use the focused repo when Rex can find it. Otherwise, choose a repo first. Press **Esc** from either branch picker to see the worktree list.
 
 To keep the launcher in its own tab, bind `worktrees_menu` with `{ overlay = false }`.
 
