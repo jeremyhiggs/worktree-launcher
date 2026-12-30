@@ -2,23 +2,23 @@
 
 We use [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) for this file. We use [Semantic Versioning](https://semver.org/) for each release.
 
-## [0.5.0] - 2026-12-28
+## [0.5.0]
 
 ### Added
 
 - Open the new Rex block with **Worktree Launcher…** or **Ctrl+Shift+G**. It starts in the focused repo.
 - Jump to the branch picker or base branch picker with **Open Branch in New Worktree…** and **New Worktree…** in the Rex palette.
-- Press Escape to search other repos by name or path. Use **Change Host…** to browse a connected Rex server.
+- Press Escape to search other repos by name or path with fzf's matcher built into the CLI. Use **Change Host…** to browse a connected Rex server.
 - See each worktree's branch, uncommitted changes, and linked panes. Select a linked worktree to focus its existing pane.
 - Read bundled third-party notices with `worktree-launcher --licenses`.
 - Manage the Rex Lua integration with Amber while installing the matching Worktree Launcher executable from the release.
 
 ### Changed
 
-- Rex now requires Rex Server 1.1 or later with API revision 65 or later. Register on every Rex host with `worktree-launcher register rex`. Update scripts that call `register rex-server`.
+- Rex now requires Rex Server 1.1 or later with API revision 65 or later and block plugin support. Set up each Rex host with `worktree-launcher register rex` or Amber. Update scripts that call `register rex-server`.
 - The custom block replaces the standalone Rex panels. It opens over the focused tab on desktop and in its own tab on iOS. The release archive ships the CLI with the embedded integrations.
 - Fetch branches, open an existing branch in a new worktree, or create a branch from a selected base. Choose a shell or agent. Agents can receive an initial prompt.
-- Rex registration uses versioned Lua modules beside `init.lua`. Re-register to migrate the old loader and keep your saved settings.
+- Standalone Rex registration uses versioned Lua modules beside `init.lua`. Re-register to migrate the old loader and keep your saved settings.
 
 ### Fixed
 
