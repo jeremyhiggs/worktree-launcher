@@ -34,6 +34,7 @@ const registrationStart = "-- BEGIN Worktree Launcher for Rex"
 const registrationEnd = "-- END Worktree Launcher for Rex"
 const workspaceBlockRevision = 65
 const workspaceRequirement = "Worktree Launcher requires Rex Server 1.1 or later with block plugin support (API revision 65 or later)."
+const rexInstallTimeout = 15 * time.Second
 
 var rexVersionPattern = regexp.MustCompile(`^v?([0-9]+)\.([0-9]+)(\.[0-9]+)?([-+][0-9A-Za-z.+-]+)?$`)
 
@@ -142,8 +143,8 @@ func verifyRegistered(config rexConfig) error {
 	return nil
 }
 
-func rexInstallCommand(binary string, args ...string) ([]byte, error) {
-	return install.Run(15*time.Second, nil, binary, append([]string{"--autostart=false"}, args...)...)
+func rexInstallCommand(timeout time.Duration, binary string, args ...string) ([]byte, error) {
+	return install.Run(timeout, nil, binary, append([]string{"--autostart=false"}, args...)...)
 }
 
 func installRexModule(dir string) (string, error) {
@@ -205,7 +206,7 @@ func Register(args []string) error {
 	if err != nil {
 		return err
 	}
-	out, err := rexInstallCommand(binary, "whoami", "--json")
+	out, err := rexInstallCommand(rexInstallTimeout, binary, "whoami", "--json")
 	if err != nil {
 		return err
 	}
@@ -215,8 +216,8 @@ func Register(args []string) error {
 	if err != nil {
 		return err
 	}
-	call := func(result any, args ...string) error {
-		out, err := rexInstallCommand(binary, append([]string{"--server", server.Endpoint}, args...)...)
+	callWithTimeout := func(timeout time.Duration, result any, args ...string) error {
+		out, err := rexInstallCommand(timeout, binary, append([]string{"--server", server.Endpoint}, args...)...)
 		if err != nil {
 			return err
 		}
@@ -224,6 +225,9 @@ func Register(args []string) error {
 			return json.Unmarshal(out, result)
 		}
 		return nil
+	}
+	call := func(result any, args ...string) error {
+		return callWithTimeout(rexInstallTimeout, result, args...)
 	}
 	var current rexConfig
 	if err := call(&current, "config", "check", "--json"); err != nil {
@@ -322,15 +326,23 @@ func Register(args []string) error {
 		if err := verifyRegistered(cfg); err != nil {
 			return err
 		}
-		var creators rexBlockCreators
-		if err := call(&creators, "api", "call", "block_creator.list"); err != nil {
-			return err
-		}
+		// Rex starts plugins in the background after config reload.
+		deadline := time.Now().Add(5 * time.Second)
 		workspace := struct{ Flavor string }{Flavor: workspaceFlavor}
-		for _, creator := range creators.Creators {
-			if creator.Plugin == launcherPlugin && creator.Availability == nil && slices.Contains(creator.Flavors, workspace) {
-				return nil
+		for remaining := time.Until(deadline); remaining > 0; remaining = time.Until(deadline) {
+			var creators rexBlockCreators
+			if err := callWithTimeout(remaining, &creators, "api", "call", "block_creator.list"); err != nil {
+				if time.Until(deadline) <= 0 {
+					break
+				}
+				return err
 			}
+			for _, creator := range creators.Creators {
+				if creator.Plugin == launcherPlugin && creator.Availability == nil && slices.Contains(creator.Flavors, workspace) {
+					return nil
+				}
+			}
+			time.Sleep(min(100*time.Millisecond, time.Until(deadline)))
 		}
 		return errors.New("Rex did not make the Worktree Launcher block available after reloading its config.")
 	}

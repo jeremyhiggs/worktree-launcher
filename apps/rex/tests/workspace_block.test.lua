@@ -1,10 +1,13 @@
 local block
 local path = "/projects/repo"
-local unavailable, selection, creation
+local unavailable, selection, creation, status_error
 local rex_mock = {
   block_type = function(spec) block = spec end,
   call = function(method, request)
-    if method == "server.status" then return { host_id = "local", instance_id = "fixture" } end
+    if method == "server.status" then
+      if status_error then return nil, status_error end
+      return { host_id = "local", instance_id = "fixture" }
+    end
     assert(method == "client.action" and request.action == "worktrees_menu")
     local operation = request.args.operation
     if operation == "capabilities" then return { result = { git = true, worktrunk = true } } end
@@ -85,7 +88,14 @@ local function keys(...)
 end
 local function draw()
   local rows = {}
-  block.draw(ctx, { height = 20, width = 90, print = function(_, _, row, text) rows[row] = text end })
+  block.draw(ctx, {
+    height = 20,
+    width = 90,
+    print = function(_, _, row, text) rows[row] = text end,
+    cut_top = function()
+      return nil, { field = function() end }
+    end,
+  })
   return rows
 end
 block.create(ctx)
@@ -147,5 +157,10 @@ ctx = { cache = {}, options = { browse = true, current = path } }
 block.create(ctx)
 assert(ctx.cache.page == "repositories" and ctx.cache.message == "Checkout is unavailable.")
 assert(#ctx.cache.rows == 1 and ctx.cache.rows[1].label == "repo")
+
+status_error = "Rex server status is unavailable."
+ctx = { cache = {}, options = { browse = true } }
+block.create(ctx)
+assert(draw()[19] == status_error)
 
 print("Rex workspace block tests passed")

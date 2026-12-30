@@ -6,6 +6,7 @@ Create or reopen Git worktrees in **Herdr** or **Rex**, locally or on a connecte
 
 > [!IMPORTANT]
 > The Rex integration requires **Rex Server 1.1 or later** with API revision 65 or later and block plugin support on each Rex host. Check the connected server with `rex --autostart=false whoami --json`.
+> Rex Server 1.1 is currently available on the [Preview channel](https://www.superlogical.com/rex/changelog?platform=server).
 
 Install the CLI on each checkout host (macOS or Linux, ARM64 or AMD64). Set it up from your home directory to avoid project mise overrides:
 

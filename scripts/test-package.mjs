@@ -99,6 +99,10 @@ if(args[0] === 'config' && args[1] === 'reload') {
 }
 if(args[0] === 'api' && args[1] === 'call') {
   if(args[2] === 'block_creator.list') {
+    if(process.env.WL_DELAY_CREATOR && !fs.existsSync(config+'.creator-probed')) {
+      fs.writeFileSync(config+'.creator-probed', '');
+      console.log(JSON.stringify({creators:[]})); process.exit(0);
+    }
     const creators = process.env.WL_NO_CREATOR ? [] : [
       {plugin:'worktree-launcher',flavors:[{flavor:'com.jeremyhiggs.worktrees.launcher'}]},
     ];
@@ -125,7 +129,7 @@ console.log(JSON.stringify({path:config,actions,diagnostics:[],plugins}));
   await assert.rejects(access(join(home, '.local/bin/worktree-launcher')), { code: 'ENOENT' });
   const unrelated = '-- preserve user settings\n';
   await writeFile(config, unrelated);
-  const detected = await run('rex', ['--project-root', root], { WL_NO_WT: '1' });
+  const detected = await run('rex', ['--project-root', root], { WL_DELAY_CREATOR: '1', WL_NO_WT: '1' });
   assert.match(detected.stdout, /Git: available/);
   assert.match(detected.stderr, /Worktrunk .*missing/);
   const palette = await readFile(config, 'utf8');

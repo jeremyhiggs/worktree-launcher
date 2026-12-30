@@ -462,20 +462,19 @@ rex.block_type({
     cache.source_block = ctx.options.source_block
     cache.repo_field = rex.tui.field({})
     cache.page, cache.rows, cache.index = "repositories", {}, 1
+    local search = cache.browse and "Search by name or path" or "Enter an absolute checkout path"
+    cache.readiness = search
     cache.loading = true
     local host, err = rex.call("server.status", {})
     if not host then
-      cache.message, cache.loading = err, false
+      cache.message, cache.loading = err or "Could not read Rex server status.", false
       return
     end
     cache.host_id, cache.instance_id = host.host_id, host.instance_id
     local ready = backend(cache, "capabilities")
-    local search = cache.browse and "Search by name or path" or "Enter an absolute checkout path"
     if ready then
       local tools = not ready.git and "Git unavailable" or (not ready.worktrunk and "Existing worktrees only")
       cache.readiness = (ready.host and ready.host ~= "" and ready.host .. "  ·  " or "") .. (tools or search)
-    else
-      cache.readiness = search
     end
     if not (cache.current and show_worktrees(cache, { path = cache.current })) then
       cache.current = nil

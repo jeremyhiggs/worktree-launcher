@@ -2,6 +2,8 @@
 
 Worktree Launcher for Rex requires **Rex Server 1.1 or later** with API revision 65 or later and block plugin support. Registration and CLI automation check the server version before they run.
 
+Rex Server 1.1 is currently available on the [Preview channel](https://www.superlogical.com/rex/changelog?platform=server).
+
 ## Install
 
 Install on the Rex server host. Start Rex first. See the [package guide](packages.md) for prerequisites and manual installation.
