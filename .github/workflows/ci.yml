@@ -140,6 +140,7 @@ jobs:
     env:
       MISE_TASK_RUN_AUTO_INSTALL: "false"
     needs: package
+    if: ${{ !cancelled() && needs.package.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -175,7 +176,9 @@ jobs:
     env:
       MISE_TASK_RUN_AUTO_INSTALL: "false"
     needs: [verify-release, release-plan]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.release-plan.outputs.release_tag != ''
+    if: >-
+      !cancelled() && needs.verify-release.result == 'success' && needs.release-plan.result == 'success' &&
+      github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.release-plan.outputs.release_tag != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
