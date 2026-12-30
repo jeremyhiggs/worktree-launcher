@@ -32,6 +32,16 @@ var thirdPartyNotices string
 const targetExamples = "herdr:SESSION, herdr:/path/to/core.sock, or rex:unix:///path/to/rex.sock"
 
 func run(args []string) (any, bool, error) {
+	if len(args) > 0 && args[0] == "rex-plugin-info" {
+		rexPath := ""
+		if len(args) == 3 && args[1] == "--rex" && args[2] != "" {
+			rexPath = args[2]
+		} else if len(args) != 1 {
+			return nil, true, errors.New("Usage: worktree-launcher rex-plugin-info [--rex FILE]")
+		}
+		info, err := rex.PluginInfo(rexPath)
+		return info, true, err
+	}
 	if len(args) > 0 && args[0] == "register" {
 		if len(args) == 1 || args[1] == "--help" || args[1] == "-h" {
 			fmt.Print(registrationHelp)

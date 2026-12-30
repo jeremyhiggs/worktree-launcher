@@ -87,6 +87,15 @@ try {
   for (const target of ['herdr', 'rex']) await execute(cli, ['register', target, '--help'], { env: emptyPath });
   const { version } = JSON.parse(await readFile(join(repository, 'package.json'), 'utf8'));
   assert.equal((await execute(cli, ['--version'], { env: emptyPath })).stdout.trim(), `worktree-launcher ${version}`);
+  const { stdout: pluginInfo } = await execute(cli, ['rex-plugin-info'], { env: emptyPath });
+  const plugin = JSON.parse(pluginInfo);
+  assert.equal(plugin.version, version);
+  assert.equal(plugin.platform, `${process.platform}-${arch}`);
+  assert.equal(plugin.helper, cli);
+  const helperLink = join(root, 'launcher-link');
+  await symlink(cli, helperLink);
+  const { stdout: linkedInfo } = await execute(helperLink, ['rex-plugin-info'], { env: emptyPath });
+  assert.equal(JSON.parse(linkedInfo).helper, cli);
   await Promise.all([bin, home, configDir, app].map((dir) => mkdir(dir, { recursive: true })));
   await writeFile(
     join(bin, 'herdr-app'),

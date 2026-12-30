@@ -26,6 +26,8 @@ import { clearGitEnvironment, goCacheEnvironment } from './sample-cli.mjs';
 
 const execute = promisify(execFile);
 const repository = fileURLToPath(new URL('..', import.meta.url));
+const amber = process.env.WLR_AMBER_LUA;
+if (amber && !isAbsolute(amber)) throw new Error('Set WLR_AMBER_LUA to the absolute path of amber.lua.');
 let binary = 'rex';
 try {
   await execute(binary, ['--autostart=false', 'version']);
@@ -164,13 +166,13 @@ try {
   await git(origin, 'switch', '--quiet', '-c', 'release');
   await commitFixture('Release base for worktree creation');
   const module = join(root, 'worktree_launcher.lua');
-  await copyFile(join(repository, 'apps/rex/worktree_launcher.lua'), module);
+  await copyFile(join(repository, 'apps/rex/lua/worktree_launcher/actions.lua'), module);
   const configureLocal = (options) =>
     writeFile(
       config,
       `rex.host{label="remote", endpoint=${JSON.stringify(remoteEndpoint)}}\ndofile(${JSON.stringify(module)})(rex.json.decode(${JSON.stringify(JSON.stringify({ helper, worktree_root: worktrees, ...options }))}))\n`,
     );
-  await copyFile(join(repository, 'apps/rex/workspace_block.lua'), join(root, 'workspace_block.lua'));
+  await copyFile(join(repository, 'apps/rex/lua/worktree_launcher/picker.lua'), join(root, 'workspace_block.lua'));
   await configureLocal({ workspace_module: 'workspace_block', project_root: root, rex: binary, endpoint });
   await mkdir(join(root, 'remote-config', 'rex'), { recursive: true });
   await writeFile(remoteDotfile, '-- disposable Rex server\n');
@@ -338,6 +340,70 @@ func main() {
   const alternateCheck = JSON.parse(await remoteRexCall('config', 'check', alternate, '--json'));
   assert.match(alternateCheck.plugins.find(({ enabled }) => enabled).module, /_config_alternate_/);
   console.log('Rex registration passed: symlinks, migration, recovery, same-version settings, and profile isolation.');
+  if (amber) {
+    const luaPath = (path) => (path ? JSON.stringify(path) : 'nil');
+    const amberConfig = (helperPath, rexPath = remoteRex) => `dofile(${JSON.stringify(amber)}).setup({
+  plugins = { {
+    "jeremyhiggs/worktree-launcher", path = ${JSON.stringify(repository)},
+    main = "worktree_launcher", subdir = "apps/rex",
+    opts = {
+      helper = ${luaPath(helperPath)}, rex = ${luaPath(rexPath)},
+      endpoint = ${JSON.stringify(remoteEndpoint)}, project_root = ${JSON.stringify(remoteProjects)},
+      worktree_root = ${JSON.stringify(remoteWorktrees)},
+    },
+  } },
+})
+`;
+    const missingHelper = join(root, 'missing-helper');
+    const mismatchedHelper = join(root, 'old-helper');
+    await writeFile(
+      mismatchedHelper,
+      `#!/bin/sh
+printf '%s\\n' '${JSON.stringify({ version: '0.0.0', helper: mismatchedHelper, platform: 'linux-amd64' })}'
+`,
+      { mode: 0o700 },
+    );
+    for (const helperPath of [missingHelper, mismatchedHelper]) {
+      await writeFile(remoteDotfile, amberConfig(helperPath));
+      const checked = JSON.parse(await remoteRexCall('config', 'check', remoteConfig, '--json'));
+      assert.ok(checked.actions.every(({ name }) => !name.startsWith('worktrees_')));
+      assert.ok(checked.plugins.every(({ name }) => name !== 'worktree-launcher'));
+    }
+    const emptyPath = join(root, 'empty-path');
+    const loginShell = join(root, 'test-login-shell');
+    const shellTrace = join(root, 'login-shell-ran');
+    await mkdir(emptyPath);
+    await writeFile(loginShell, `#!/bin/sh\n: > ${JSON.stringify(shellTrace)}\n`, { mode: 0o700 });
+    for (const rexPath of [null, realRex]) {
+      await writeFile(remoteDotfile, amberConfig(helper, rexPath));
+      const check = await execute(realRex, ['--autostart=false', 'config', 'check', remoteConfig, '--json'], {
+        env: { ...remoteEnv, PATH: emptyPath, SHELL: loginShell },
+      });
+      const { plugins } = JSON.parse(check.stdout);
+      assert.equal(
+        plugins.find(({ name }) => name === 'worktree-launcher')?.module,
+        rexPath ? 'worktree_launcher.picker' : undefined,
+      );
+    }
+    await assert.rejects(access(shellTrace), { code: 'ENOENT' });
+    await writeFile(join(root, 'remote-config', 'rex', 'workspace_block.lua'), 'error("Unrelated workspace block")\n');
+    const candidate = amberConfig(helper);
+    await writeFile(remoteDotfile, candidate);
+    await remoteRexCall('config', 'reload');
+    assert.equal(await readFile(remoteDotfile, 'utf8'), candidate);
+    const loaded = JSON.parse(
+      await remoteRexCall(
+        'api',
+        'call',
+        'client.action',
+        '{"action":"worktrees_menu","args":{"operation":"registration"}}',
+      ),
+    );
+    assert.equal(loaded.result.module, 'worktree_launcher.picker');
+    console.log(
+      'Amber passed: missing and mismatched helpers, restricted PATH, and migration without duplicate registration.',
+    );
+  }
   await startServer(config, endpoint, socket, join(root, 'state'), env);
   assert.equal(JSON.parse(await rex('whoami', '--json')).endpoint, endpoint);
   const { actions } = JSON.parse(await rex('actions', '--json'));

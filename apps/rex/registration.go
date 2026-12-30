@@ -19,10 +19,10 @@ import (
 	"worktree-launcher/packages/install"
 )
 
-//go:embed worktree_launcher.lua
+//go:embed lua/worktree_launcher/actions.lua
 var launcherModule []byte
 
-//go:embed workspace_block.lua
+//go:embed lua/worktree_launcher/picker.lua
 var workspaceModule []byte
 
 const registrationStart = "-- BEGIN Worktree Launcher for Rex"

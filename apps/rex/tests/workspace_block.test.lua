@@ -78,7 +78,7 @@ local rex_mock = {
   exec = function() return { ok = true, stdout = { 1 } } end,
   json = { encode = function(input) return input end, decode = function(output) return output end },
 }
-local module = assert(loadfile("apps/rex/workspace_block.lua"))
+local module = assert(loadfile("apps/rex/lua/worktree_launcher/picker.lua"))
 setfenv(module, setmetatable({ rex = rex_mock }, { __index = _G }))
 module()
 local ctx = { cache = {}, options = { browse = true } }

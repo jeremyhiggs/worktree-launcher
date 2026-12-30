@@ -16,7 +16,7 @@ biome lint .
 for file in apps/herdr/mod/*.js apps/*/tests/*.mjs scripts/*.mjs scripts/fixtures/*.js; do
   node --check "$file"
 done
-for file in apps/rex/*.lua apps/rex/tests/*.lua; do
+for file in apps/rex/lua/worktree_launcher/*.lua apps/rex/tests/*.lua; do
   luac -p "$file"
 done
 lua_temp=$(mktemp -d)
