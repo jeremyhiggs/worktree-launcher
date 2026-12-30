@@ -65,6 +65,44 @@ To use another shortcut, bind `worktrees_menu` in `init.lua`.
 
 To remove the integration, remove the managed Worktree Launcher block from `init.lua` and reload Rex. Worktrees and sessions remain.
 
+## Install with Amber
+
+[Amber](https://github.com/rawnly/amber) 0.2.5 can manage the launcher's Lua modules on each Rex server. Install the matching Worktree Launcher executable separately with mise or from a verified [GitHub release archive](packages.md#manual-installation-without-mise). The executable includes everything the helper needs from the release. Amber checks out the Git tag and leaves release downloads to you.
+
+Use a release that includes Amber support. In your existing `amber.setup` configuration, add this entry to `plugins`. Here the `v0.5.0` Git tag pairs with the `0.5.0` executable.
+
+```lua
+{
+  "jeremyhiggs/worktree-launcher",
+  main = "worktree_launcher",
+  subdir = "apps/rex",
+  version = "v0.5.0",
+  opts = {
+    -- Set helper when Rex cannot find worktree-launcher on its PATH.
+    helper = "/absolute/path/to/worktree-launcher",
+    -- Use the local socket of this Rex instance for host switching.
+    endpoint = "unix:///absolute/path/to/rex.sock",
+  },
+}
+```
+
+Set `opts.helper` to the installed executable's absolute path or omit it to use the Rex server's PATH. If the launcher cannot find the Rex CLI, setup reports an error. Make `rex` available to the server or set `opts.rex` to the CLI's absolute path. The launcher checks the executable's version against the Amber checkout before it registers actions or the block. Run `worktree-launcher rex-plugin-info` to inspect the version, platform and resolved paths.
+
+Use `opts.project_root`, `opts.worktree_root`, and `opts.path` for the same settings as the registration flags. For connected-host switching, supply the local socket as `opts.endpoint` or set `REX_SERVER` to that socket in the Rex server's environment. Find the socket by running `rex --autostart=false whoami --json` against that local server and reading `endpoint`. Repeat the setup on each host that runs the launcher.
+
+If you already use standalone registration, copy the settings you want to keep from the generated actions module beside `init.lua`. For an older inline registration, read the settings from the managed section. Then remove the section from `-- BEGIN Worktree Launcher for Rex` through `-- END Worktree Launcher for Rex` and add the Amber entry with those settings. The old generated modules can stay on disk. Use one registration method per Rex configuration.
+
+Reload Rex so Amber reads the new entry, then install it:
+
+```sh
+rex --autostart=false config reload
+amber install jeremyhiggs/worktree-launcher@apps/rex
+```
+
+For an upgrade, install the new executable beside the old one. Update the tag and any versioned helper path in the Amber entry together. Reload Rex so Amber reads the new pin, then run `amber update jeremyhiggs/worktree-launcher@apps/rex`. Amber reloads Rex automatically after a successful install or update.
+
+The launcher can be unavailable between the first reload and the update. If you still see a mismatch afterward, compare the version from `rex-plugin-info` on the selected executable with the tag in `amber list`. Correct the helper path or finish the Amber update, then reload Rex. Check that the palette offers **Worktree Launcher…**, **Open Branch in New Worktree…**, and **New Worktree…**.
+
 ## Open the worktree block
 
 Choose **Worktree Launcher…** from the Rex command palette or press **Ctrl+Shift+G**. On desktop, the block opens over the current tab. On iOS, the launcher opens in its own tab. The overlay and the default iOS launcher tab close after you open or resume a workspace.

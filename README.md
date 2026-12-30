@@ -28,7 +28,7 @@ Start the app or server. Register the integration on its host:
 | Herdr desktop | `mise x -- worktree-launcher register herdr` |
 | Rex server    | `mise x -- worktree-launcher register rex`   |
 
-Skip registration on Herdr Core-only hosts. Register on each Rex server you use, including for CLI launches. Search the app’s command palette for **Worktree Launcher**. Register again after each upgrade.
+Skip registration on Herdr Core-only hosts. For Rex, use the command above or [register with Amber](docs/rex-worktree-launcher.md#install-with-amber) on each server. Search the app’s command palette for **Worktree Launcher**. If you register with the CLI, run it again after each upgrade.
 
 See [the package guide](docs/packages.md) for requirements, downloads, upgrades and source builds.
 

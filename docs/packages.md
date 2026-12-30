@@ -21,6 +21,8 @@ Start the app or server, then choose one registration command:
 
 The `register` command uses the installed binary. It leaves other settings alone, and you can run it again safely. Open **Worktree Launcher** from the app's command palette. Run `register` again after you upgrade, before you remove the old one. If a project overrides mise, pick the release you want with `mise x github:jeremyhiggs/worktree-launcher@VERSION -- worktree-launcher register TARGET`.
 
+If you use [Amber](rex-worktree-launcher.md#install-with-amber) for Rex, install the CLI as usual. Then add the plugin in Amber.
+
 ### Requirements
 
 - On each checkout host: Git and, for creation, Worktrunk (`wt`). Install Worktrunk with `mise use -g worktrunk@latest` if missing.
@@ -43,7 +45,7 @@ Download the matching archive and `SHA256SUMS` from [GitHub Releases](https://gi
 
 1. Compute the archive's digest with `sha256sum ARCHIVE` (Linux) or `shasum -a 256 ARCHIVE` (macOS). Compare it with the exact archive entry in `SHA256SUMS`. Stop if the entry is missing or does not match.
 2. Extract into a new version-specific directory, such as `~/.local/share/worktree-launcher/0.5.0`.
-3. From your home directory, run the new executable by its absolute path with `--version` and `register TARGET`. If you use Herdr Core without the desktop mod, skip registration.
+3. From your home directory, run the new executable by its absolute path with `--version` and `register TARGET`. If you use Herdr Core without the desktop mod or register with Amber, skip `register TARGET`.
 4. Add the new executable's directory to PATH. On upgrade, keep the old installation until registration and verification succeed.
 
 For offline hosts, transfer the verified archive. Run `worktree-launcher --skill` on an installed device for agent-assisted remote setup.

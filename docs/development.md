@@ -116,6 +116,8 @@ Both tasks build the current CLI and use disposable Git checkouts. They verify w
 - **Rex** requires the Rex CLI or the macOS app with its server installed. It checks registration, the block, and host routing on two short-lived Rex servers. The test stops both servers.
 - **Herdr** requires `herdr-app` and `hc` on PATH. It opens the launcher panel in an isolated desktop window and verifies that Herdr adopts both tabs. It closes the test app and core afterward, and keeps the test directory and log if a check fails.
 
+To exercise the Rex smoke test with Amber 0.2.5, set `WLR_AMBER_LUA` to the absolute path of that version's `amber.lua` and run `mise run smoke:rex`. The test first checks standalone registration, then switches the target server to Amber and runs the picker and host routing checks. It uses the current worktree as a local Amber plugin and needs no downloads.
+
 ## Open an isolated test app
 
 ```sh

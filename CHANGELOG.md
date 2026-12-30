@@ -11,6 +11,7 @@ We use [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) for this file. W
 - Press Escape to search other repos by name or path. Use **Change Host…** to browse a connected Rex server.
 - See each worktree's branch, uncommitted changes, and linked panes. Select a linked worktree to focus its existing pane.
 - Read bundled third-party notices with `worktree-launcher --licenses`.
+- Manage the Rex Lua integration with Amber while installing the matching Worktree Launcher executable from the release.
 
 ### Changed
 
