@@ -161,6 +161,16 @@ local function show_branches(cache, intent)
   set_refs(cache, inventory.refs)
 end
 
+local function open_repository(cache, repo)
+  if not show_worktrees(cache, repo) then return false end
+  if cache.initial_intent then
+    local intent = cache.initial_intent
+    cache.initial_intent = nil
+    show_branches(cache, intent)
+  end
+  return true
+end
+
 local function fetch_branches(cache, remote)
   local refs, err = checkout_request(cache, "block_fetch", { remote = remote.name })
   if not refs then
@@ -228,7 +238,7 @@ local function submit(cache)
     if row and row.change_host then
       show_hosts(cache)
     elseif row then
-      show_worktrees(cache, row)
+      open_repository(cache, row)
     end
   elseif cache.page == "branches" and row then
     if row.fetch then
@@ -460,6 +470,7 @@ rex.block_type({
     cache.dismissible = ctx.options.dismissible
     cache.hosts = ctx.options.hosts
     cache.source_block = ctx.options.source_block
+    cache.initial_intent = ctx.options.initial_intent
     cache.repo_field = rex.tui.field({})
     cache.page, cache.rows, cache.index = "repositories", {}, 1
     local search = cache.browse and "Search by name or path" or "Enter an absolute checkout path"
@@ -476,7 +487,7 @@ rex.block_type({
       local tools = not ready.git and "Git unavailable" or (not ready.worktrunk and "Existing worktrees only")
       cache.readiness = (ready.host and ready.host ~= "" and ready.host .. "  ·  " or "") .. (tools or search)
     end
-    if not (cache.current and show_worktrees(cache, { path = cache.current })) then
+    if not (cache.current and open_repository(cache, { path = cache.current })) then
       cache.current = nil
       show_repositories(cache, false)
     end
@@ -497,7 +508,13 @@ rex.block_type({
         cache.message = args.message
         local choice = cache.rows[cache.index]
         if not choice then return {} end
-        return { active = true, current = choice.current, name = choice.name, local_server = choice.local_server }
+        return {
+          active = true,
+          current = choice.current,
+          name = choice.name,
+          local_server = choice.local_server,
+          initial_intent = cache.initial_intent,
+        }
       end,
     },
   },

@@ -1,7 +1,21 @@
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { access, copyFile, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import {
+  access,
+  chmod,
+  copyFile,
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  readlink,
+  realpath,
+  rm,
+  stat,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, isAbsolute, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -32,6 +46,7 @@ const config = join(root, 'init.lua');
 const remoteSocket = join(root, 'remote.sock');
 const remoteEndpoint = pathToFileURL(remoteSocket).href.replace(/^file:/, 'unix:');
 const remoteConfig = join(root, 'remote-config', 'rex', 'init.lua');
+const remoteDotfile = join(root, 'remote-dotfile.lua');
 const remoteProjects = join(root, 'remote-projects');
 const remoteProject = join(remoteProjects, 'remote-demo');
 const remoteWorktrees = join(root, 'remote-worktrees');
@@ -158,7 +173,9 @@ try {
   await copyFile(join(repository, 'apps/rex/workspace_block.lua'), join(root, 'workspace_block.lua'));
   await configureLocal({ workspace_module: 'workspace_block', project_root: root, rex: binary, endpoint });
   await mkdir(join(root, 'remote-config', 'rex'), { recursive: true });
-  await writeFile(remoteConfig, '-- disposable Rex server\n');
+  await writeFile(remoteDotfile, '-- disposable Rex server\n');
+  await chmod(remoteDotfile, 0o640);
+  await symlink(remoteDotfile, remoteConfig);
   const remoteEnv = {
     ...env,
     HOME: join(root, 'remote-home'),
@@ -222,17 +239,18 @@ func main() {
   const remoteConfigCheck = await execute(remoteRex, ['config', 'check', '--json'], { env: remoteEnv, cwd: root });
   assert.equal(JSON.parse(remoteConfigCheck.stdout).path, remoteConfig);
   const remoteServer = JSON.parse(await remoteRexCall('whoami', '--json'));
-  const register = () =>
-    execute(helper, ['register', 'rex', '--project-root', remoteProjects, '--worktree-root', remoteWorktrees], {
-      env: { ...remoteEnv, PATH: `${installerBin}:${remoteEnv.PATH}` },
+  const registerWithEnv = (extra, ...args) =>
+    execute(helper, ['register', 'rex', ...args], {
+      env: { ...remoteEnv, PATH: `${installerBin}:${remoteEnv.PATH}`, ...extra },
       cwd: root,
       timeout: 30000,
     });
+  const register = (...args) => registerWithEnv({}, ...args);
   if (remoteServer.api_revision < 65) {
     const prior = await readFile(remoteConfig, 'utf8');
     await assert.rejects(register(), /requires Rex Server 1\.1 or later/);
     assert.equal(await readFile(remoteConfig, 'utf8'), prior);
-    await assert.rejects(access(join(root, 'remote-config', 'rex', 'worktree-launcher')), { code: 'ENOENT' });
+    assert.deepEqual(await readdir(join(root, 'remote-config', 'rex')), ['init.lua']);
     await assert.rejects(
       run(helper, [
         'new',
@@ -248,26 +266,78 @@ func main() {
     console.log('Rex rejected registration and CLI use below the block API requirement without changing the config.');
     throw unsupportedRex;
   }
-  const { stdout: registered } = await register();
+  const configStatus = async () => JSON.parse(await remoteRexCall('api', 'call', 'server.status')).config;
+  const wrongDir = join(remoteEnv.HOME, '.config', 'rex');
+  const wrongConfig = join(wrongDir, 'init.lua');
+  await mkdir(wrongDir, { recursive: true });
+  await writeFile(wrongConfig, '-- unused Rex configuration\n');
+  const beforeMismatch = await configStatus();
+  await assert.rejects(registerWithEnv({ XDG_CONFIG_HOME: 'relative-config' }), /did not load this Worktree Launcher/);
+  assert.equal((await configStatus()).generation, beforeMismatch.generation + 1);
+  assert.equal(await readFile(wrongConfig, 'utf8'), '-- unused Rex configuration\n');
+  assert.deepEqual(await readdir(wrongDir), ['init.lua']);
+  await assert.rejects(access(join(root, 'relative-config')), { code: 'ENOENT' });
+
+  const canBrowse = async () =>
+    JSON.parse(
+      await remoteRexCall(
+        'api',
+        'call',
+        'client.action',
+        '{"action":"worktrees_menu","args":{"operation":"capabilities"}}',
+      ),
+    ).result.browse;
+  await register('--worktree-root', remoteWorktrees);
+  assert.equal(await canBrowse(), false);
+  const { stdout: registered } = await register('--project-root', remoteProjects);
+  assert.equal(await canBrowse(), true);
   assert.match(registered, /Git: available/);
   assert.match(registered, /Worktrunk \(wt\): available/);
   // The worker must use the installed binary path. It must still work without the installer's `PATH`.
   const registration = await readFile(remoteConfig, 'utf8');
-  assert.ok(registration.includes(remoteRex));
-  assert.doesNotMatch(registration, /"headless":/);
-  assert.doesNotMatch(registration, /"panel_app":|"panel":/);
-  const oldRegistration = registration.replace(
-    '-- Settings: {',
-    '-- Settings: {"workspace_block":false,"headless":false,"panel":"/old/panel","panel_app":"/old/app",',
-  );
-  assert.notEqual(oldRegistration, registration);
-  await writeFile(remoteConfig, oldRegistration);
-  await execute(helper, ['register', 'rex'], {
-    env: { ...remoteEnv, PATH: `${installerBin}:${remoteEnv.PATH}` },
-    cwd: root,
-    timeout: 30000,
+  const actionModule = registration.match(/require\("([^"]+)"\)\.setup\(\)/)[1];
+  const actionFile = join(root, 'remote-config', 'rex', `${actionModule}.lua`);
+  const actionSource = await readFile(actionFile, 'utf8');
+  assert.ok(actionSource.includes(remoteRex));
+  assert.ok(!registration.includes(remoteRex));
+  assert.equal(await readlink(remoteConfig), remoteDotfile);
+  assert.equal((await stat(remoteDotfile)).mode & 0o777, 0o640);
+  const legacySettings = JSON.stringify({
+    project_root: remoteProjects,
+    worktree_root: remoteWorktrees,
+    workspace_block: false,
+    headless: false,
+    panel: '/old/panel',
+    panel_app: '/old/app',
   });
+  await writeFile(
+    remoteDotfile,
+    `-- BEGIN Worktree Launcher for Rex\n-- Settings: ${legacySettings}\ndo\n  dofile("/retired-bundle/worktree_launcher.lua")({})\nend\n-- END Worktree Launcher for Rex\n-- disposable Rex server\n`,
+  );
+  await register();
   assert.equal(await readFile(remoteConfig, 'utf8'), registration);
+  assert.equal(await readFile(actionFile, 'utf8'), actionSource);
+  await writeFile(actionFile, `${actionSource}-- stale generated file\n`);
+  assert.match((await register()).stdout, /Wrote .*worktree_launcher_/);
+  assert.equal(await readFile(actionFile, 'utf8'), actionSource);
+  await rm(actionFile);
+  const recovered = await register('--project-root', remoteProjects, '--worktree-root', remoteWorktrees);
+  assert.match(recovered.stderr, /Previous Worktree Launcher settings are missing/);
+  assert.equal(await readFile(actionFile, 'utf8'), actionSource);
+  const beforeAlternate = await configStatus();
+  const invalidConfig = `${registration}local = invalid\n`;
+  await writeFile(remoteDotfile, invalidConfig);
+  await assert.rejects(register(), /Rex configuration validation failed/);
+  assert.equal(await readFile(remoteDotfile, 'utf8'), invalidConfig);
+  assert.equal(await readFile(actionFile, 'utf8'), actionSource);
+  await writeFile(remoteDotfile, registration);
+  const alternate = join(root, 'remote-config', 'rex', 'alternate.lua');
+  assert.match((await register('--config', alternate)).stdout, /Reload skipped/);
+  assert.equal(await readFile(remoteConfig, 'utf8'), registration);
+  assert.deepEqual(await configStatus(), beforeAlternate);
+  const alternateCheck = JSON.parse(await remoteRexCall('config', 'check', alternate, '--json'));
+  assert.match(alternateCheck.plugins.find(({ enabled }) => enabled).module, /_config_alternate_/);
+  console.log('Rex registration passed: symlinks, migration, recovery, same-version settings, and profile isolation.');
   await startServer(config, endpoint, socket, join(root, 'state'), env);
   assert.equal(JSON.parse(await rex('whoami', '--json')).endpoint, endpoint);
   const { actions } = JSON.parse(await rex('actions', '--json'));
@@ -276,7 +346,7 @@ func main() {
       .map(({ name }) => name)
       .filter((name) => name.startsWith('worktrees_'))
       .sort(),
-    ['worktrees_menu'],
+    ['worktrees_menu', 'worktrees_new_worktree', 'worktrees_open_branch'],
   );
 
   // Exercise the backend on the remote Rex server.
@@ -401,10 +471,16 @@ func main() {
     assert.match(registered, /Registered Worktree Launcher for Rex\./);
     const palette = JSON.parse(await remoteRexCall('actions', '--json')).actions;
     assert.deepEqual(
-      palette.map(({ name }) => name).filter((name) => name.startsWith('worktrees_')),
-      ['worktrees_menu'],
+      Object.fromEntries(
+        palette.filter(({ name }) => name.startsWith('worktrees_')).map(({ name, title }) => [name, title]),
+      ),
+      {
+        worktrees_menu: 'Worktree Launcher…',
+        worktrees_open_branch: 'Open Branch in New Worktree…',
+        worktrees_new_worktree: 'New Worktree…',
+      },
     );
-    assert.match(registration, /if rex\.plugin then\n\s+dofile\(/);
+    assert.match(registration, /if rex\.plugin then\n\s+require\(/);
     const withoutPlugin = join(root, 'config-without-plugins.lua');
     await writeFile(
       withoutPlugin,
@@ -445,15 +521,16 @@ func main() {
           { name: 'client.mode.exit', args: {} },
         ],
       });
-      const openLauncher = (args) =>
+      const openLauncher = (args, action = 'worktrees_menu', blockId) =>
         withRexTestClient(
           socket,
           (callLocal) =>
             callLocal('client.action', {
-              action: 'worktrees_menu',
+              action,
               args,
               origin: 'palette',
               session_id: source.session_id,
+              block_id: blockId,
               server: 'remote',
               servers: [{ name: 'remote', id: 'remote' }],
             }),
@@ -512,6 +589,28 @@ func main() {
       const {
         block_ids: [otherBlock],
       } = JSON.parse(await remoteRexCall('split', '-b', sourceBlock, '--cwd', root, '--focus=false', '--json'));
+      await waitForCheckout(remoteRexCall, { session_id: source.session_id, block_id: otherBlock, path: root });
+      const { result: branchOverlay } = await openLauncher(undefined, 'worktrees_open_branch', otherBlock);
+      const [branchBlock] = branchOverlay.block_ids;
+      const branchKeys = (...keys) => remoteRexCall('block', 'send-key', '-b', branchBlock, ...keys);
+      await remoteRexCall('block', 'call', '-b', branchBlock, 'resize', '{"columns":130,"rows":24}');
+      await branchKeys('up');
+      await capture(branchBlock, 'Find a repository');
+      await branchKeys(...'remote-demo');
+      await capture(branchBlock, '› remote-demo');
+      await branchKeys('enter');
+      await capture(branchBlock, 'Choose an existing branch');
+      await branchKeys('--action=press', 'esc');
+      await capture(branchBlock, 'Choose a worktree');
+      await branchKeys('--action=press', 'esc');
+      await capture(branchBlock, 'Find a repository');
+      await branchKeys('--action=press', 'esc');
+      await waitFor(
+        view,
+        (current) =>
+          current.windows.every((window) => window.layers.every((layer) => layer.layer_id !== branchOverlay.layer_id)),
+        'Expected Escape to close the branch shortcut overlay',
+      );
       const ownerView = () => remoteRexCall('session', 'inspect', source.session_id, '--json').then(JSON.parse);
       async function assertMobileSelection(event, window, block) {
         assert.equal(event.action, 'session.select');
@@ -541,7 +640,12 @@ func main() {
             };
             await callMobile('client.keymap', mobileKeymap);
             const action = {
-              action: 'worktrees_menu',
+              action:
+                test === 'direct'
+                  ? 'worktrees_new_worktree'
+                  : test === 'relay'
+                    ? 'worktrees_open_branch'
+                    : 'worktrees_menu',
               origin: 'palette',
               session_id: source.session_id,
               block_id: sourceBlock,
@@ -576,7 +680,13 @@ func main() {
                 ? [{ action: 'session.select', args: { session_id: source.session_id, window_id: mobile.window_id } }]
                 : [],
             );
-            await remoteRexCall('block', 'call', '-b', mobileBlock, 'resize', '{"columns":56,"rows":26}');
+            const size = test === 'relay' ? { columns: 100, rows: 18 } : { columns: 56, rows: 26 };
+            await remoteRexCall('block', 'call', '-b', mobileBlock, 'resize', JSON.stringify(size));
+            if (!refused) {
+              await remoteRexCall('block', 'send-key', '-b', mobileBlock, 'up');
+              await capture(mobileBlock, relayed ? 'Choose an existing branch' : 'Choose a base branch');
+              await remoteRexCall('block', 'send-key', '-b', mobileBlock, '--action=press', 'esc');
+            }
             await remoteRexCall('block', 'send-key', '-b', mobileBlock, 'up');
             await capture(mobileBlock, '› New Worktree…');
             await remoteRexCall('block', 'send-key', '-b', mobileBlock, '--action=press', 'esc');
@@ -601,6 +711,7 @@ func main() {
           relayed ? undefined : select,
         );
       }
+      console.log('Rex palette shortcuts passed: repo choice in a desktop overlay and direct and relayed iOS tabs.');
       await remoteRexCall('block', 'close', otherBlock, '-s', source.session_id);
 
       const { result, client_actions } = await openLauncher({ overlay: false });

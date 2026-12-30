@@ -12,12 +12,13 @@ local rex_mock = {
     local operation = request.args.operation
     if operation == "capabilities" then return { result = { git = true, worktrunk = true } } end
     if operation == "block_repositories" then return { result = { { label = "repo", path = path } } } end
+    if operation == "block_host_mode" then return { result = {} } end
     if operation == "block_branches" then
       return {
         result = {
           refs = {
             { ref = "refs/remotes/origin/release", kind = "remote", reason = "" },
-            { ref = "refs/heads/main" },
+            { ref = "refs/heads/main", checkout = path, reason = "" },
           },
           remotes = { { name = "origin" } },
         },
@@ -157,6 +158,27 @@ ctx = { cache = {}, options = { browse = true, current = path } }
 block.create(ctx)
 assert(ctx.cache.page == "repositories" and ctx.cache.message == "Checkout is unavailable.")
 assert(#ctx.cache.rows == 1 and ctx.cache.rows[1].label == "repo")
+
+unavailable = false
+ctx = { cache = {}, options = { current = path, initial_intent = "new" } }
+block.create(ctx)
+local bases = draw()
+assert(bases[1] == "Choose a base branch" and bases[5]:find("› main", 1, true))
+keys("esc")
+assert(draw()[2] == "Choose a worktree")
+
+ctx = { cache = {}, options = { browse = true, initial_intent = "existing", hosts = { { label = "Another host" } } } }
+block.create(ctx)
+assert(draw()[1] == "Find a repository")
+keys("ctrl+h")
+assert(block.methods.host_picker.run(ctx, {}).initial_intent == "existing")
+keys("esc", "enter")
+local branches = draw()
+assert(branches[1] == "Choose an existing branch")
+assert(branches[5]:find("› origin/release", 1, true) and #ctx.cache.rows == 2)
+assert(branches[6]:find("Fetch Branches…", 1, true))
+keys("enter")
+assert(draw()[1] == "Choose what to launch")
 
 status_error = "Rex server status is unavailable."
 ctx = { cache = {}, options = { browse = true } }

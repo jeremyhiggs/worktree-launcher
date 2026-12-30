@@ -782,6 +782,7 @@ return function(config)
         dismissible = dismissible,
         source_block = source_block,
         hosts = args.hosts,
+        initial_intent = args.initial_intent,
       },
     })
     local opened, session_id = nil, ctx.session_id
@@ -835,7 +836,7 @@ return function(config)
     if ctx.server then
       local destination = {
         operation = "place_launcher",
-        input = { overlay = args.overlay, hosts = host_choices(ctx.server) },
+        input = { overlay = args.overlay, hosts = host_choices(ctx.server), initial_intent = args.initial_intent },
       }
       local reply, err = call_launcher(rex.server(ctx.server).call, destination, ctx)
       if not reply then
@@ -893,7 +894,8 @@ return function(config)
     end
     local opened, ios
     if choice.local_server then
-      local ok, result, err, placed_ios = pcall(place_workspace_block, ctx, { hosts = host_choices() }, true)
+      local options = { hosts = host_choices(), initial_intent = choice.initial_intent }
+      local ok, result, err, placed_ios = pcall(place_workspace_block, ctx, options, true)
       if not ok or not result then
         picker({ message = (ok and err or result) or "Could not open Worktree Launcher on this device." })
         return
@@ -909,7 +911,7 @@ return function(config)
         picker({ message = "That Rex host is no longer connected." })
         return
       end
-      local args = { operation = "host_open", input = { hosts = hosts } }
+      local args = { operation = "host_open", input = { hosts = hosts, initial_intent = choice.initial_intent } }
       local reply, err = call_launcher(rex.server(choice.name).call, args, { origin = ctx.origin })
       if not reply or not reply.result then
         picker({
@@ -970,6 +972,9 @@ return function(config)
   end
 
   local automation = {
+    registration = function()
+      return { module = config.workspace_module, helper = helper, config = config.config_entry }
+    end,
     create = function(ctx, args) return automate(ctx, "new", args) end,
     open = function(ctx, args) return automate(ctx, "existing", args) end,
     new_tab = new_tab,
@@ -999,6 +1004,21 @@ return function(config)
       return backend_request(ctx, args)
     end,
   })
+  for _, shortcut in ipairs({
+    { name = "worktrees_open_branch", title = "Open Branch in New Worktree…", intent = "existing" },
+    { name = "worktrees_new_worktree", title = "New Worktree…", intent = "new" },
+  }) do
+    rex.action({
+      name = shortcut.name,
+      title = shortcut.title,
+      category = launcher_title,
+      keywords = "git worktree branch",
+      args = { overlay = "boolean?" },
+      run = function(ctx, args)
+        return open_workspace_block(ctx, { overlay = args and args.overlay, initial_intent = shortcut.intent })
+      end,
+    })
+  end
   if rex.bind then
     rex.bind("ctrl+shift+g", "worktrees_menu")
     rex.bind(host_mode .. "/enter", "worktrees_menu", { operation = "host_confirm" })
