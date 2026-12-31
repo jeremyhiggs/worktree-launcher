@@ -13,7 +13,7 @@ mise use -g worktrunk@latest
 mise use -g github:jeremyhiggs/worktree-launcher@latest
 ```
 
-Start your app or server. Run the command for your setup after each install or upgrade. The Rex shortcut needs the 0.5.0 launcher integration.
+Start your app or server. Run the command for your setup after each install or upgrade. The Rex shortcut needs Worktree Launcher 0.5.0 or later. Check the installed release with `mise x -- worktree-launcher --version`.
 
 | Where                                   | Command                                      | Open the launcher           |
 | --------------------------------------- | -------------------------------------------- | --------------------------- |
@@ -33,4 +33,4 @@ Prefer the terminal? Run `worktree-launcher new feature/search --base main` in a
 
 Read the [usage guide](docs/usage.md) to open an existing branch, start an agent or work on another host.
 
-[What changed](CHANGELOG.md) · [Build and release](docs/development.md) · [Test results](docs/validation/worktree-launcher.md) · [MIT license](LICENSE)
+[What changed](CHANGELOG.md) · [Build and release](docs/development.md) · [Past test results](docs/validation/worktree-launcher.md) · [MIT license](LICENSE)

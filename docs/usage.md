@@ -37,6 +37,8 @@ If you just cloned a repository, press **Ctrl+R** in the Rex repository list or 
 
 Choose a name that no local or fetched remote branch uses. The new branch starts at the selected commit without an upstream. The default worktree root is `~/.rex/worktrees` in Rex and `~/.herdr/worktrees` in Herdr. To change it, see [Rex registration options](rex-worktree-launcher.md#configuration) or [Herdr destination settings](worktree-launcher.md#configure-the-worktree-root).
 
+[Watch Rex create a branch from a remote base on macOS](demos/rex-macos-create-worktree.mp4). The Mac demos show an older footer. See [keyboard shortcuts](#keyboard-shortcuts) for the current keys.
+
 ![Herdr showing the base branch, new branch name and destination](screenshots/herdr/new-branch.png)
 
 ## Open an existing branch
@@ -53,13 +55,11 @@ Suppose the worktree list shows only `main`, but a teammate has pushed `paginati
 
 ### Fetch in Rex
 
-1. Press **Ctrl+R** in the worktree list. If the repository has more than one remote, choose **origin**.
+1. Choose **Open Existing Branch…** and press **Ctrl+R**. If the repository has more than one remote, choose **origin**.
 2. In the branch picker, type `pagination` and select **origin/pagination**.
 3. Press **Enter**, choose a program and confirm the new worktree.
 
-In either branch picker, **Ctrl+R** fetches without clearing your filter. Clear the filter to see all branches and the **Fetch Branches…** menu entry.
-
-[Watch a remote branch open in a new worktree on macOS](demos/rex-macos-create-worktree.mp4).
+In either branch picker, **Ctrl+R** fetches without clearing your filter. The worktree list refreshes local data only. Clear the filter to see all branches and the **Fetch Branches…** menu entry.
 
 ![Native Rex branch picker with origin/pagination selected after a fetch](screenshots/rex/fetch-remote.png)
 
@@ -77,7 +77,7 @@ Fetch updates remote branches without merging into your checkout. If you see no 
 | Start another terminal                   | Choose **New Tab…** at the end of the list. It appears when the launcher can link the original pane to that checkout. | Choose **Existing branch**, select the checkout and choose **Open worktree**. |
 | Open a checkout with no running terminal | Select the worktree, choose a program and confirm.                                                                    | Open the existing branch. Herdr creates a space if it needs one.              |
 
-Rex shows uncommitted changes and the number of linked panes. Restore a minimized pane in Rex before selecting it. Herdr groups worktrees under their primary project and keeps existing tabs running.
+Rex shows uncommitted changes and the number of linked panes. Press **Ctrl+R** here to refresh those details. Rex keeps the selected worktree if it still exists. Restore a minimized pane in Rex before selecting it. Herdr groups worktrees under their primary project and keeps existing tabs running.
 
 [Watch Rex resume a pane on macOS](demos/rex-macos-workspaces.mp4) · [See a new tab in Herdr](screenshots/herdr/fresh-tab.png)
 
@@ -106,7 +106,7 @@ Install the same launcher version, Git, Worktrunk and any agents on the machine 
 | Enter        | Select, continue or confirm the launch                                                                    |
 | Esc          | Go back one step. From the repository list, dismiss the launcher or clear the search in a persistent tab. |
 | Ctrl+Q       | Dismiss the overlay, default iOS launcher tab or temporary host launcher from any step                    |
-| Ctrl+R       | Rescan repositories in the repository list. Fetch from Git in the worktree list or either branch picker.  |
+| Ctrl+R       | Refresh the repository or worktree list in place. In either branch picker, fetch from Git.                |
 
 **Ctrl+Q** leaves persistent tabs open. During a launch, wait for the result or press **Enter** to check its status. On iOS, Rex returns to the original pane when the client allows it.
 

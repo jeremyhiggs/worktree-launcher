@@ -213,7 +213,7 @@ The Herdr task starts a fresh app profile, a private Herdr Core socket, and samp
 
 Install `herdr-app` and `hc` before capturing. The task creates a separate app profile and Core server with sample repositories and a clean shell profile. A sample driver selects fields in the launcher and captures new branches, remote fetch, existing branches, fresh tabs, available programs, and the resulting shell space. It uses the CLI built for that run.
 
-A fetch scene discovers a branch that exists only in the sample bare remote. It exports `fetch-remote.png` for the README.
+A fetch scene discovers a branch that exists only in the sample bare remote. It exports `fetch-remote.png` for the usage guide.
 
 The last scene creates a real sample branch and worktree through the launcher. Agent menus reflect detected programs. The script does not start an agent.
 
@@ -253,7 +253,7 @@ mise install
 mise run capture:rex:block
 ```
 
-The task records live blocks in the browser and saves PNG and silent MP4 pairs under `dist/rex-block-capture/`. It covers desktop and both simulated iPhone orientations. Each demo searches for a repo, fetches a new remote branch with Ctrl+R and selects it. The skill lists the host prerequisites and tool overrides.
+The task records live blocks in the browser and saves PNG and silent MP4 pairs under `dist/rex-block-capture/`. It covers desktop and both simulated iPhone orientations. Each demo searches for a repo and refreshes the worktree list. It then opens the branch picker, fetches with Ctrl+R and selects the new remote branch. The skill lists the host prerequisites and tool overrides.
 
 On macOS, run `mise run capture:rex:native` after [native capture setup](#command-palette-capture-onboarding). Grant Screen Recording access for `screencapture` in your terminal. The task brings a disposable Rex.app window forward and records that region. Keep the demo window in front until recording ends. The task uses Rex Server 1.1 or later from `PATH` and sends Ctrl+Shift+G through Peekaboo. It saves `launcher-native.mp4` and a `*-native.png` for each step in the same output folder.
 
