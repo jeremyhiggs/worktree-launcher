@@ -1,12 +1,23 @@
-local block
+local block, ctx
 local path = "/projects/repo"
-local unavailable, selection, creation, status_error
+local unavailable, selection, creation, status_error, timer, cancelled, timer_refused
+local poll_count = 0
 local rex_mock = {
   block_type = function(spec) block = spec end,
+  every = function(_, fn)
+    timer = fn
+    return { cancel = function() cancelled = true end }
+  end,
   call = function(method, request)
     if method == "server.status" then
       if status_error then return nil, status_error end
       return { host_id = "local", instance_id = "fixture" }
+    end
+    if method == "block.method" then
+      assert(request.session_id == "fixture-session" and request.block_id == "fixture-block")
+      assert(request.method == "poll_launch")
+      if timer_refused then return nil, "stream is not attached to session" end
+      return block.methods.poll_launch.run(ctx)
     end
     assert(method == "client.action" and request.action == "worktrees_menu")
     local operation = request.args.operation
@@ -26,7 +37,14 @@ local rex_mock = {
     end
     if operation == "block_plan" then return { result = { path = "/worktrees/fix", name = "fix" } } end
     if operation == "block_launch" then
+      assert(not creation)
       creation = request.args.input
+      return { result = { operation_id = "job", session_id = "fixture-session" } }
+    end
+    if operation == "block_launch_status" then
+      assert(request.args.input.operation_id == "job")
+      poll_count = poll_count + 1
+      if poll_count == 1 then return { result = { pending = true } } end
       return { result = { warning = "Checkout available at /worktrees/fix." } }
     end
     if operation == "programs" then
@@ -81,7 +99,7 @@ local rex_mock = {
 local module = assert(loadfile("apps/rex/rex/worktree_launcher/block.lua"))
 setfenv(module, setmetatable({ rex = rex_mock }, { __index = _G }))
 module()
-local ctx = { cache = {}, options = { browse = true } }
+ctx = { id = "fixture-block", cache = {}, options = { browse = true } }
 local function keys(...)
   for _, key in ipairs({ ... }) do
     block.key(ctx, { key = key })
@@ -117,6 +135,14 @@ keys("enter")
 keys("enter")
 assert(creation.name == "fix" and creation.ref == "refs/remotes/origin/release")
 assert(creation.execute == "codex" and creation.prompt == "Hi")
+keys("enter")
+assert(ctx.cache.page == "confirm" and ctx.cache.message == "Opening checkout…")
+assert(poll_count == 1 and draw()[20]:find("Check status", 1, true))
+timer_refused = true
+timer()
+assert(cancelled and ctx.cache.launch_id == "job")
+keys("enter")
+assert(not ctx.cache.launch_id)
 assert(ctx.cache.page == "worktrees")
 assert(ctx.cache.message == "Checkout available at /worktrees/fix.")
 keys("enter")

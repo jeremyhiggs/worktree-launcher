@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"worktree-launcher/packages/testfixture"
 	"worktree-launcher/packages/worktree"
@@ -27,16 +29,51 @@ func TestRexMatchesRepositoryNamesAndPaths(t *testing.T) {
 	} {
 		t.Run(test.query, func(t *testing.T) {
 			request, err := json.Marshal(map[string]any{
-				"operation": "match_repositories", "query": test.query, "candidates": candidates,
+				"query": test.query, "candidates": candidates,
 			})
 			if err != nil {
 				t.Fatal(err)
 			}
-			value, err := API(bytes.NewReader(request))
-			if err != nil || !slices.Equal(value.([]int), test.want) {
+			value, err := RepositoryMatches(bytes.NewReader(request))
+			if err != nil || !slices.Equal(value, test.want) {
 				t.Fatalf("repository matches = %v, %v; want %v", value, err, test.want)
 			}
 		})
+	}
+}
+
+func TestSlowStatusLeavesVerifiedWorktreesSelectable(t *testing.T) {
+	f := testfixture.Setup(t)
+	other := filepath.Join(t.TempDir(), "linked")
+	if _, err := worktree.Git(f.Repo, "worktree", "add", "-b", "linked", other); err != nil {
+		t.Fatal(err)
+	}
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin := t.TempDir()
+	t.Setenv("WLR_TEST_GIT", git)
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(`#!/bin/sh
+if [ "$3" = core.fsmonitor=false ] && [ "$4" = status ]; then
+  exec /bin/sleep 60
+fi
+exec "$WLR_TEST_GIT" "$@"
+`), 0700); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	inventory, err := api(worktree.Input{Operation: "workspaces", Path: f.Repo})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := inventory.(map[string]any)["checkouts"].([]worktree.CheckoutStatus)
+	if len(rows) != 2 || rows[0].Status != "Status unavailable" || rows[1].Branch != "linked" || rows[1].Status != "Status unavailable" {
+		t.Fatalf("expected two selectable worktrees with unavailable status, got %v", rows)
+	}
+	if elapsed := time.Since(start); elapsed > 5*time.Second {
+		t.Fatalf("optional status scans held the inventory for %v", elapsed)
 	}
 }
 

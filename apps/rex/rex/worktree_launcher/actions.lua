@@ -160,9 +160,16 @@ return function(config)
     }))
   end
 
-  local function local_rex_command(...)
-    if config.rex and config.endpoint and config.endpoint:sub(1, 8) == "unix:///" then
-      return { config.rex, "--autostart=false", "--server", config.endpoint, ... }
+  local function local_rex_command(server, ...)
+    if not config.rex then return end
+    for _, listener in ipairs(server and server.listeners or {}) do
+      if listener.transport == "unix" and listener.admission == "peer_credentials" then
+        return { config.rex, "--autostart=false", "--server", listener.endpoint, ... }
+      end
+    end
+    local endpoint = config.endpoint
+    if endpoint and endpoint:sub(1, 8) == "unix:///" then
+      return { config.rex, "--autostart=false", "--server", endpoint, ... }
     end
   end
 
@@ -383,8 +390,8 @@ return function(config)
           )
         end
       end
-      local command = local_rex_command("--timeout", "25s", "do", "worktrees_menu", "--args", "-", "--json")
-      if not command then error("Register Worktree Launcher on the Rex server before starting a remote launch.", 0) end
+      local command = local_rex_command(parameters, "--timeout", "25s", "do", "worktrees_menu", "--args", "-", "--json")
+      if not command then error("Worktree Launcher needs the Rex CLI and a local Rex Unix socket to launch.", 0) end
       local stdin = checked(rex.json.encode({
         operation = "finish",
         input = input,
@@ -393,17 +400,28 @@ return function(config)
       }))
       local process = checked(rex.exec.start(command, { stdin = stdin, timeout = 27, detach = true }))
       local id = tostring(process.pid) .. ":" .. tostring(now)
-      launch_jobs[id] = { process = process, path = input.plan.path, expires = now + 300 }
+      launch_jobs[id] = {
+        process = process,
+        path = input.plan.path,
+        launcher_id = input.launcher_id,
+        expires = now + 300,
+      }
       return { operation_id = id }
     end
     local job = launch_jobs[input.operation_id]
-    if not job then
+    if not job or job.launcher_id ~= input.launcher_id then
       error("Launch operation is unknown or expired. Check the checkout and Rex session before retrying.", 0)
     end
     if job.process then
-      local result, err = job.process:wait(0.1)
-      if not result and err == "timeout" then return { pending = true } end
+      if job.process:running() then return { pending = true } end
+      local result, err = job.process:wait()
       local opened, failure = response(result, err, "local Rex command")
+      if not opened and job.launcher_id then
+        failure = (failure or "Could not open the checkout.")
+          .. " Check the worktree list for "
+          .. job.path
+          .. " before retrying."
+      end
       job.receipt = { opened = opened, error = failure }
       job.process = nil
     end
@@ -582,8 +600,20 @@ return function(config)
       return checked(request("discover", { refresh = input.refresh }))
     end
     local launcher = block_clients[input.launcher_id]
+    if operation == "block_launch_status" then
+      if not launcher then error("Reopen Worktree Launcher and check the worktree list.", 0) end
+      local receipt = launch_job("launch_status", input)
+      if receipt.pending then return receipt end
+      local opened = checked(receipt.opened, receipt.error)
+      if not opened.warning and not receipt.selected then
+        receipt.selected = true
+        select_workspace_client(launcher.client_id, opened)
+      end
+      return receipt.opened
+    end
     if operation == "block_dismiss" then
-      if not launcher or not launcher.dismissible then return {} end
+      if not launcher then error("The launcher lost its state. Close this pane and reopen Worktree Launcher.", 0) end
+      if not launcher.dismissible then return {} end
       local closed = checked(close_launcher(input.launcher_id, launcher))
       if input.restore then restore_launcher_source(launcher) end
       return closed
@@ -645,15 +675,16 @@ return function(config)
       end
       session_id = launcher.session_id
     end
-    local opened, err, refresh = finish_request({}, server.host_id, {
+    local started = launch_job("start_launch", {
+      launcher_id = input.launcher_id,
       plan = plan,
       current_checkout_only = input.checkout ~= nil,
       require_new_session = input.checkout ~= nil and not input.fresh_tab,
       session_id = session_id,
       launch = { key = input.execute, prompt = input.prompt },
-    })
-    if refresh then return { warning = err } end
-    return select_workspace_client(client, checked(opened, err))
+    }, server)
+    started.session_id = launcher.session_id
+    return started
   end
 
   local function backend_request(ctx, parameters)
@@ -677,10 +708,12 @@ return function(config)
     end
     if operation == "terminal_directory" then return { path = current_directory(ctx, server.host_id) } end
     if operation:sub(1, 6) == "block_" then return block_request(server, operation, input) end
-    if operation == "finish" then return checked(finish_request(ctx, server.host_id, input)) end
-    if operation == "start_launch" or operation == "launch_status" then
-      return launch_job(operation, input, parameters)
+    if operation == "finish" then
+      local opened, err, refresh = finish_request(input.launcher_id and {} or ctx, server.host_id, input)
+      if input.launcher_id and refresh then return { warning = err } end
+      return checked(opened, err)
     end
+    if operation == "start_launch" or operation == "launch_status" then return launch_job(operation, input, server) end
     local allowed =
       { selection = true, discover = true, choices = true, remotes = true, fetch = true, plan = true, programs = true }
     if not allowed[operation] then error("Unsupported launcher backend operation: " .. tostring(operation), 0) end
@@ -748,7 +781,7 @@ return function(config)
   end
 
   local function call_local_host(method, input)
-    local command = local_rex_command("api", "call", method, "-")
+    local command = local_rex_command(nil, "api", "call", method, "-")
     if not command then return nil, "Register Worktree Launcher on this device before switching to it." end
     -- The action runs here, but rex.call follows its focused remote session.
     local result, err = rex.exec(command, { stdin = checked(rex.json.encode(input)), timeout = 5 })

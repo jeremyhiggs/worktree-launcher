@@ -279,13 +279,13 @@ func applyRexRegistration(files []rexRegistrationFile, checkLink func() error, r
 		applied = append(applied, file)
 	}
 	if reload != nil {
-		if sameConfig, err := reload(); err != nil {
+		if needsRecoveryReload, err := reload(); err != nil {
 			if rollbackErr := rollback(); rollbackErr != nil {
 				return errors.Join(fmt.Errorf("Rex reload or verification failed: %w", err), rollbackErr)
 			}
 			if len(applied) > 0 {
 				err = fmt.Errorf("Previous Rex files restored after reload or verification failed: %w", err)
-				if sameConfig {
+				if needsRecoveryReload {
 					err = errors.Join(err, reloadPrevious())
 				}
 			}

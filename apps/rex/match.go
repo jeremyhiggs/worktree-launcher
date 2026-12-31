@@ -1,12 +1,26 @@
 package rex
 
 import (
+	"encoding/json"
+	"io"
 	"slices"
 	"strings"
 
 	"github.com/junegunn/fzf/src/algo"
 	"github.com/junegunn/fzf/src/util"
 )
+
+// RepositoryMatches reads candidates from the block's local search process.
+func RepositoryMatches(reader io.Reader) ([]int, error) {
+	var request struct {
+		Query      string   `json:"query"`
+		Candidates []string `json:"candidates"`
+	}
+	if err := json.NewDecoder(reader).Decode(&request); err != nil {
+		return nil, err
+	}
+	return matchRepositories(request.Query, request.Candidates), nil
+}
 
 func init() {
 	algo.Init("default")

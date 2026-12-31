@@ -206,6 +206,8 @@ assert(actions.worktrees_menu(ctx).layer_id == "launcher_layer")
 assert(not queued)
 backend("block_dismiss", { launcher_id = "overlay_block" })
 assert(closed.session_id == "source_session" and closed.block_id == "overlay_block")
+local dismissed, dismiss_error = pcall(backend, "block_dismiss", { launcher_id = "stale_overlay" })
+assert(not dismissed and dismiss_error:find("Close this pane", 1, true))
 
 local inventory = backend("block_worktrees", { path = project.path })
 local checkout = inventory.checkouts[2]

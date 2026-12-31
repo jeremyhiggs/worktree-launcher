@@ -2,6 +2,7 @@
 package rex
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -18,19 +19,14 @@ import (
 func API(reader io.Reader) (any, error) {
 	var request struct {
 		worktree.Input
-		Query          string   `json:"query"`
-		Candidates     []string `json:"candidates"`
-		PID            int      `json:"pid"`
-		ReportedThread string   `json:"reported_thread"`
-		ShellCWD       string   `json:"shell_cwd"`
+		PID            int    `json:"pid"`
+		ReportedThread string `json:"reported_thread"`
+		ShellCWD       string `json:"shell_cwd"`
 	}
 	if err := json.NewDecoder(io.LimitReader(reader, 1<<20)).Decode(&request); err != nil {
 		return nil, err
 	}
-	switch request.Operation {
-	case "match_repositories":
-		return matchRepositories(request.Query, request.Candidates), nil
-	case "codex_cwd":
+	if request.Operation == "codex_cwd" {
 		return map[string]string{"cwd": resumedCodexDirectory(request.PID, request.ReportedThread, request.ShellCWD)}, nil
 	}
 	return api(request.Input)
@@ -127,7 +123,9 @@ func api(in worktree.Input) (any, error) {
 		if in.Path == "" {
 			return nil, errors.New("Supply an absolute checkout path on the Rex server.")
 		}
-		checkouts, err := worktree.CheckoutStatuses(in.Path)
+		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+		defer cancel()
+		checkouts, err := worktree.CheckoutStatuses(ctx, in.Path)
 		if err != nil {
 			return nil, err
 		}

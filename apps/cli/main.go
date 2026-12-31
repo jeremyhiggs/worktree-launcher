@@ -105,9 +105,13 @@ func run(args []string) (any, bool, error) {
 		fmt.Print(thirdPartyNotices)
 		return nil, false, nil
 	}
-	if len(positionals) > 0 && positionals[0] == "rex-api" {
+	if len(positionals) > 0 && (positionals[0] == "rex-api" || positionals[0] == "rex-match-repositories") {
 		if len(positionals) != 1 || len(values) != 1 || values["request"] != "-" || len(flags) != 0 {
-			return nil, true, errors.New("Usage: worktree-launcher rex-api --request -")
+			return nil, true, fmt.Errorf("Usage: worktree-launcher %s --request -", positionals[0])
+		}
+		if positionals[0] == "rex-match-repositories" {
+			result, err := rex.RepositoryMatches(os.Stdin)
+			return result, true, err
 		}
 		result, err := rex.API(os.Stdin)
 		return result, true, err

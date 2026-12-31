@@ -22,8 +22,8 @@ local function filter_repositories(cache)
   local absolute = query:sub(1, 1) == "/"
   if absolute then cache.rows[1] = { label = "Use entered path", path = query, explicit = true } end
   if not cache.candidates or #cache.candidates == 0 then return end
-  local result = rex.exec({ rex.settings.helper, "rex-api", "--request", "-" }, {
-    stdin = rex.json.encode({ operation = "match_repositories", query = query, candidates = cache.candidates }),
+  local result = rex.exec({ rex.settings.helper, "rex-match-repositories", "--request", "-" }, {
+    stdin = rex.json.encode({ query = query, candidates = cache.candidates }),
     env = rex.settings.env,
     timeout = 2,
   })
@@ -197,8 +197,7 @@ local function dismiss_launcher(cache, restore)
   cache.message = err
 end
 
-local function choose(cache, operation, input)
-  local opened, err = checkout_request(cache, operation, input)
+local function show_opened(cache, operation, opened, err)
   if not opened then
     cache.message = err
     return
@@ -209,6 +208,38 @@ local function choose(cache, operation, input)
     if opened.warning then cache.message = opened.warning end
   else
     cache.message = opened.warning or ("Opened " .. opened.path)
+  end
+end
+
+local function poll_launch(cache)
+  if not cache.launch_id then return {} end
+  local opened, err = backend(cache, "block_launch_status", {
+    launcher_id = cache.id,
+    operation_id = cache.launch_id,
+  })
+  if opened and opened.pending then return opened end
+  cache.launch_id = nil
+  show_opened(cache, "block_launch", opened, err)
+  return {}
+end
+
+local function choose(cache, operation, input)
+  local opened, err = checkout_request(cache, operation, input)
+  if operation == "block_launch" and opened then
+    cache.launch_id, cache.message = opened.operation_id, "Opening checkout…"
+    -- A block method redraws the screen after updating its cache.
+    local timer
+    timer = rex.every(0.25, function()
+      local reply = rex.call("block.method", {
+        session_id = opened.session_id,
+        block_id = cache.id,
+        method = "poll_launch",
+        args = {},
+      })
+      if not reply or not reply.pending then timer:cancel() end
+    end)
+  else
+    show_opened(cache, operation, opened, err)
   end
 end
 
@@ -424,6 +455,10 @@ local function draw(ctx, frame)
     end
   end
   if cache.message then line(frame, frame.height - 1, cache.message, warning) end
+  if cache.launch_id then
+    line(frame, frame.height, "Enter Check status", muted)
+    return
+  end
   local enter = "Enter Select"
   local selected = cache.rows[cache.index]
   if cache.page == "branch" then
@@ -495,6 +530,11 @@ rex.block_type({
   end,
   draw = draw,
   methods = {
+    poll_launch = {
+      description = "Update the launcher with the result of the current launch.",
+      args = {},
+      run = function(ctx) return poll_launch(ctx.cache) end,
+    },
     host_picker = {
       description = "Read or cancel the launcher host selection.",
       args = { cancel = "boolean?", message = "string?" },
@@ -521,6 +561,10 @@ rex.block_type({
   key = function(ctx, ev)
     local cache = ctx.cache
     if cache.loading then return true end
+    if cache.launch_id then
+      if ev.key == "enter" and ev.action ~= "release" then poll_launch(cache) end
+      return true
+    end
     cache.message = nil
     keys(cache, ev)
     return true

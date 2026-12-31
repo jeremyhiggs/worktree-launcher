@@ -274,7 +274,8 @@ func Register(args []string) error {
 			return sameConfig, reloadErr
 		}
 		if !sameConfig || registration.Result.Module != module || registration.Result.Helper != exe {
-			return sameConfig, errors.Join(errors.New("Rex did not load this Worktree Launcher registration. Check which configuration the server uses."), identityErr)
+			needsRecoveryReload := identityErr != nil || sameConfig || registration.Result.Config == ""
+			return needsRecoveryReload, errors.Join(errors.New("Rex did not load this Worktree Launcher registration. Check which configuration the server uses."), identityErr)
 		}
 		var cfg rexConfig
 		if err := call(&cfg, "actions", "--json"); err != nil {
