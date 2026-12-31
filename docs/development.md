@@ -34,7 +34,7 @@ Use the commands below. GitHub workflows call the same underlying validation scr
 | `mise run format`         | Format JavaScript, TypeScript, and JSON with Biome, Go with gofmt, Lua with StyLua, and shell scripts with shfmt                                                                |
 | `mise run format:check`   | Reject formatting drift without changing files                                                                                                                                  |
 | `mise run lint`           | Run `go mod tidy` to synchronize `go.mod` and `go.sum`, then run the lint checks                                                                                                |
-| `mise run lint:check`     | Check formatting, Go module consistency, Go vet, GolangCI-Lint, Biome, Lua Language Server, ShellCheck, actionlint, zizmor, Taplo, Markdown lint, Vale and Swift types on macOS |
+| `mise run lint:check`     | Check formatting, Go module consistency, Go vet, GolangCI-Lint, Biome, Lua Language Server, ShellCheck, actionlint, zizmor, Taplo, Markdown lint, Vale and Go complexity checks |
 | `mise run audit:deps`     | Scan Go code and dependencies with govulncheck                                                                                                                                  |
 | `mise run audit`          | Redacted Gitleaks scan of committed history, then dependency checks                                                                                                             |
 | `mise run test`           | All automated tests across the workspace. Runs Go tests with the race detector, then Node tests, including CLI integration tests, and Rex Lua tests.                            |
@@ -185,7 +185,7 @@ The task builds the CLI from this checkout and saves the PNGs in `.artifacts/scr
 
 ### Command palette capture onboarding
 
-**Install and open the signed [Peekaboo.app](https://github.com/openclaw/Peekaboo/releases/tag/v4.9.10) before running a palette capture.** The app handles macOS permission onboarding and hosts the Bridge used by the scripts. `mise -E capture install` installs the matching CLI and the FFmpeg movie encoder.
+**Install and open the signed [Peekaboo.app](https://github.com/openclaw/Peekaboo/releases/tag/v4.9.10) before running a native capture.** The app handles macOS permissions and hosts the Bridge. `mise -E capture install` adds the matching Peekaboo CLI. The project's default Mise tools include Node.js and FFmpeg.
 
 Grant Screen Recording and Accessibility to Peekaboo.app. Open the app before capturing and quit it when finished. Run the capture tasks from the checkout with the Mac display unlocked.
 
@@ -231,7 +231,7 @@ mise run screenshots
 
 ### Rex block demos
 
-Use the `rex-block-capture` skill with a disposable Rex server and sample repos. Show the same changed workflow on the first three targets. Save a screenshot and a short recording for each target you cover.
+Use the [Rex Block Capture skill](../skills/rex-block-capture/SKILL.md) with a disposable Rex server and sample repos. Show the same changed workflow on the first three targets. Save a screenshot and a short recording for each target you cover.
 
 | Target           | Capture source                              | Flows to show                                                      |
 | ---------------- | ------------------------------------------- | ------------------------------------------------------------------ |
@@ -244,7 +244,16 @@ For pane resume, confirm Rex brings forward the original pane without creating a
 
 Use `rex block capture -b BLOCK --format html --trim` for the browser view. Resize the live block to match each viewport before driving the flow. Label browser renders and simulated mobile captures. Report missing targets, and verify native focus and keyboard behavior in a real client.
 
-For continuous macOS footage, use `screencapture` with the disposable Rex window in front. Limit recording to the window's bounds on a clean desktop with screen recording access. Use FFmpeg to trim the clip and crop blank space. If you use Peekaboo's sampled capture, preserve the frame timestamps and name the capture source.
+Install Chromium or Chrome to record the sample launcher flow. Run the task from the checkout:
+
+```sh
+mise install
+mise run capture:rex:block
+```
+
+The task records live blocks in the browser and saves PNG and silent MP4 pairs under `dist/rex-block-capture/`. It covers desktop and both simulated iPhone orientations. The skill lists the host prerequisites and tool overrides.
+
+On macOS, run `mise run capture:rex:native` after [native capture setup](#command-palette-capture-onboarding). Grant Screen Recording access for `screencapture` in your terminal. The task brings a disposable Rex.app window forward and records that region. Keep the demo window in front until recording ends. The files are `launcher-native.png` and `launcher-native.mp4` in the same output folder.
 
 Play each exported clip and confirm that all steps are visible and the text is legible. Check that any hostnames and paths belong to the demo fixture. Report live capture as blocked if you can only save stills. Close each disposable session after capture.
 

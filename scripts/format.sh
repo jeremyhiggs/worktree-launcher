@@ -24,7 +24,7 @@ done
 if [ "$check" = true ]; then
   biome format .
   taplo format --check mise.toml mise.capture.toml .stylua.toml
-  prettier --check AGENTS.md README.md CHANGELOG.md RECIPE.md docs apps/cli/skill.md apps/herdr/mod/README.md .github/workflows .golangci.yml .markdownlint-cli2.yaml .vale/styles/config/views/SourceComments.yml
+  prettier --check AGENTS.md README.md CHANGELOG.md RECIPE.md docs 'skills/**/*.md' apps/cli/skill.md apps/herdr/mod/README.md .github/workflows .golangci.yml .markdownlint-cli2.yaml .vale/styles/config/views/SourceComments.yml
   shfmt -d -i 2 scripts/*.sh
   stylua --check apps/rex
   unformatted=$(gofmt -l version.go apps packages)
@@ -35,7 +35,7 @@ if [ "$check" = true ]; then
 else
   biome format --write .
   taplo format mise.toml mise.capture.toml .stylua.toml
-  prettier --write AGENTS.md README.md CHANGELOG.md RECIPE.md docs apps/cli/skill.md apps/herdr/mod/README.md .github/workflows .golangci.yml .markdownlint-cli2.yaml .vale/styles/config/views/SourceComments.yml
+  prettier --write AGENTS.md README.md CHANGELOG.md RECIPE.md docs 'skills/**/*.md' apps/cli/skill.md apps/herdr/mod/README.md .github/workflows .golangci.yml .markdownlint-cli2.yaml .vale/styles/config/views/SourceComments.yml
   shfmt -w -i 2 scripts/*.sh
   stylua apps/rex
   gofmt -w version.go apps packages

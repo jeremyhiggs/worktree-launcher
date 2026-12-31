@@ -29,7 +29,7 @@ async function peekabooWithSignal(signal, ...args) {
 
 export async function acquireCaptureDesktop() {
   if (process.platform !== 'darwin' || process.env.CI) {
-    throw new Error('Palette capture runs only on a logged-in macOS desktop outside CI.');
+    throw new Error('Native capture runs only on a logged-in macOS desktop outside CI.');
   }
   if (!(await stat(bridge).catch(() => null))?.isSocket()) {
     throw new Error('Install and open the signed Peekaboo.app for capture onboarding. See docs/development.md.');
@@ -213,6 +213,89 @@ export function paletteEntriesVisible(observation, entries) {
     .filter((element) => element.role !== 'textField' && !element.is_value_settable)
     .flatMap(({ label, title, description, value }) => [label, title, description, value]);
   return entries.every((entry) => labels.some((label) => typeof label === 'string' && entry.test(label)));
+}
+
+export async function captureNativeBlock({ app, root, output, ffmpeg, drive }) {
+  const main = await waitForWindow(app, 'AXStandardWindow', true);
+  const pid = String(app.pid);
+  const target = ['--pid', pid, '--window-id', String(main.window_id)];
+  await peekaboo('window', 'focus', ...target, '--verify');
+  const currentWindow = async () => {
+    const inventory = await peekaboo('window', 'list', '--pid', pid);
+    const front = inventory.windows.find((window) => window.window_id === main.window_id && window.is_frontmost);
+    if (!front || inventory.target_application_info?.pid !== app.pid) {
+      throw new Error('Keep the disposable Rex window in front during capture.');
+    }
+    return front;
+  };
+  const {
+    bounds: { x, y, width, height },
+  } = await currentWindow();
+  const region = [Math.ceil(x), Math.ceil(y), Math.floor(width) - 1, Math.floor(height) - 1];
+  const raw = join(root, 'launcher-native.mov');
+  const probe = join(root, 'launcher-native.png');
+  const duration = 20;
+  const controller = new AbortController();
+  const signal = controller.signal;
+  const interrupt = () => controller.abort();
+  process.on('SIGINT', interrupt);
+  process.on('SIGTERM', interrupt);
+  const started = performance.now();
+  const recording = execute('/usr/sbin/screencapture', ['-v', `-V${duration}`, `-R${region.join(',')}`, '-x', raw], {
+    signal,
+    timeout: (duration + 10) * 1000,
+  }).then(
+    () => null,
+    (error) => error,
+  );
+  try {
+    await delay(1500, undefined, { signal });
+    await drive(async () => {
+      await currentWindow();
+      await peekabooWithSignal(signal, 'see', ...target, '--capture-engine', 'modern', '--retina', '--path', probe);
+    });
+    await currentWindow();
+    await delay(1000, undefined, { signal });
+    const elapsed = (performance.now() - started) / 1000;
+    if (elapsed >= duration) throw new Error('The launcher flow outlasted the screen recording.');
+    const error = await recording;
+    if (error)
+      throw new Error('Native screen recording failed. Check macOS Screen Recording access.', { cause: error });
+    const video = join(root, 'launcher-native.mp4');
+    await execute(
+      ffmpeg,
+      [
+        '-loglevel',
+        'error',
+        '-nostdin',
+        '-y',
+        '-i',
+        raw,
+        '-t',
+        elapsed.toFixed(2),
+        '-vf',
+        'scale=trunc(iw/2)*2:trunc(ih/2)*2',
+        '-c:v',
+        'libx264',
+        '-pix_fmt',
+        'yuv420p',
+        '-movflags',
+        '+faststart',
+        '-an',
+        video,
+      ],
+      { signal, timeout: 30000 },
+    );
+    await mkdir(output, { recursive: true });
+    await copyFile(probe, join(output, basename(probe)));
+    await copyFile(video, join(output, basename(video)));
+  } finally {
+    controller.abort();
+    await recording;
+    process.off('SIGINT', interrupt);
+    process.off('SIGTERM', interrupt);
+    await rm(raw, { force: true });
+  }
 }
 
 export async function capturePalette({

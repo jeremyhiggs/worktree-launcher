@@ -13,7 +13,7 @@ go mod tidy -diff
 go vet ./...
 golangci-lint run --enable staticcheck,unused
 biome lint .
-for file in apps/herdr/mod/*.js apps/*/tests/*.mjs scripts/*.mjs scripts/fixtures/*.js; do
+for file in apps/herdr/mod/*.js apps/*/tests/*.mjs scripts/*.mjs scripts/fixtures/*.js skills/rex-block-capture/scripts/*.mjs; do
   node --check "$file"
 done
 for file in apps/rex/rex/*.lua apps/rex/rex/worktree_launcher/*.lua apps/rex/tests/*.lua; do

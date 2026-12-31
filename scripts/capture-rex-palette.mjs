@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { copyFile, mkdir, mkdtemp, open, realpath, rm, stat, writeFile } from 'node:fs/promises';
@@ -6,7 +7,8 @@ import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs, promisify } from 'node:util';
-import { acquireCaptureDesktop, capturePalette, copyCaptureApp } from './peekaboo-capture.mjs';
+import { findFFmpeg, waitFor } from '../skills/rex-block-capture/scripts/record-rex-viewport.mjs';
+import { acquireCaptureDesktop, captureNativeBlock, capturePalette, copyCaptureApp } from './peekaboo-capture.mjs';
 import { clearGitEnvironment, goCacheEnvironment } from './sample-cli.mjs';
 
 const { values } = parseArgs({
@@ -14,16 +16,21 @@ const { values } = parseArgs({
     output: { type: 'string' },
     foreground: { type: 'boolean' },
     record: { type: 'boolean' },
+    block: { type: 'boolean' },
     help: { type: 'boolean' },
   },
 });
 if (values.help) {
   console.log('Usage: mise run screenshots:palette:rex -- [--output DIRECTORY] [--foreground] [--record]');
+  console.log('       mise run capture:rex:native -- [--output DIRECTORY]');
   process.exit(0);
 }
 if (values.record && !values.foreground) throw new Error('--record requires --foreground for live capture.');
+if (values.block && !values.record) throw new Error('--block requires --foreground and --record.');
 const repository = fileURLToPath(new URL('..', import.meta.url));
-const output = resolve(values.output ?? join(repository, '.artifacts/screenshots/rex'));
+const output = resolve(
+  values.output ?? join(repository, values.block ? 'dist/rex-block-capture' : '.artifacts/screenshots/rex'),
+);
 const installed = '/Applications/Rex.app';
 const rex = join(installed, 'Contents/Helpers/Rex Server.rex/Contents/MacOS/rex');
 const execute = promisify(execFile);
@@ -46,6 +53,7 @@ let server;
 let desktop;
 let saved = false;
 try {
+  const ffmpeg = values.block ? findFFmpeg() : undefined;
   root = await realpath(await mkdtemp('/private/tmp/wlrui-'));
   const app = join(root, 'Rex Capture Demo.app');
   const socket = join(root, 'runtime/rex/server.sock');
@@ -70,8 +78,8 @@ try {
   });
   const run = async (binary, args, timeout = 15000) =>
     (await execute(binary, args, { cwd: root, env, timeout })).stdout;
-  const request = async (...args) =>
-    JSON.parse(await run(rex, ['--autostart=false', '--server', endpoint, ...args, '--json']));
+  const rexctl = (...args) => run(rex, ['--autostart=false', '--server', endpoint, ...args]);
+  const request = async (...args) => JSON.parse(await rexctl(...args, '--json'));
 
   await clearGitEnvironment(env);
   await Promise.all([env.HOME, worktrees, join(root, 'runtime/rex')].map((path) => mkdir(path, { recursive: true })));
@@ -156,20 +164,22 @@ try {
     throw new Error('Rex server identity did not match.');
 
   // The private server is already up before the app starts and holds only this sample session.
-  await run(rex, [
-    '--autostart=false',
-    '--server',
-    endpoint,
-    'new',
-    'Sample API',
-    '--cwd',
-    project,
-    '--shell=none',
-    '--',
-    '/bin/sh',
-    '-c',
-    'printf "Sample API workspace\\n"; exec /bin/sleep 120',
-  ]);
+  const checkout = values.block ? join(worktrees, 'review') : project;
+  if (values.block) await run('git', ['-C', project, 'worktree', 'add', '-b', 'review/health-check', checkout]);
+  const source = JSON.parse(
+    await rexctl(
+      'new',
+      'Sample API',
+      '--cwd',
+      checkout,
+      '--shell=none',
+      '--json',
+      '--',
+      '/bin/sh',
+      '-c',
+      'printf "Sample API workspace\\n"; exec /bin/sleep 120',
+    ),
+  );
   desktop = await launch(
     '/usr/bin/sandbox-exec',
     [
@@ -199,19 +209,87 @@ try {
     }
     await delay(200);
   }
-  await capturePalette({
-    app: desktop,
-    root,
-    output,
-    name: 'rex-command-palette',
-    foreground: values.foreground,
-    record: values.record,
-    canType,
-    dialog: true,
-    entries: [/^Worktree Launcher(?:…|\.{3})(?:\s+\(.*\))?$/i],
-    open: () =>
-      run(rex, ['--autostart=false', '--server', endpoint, '-C', client.client_id, 'do', 'client.palette.toggle']),
-  });
+  if (values.block) {
+    await waitFor(
+      async () =>
+        (await request('block', 'types')).creators.some(({ flavors }) =>
+          flavors.some(({ flavor }) => flavor === 'com.jeremyhiggs.worktrees.launcher'),
+        ),
+      'the launcher block plugin',
+    );
+    const session = source.session_id;
+    const {
+      window_id: originWindow,
+      block_ids: [origin],
+    } = source.initial_windows[0];
+    const view = () => request('session', 'inspect', session);
+    await rexctl('-C', client.client_id, 'do', 'session.select', `session_id=${session}`, `window_id=${originWindow}`);
+    await captureNativeBlock({
+      app: desktop,
+      root,
+      output,
+      ffmpeg,
+      drive: async (still) => {
+        const launcher = await request(
+          '-C',
+          client.client_id,
+          'do',
+          'worktrees_menu',
+          '--origin=palette',
+          '-s',
+          session,
+          '-b',
+          origin,
+        );
+        const [block] = launcher.block_ids;
+        assert.ok(launcher.layer_id);
+        assert.equal(launcher.window_id, originWindow);
+        const opened = await view();
+        assert.equal(opened.active_window_id, originWindow);
+        assert.equal(opened.windows[0].focused_block_id, block);
+        const scope = ['-s', session, '-b', block];
+        const key = (...keys) => rexctl('send-key', ...scope, '--action=press', ...keys);
+        const shown = (text) =>
+          waitFor(async () => (await rexctl('capture', ...scope, '--trim')).match(text)?.[0], text);
+        await key('up');
+        if ((await shown(/Choose a worktree|Find a repository/)) === 'Choose a worktree') await key('esc');
+        await shown('Find a repository');
+        for (const letter of 'smp') {
+          await key(letter);
+          await delay(150);
+        }
+        await shown('› sample-api');
+        await still();
+        await key('enter');
+        await shown('Choose a worktree');
+        await delay(750);
+        await key('esc');
+        await shown('Find a repository');
+        await key('esc');
+        const restored = await view();
+        assert.equal(restored.active_window_id, originWindow);
+        assert.equal(restored.windows.length, 1);
+        assert.equal(restored.windows[0].focused_block_id, origin);
+        assert.ok(restored.windows[0].layers.every(({ layer_id }) => layer_id !== launcher.layer_id));
+      },
+    });
+    await rexctl('kill', session);
+    assert.ok((await request('ls')).sessions.every(({ session_id }) => session_id !== session));
+    console.log(`Native Rex captures: ${output}`);
+  } else {
+    await capturePalette({
+      app: desktop,
+      root,
+      output,
+      name: 'rex-command-palette',
+      foreground: values.foreground,
+      record: values.record,
+      canType,
+      dialog: true,
+      entries: [/^Worktree Launcher(?:…|\.{3})(?:\s+\(.*\))?$/i],
+      open: () => rexctl('-C', client.client_id, 'do', 'client.palette.toggle'),
+    });
+  }
   saved = true;
 } catch (error) {
   if (root) console.error(`Rex capture fixture and logs: ${root}`);

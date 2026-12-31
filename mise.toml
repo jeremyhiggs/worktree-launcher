@@ -9,6 +9,7 @@ lockfile_platforms = ["linux-x64", "linux-arm64", "macos-x64", "macos-arm64"]
 # these plus the development tools below. mise does not support >= ranges.
 go = "1.27.5"
 node = "24.22.2"
+ffmpeg = "9.1.0"
 
 # Runtime dependency on each target machine. `mise install` selects it inside
 # this checkout. A global default is optional for launches from other folders.
@@ -164,7 +165,7 @@ run = "node scripts/capture-screenshots.mjs"
 
 [tasks."screenshots:storyboard"]
 description = "Build a labelled feature storyboard from the verified documentation screenshots"
-run = "mise -E capture exec -- node scripts/build-storyboard.mjs"
+run = "node scripts/build-storyboard.mjs"
 
 [tasks."capture:permissions"]
 description = "Check the signed Peekaboo Bridge permissions"
@@ -177,3 +178,11 @@ run = "mise -E capture exec -- node scripts/capture-screenshots.mjs --palette"
 [tasks."screenshots:palette:rex"]
 description = "Capture the Worktree Launcher command in disposable Rex"
 run = "mise -E capture exec -- node scripts/capture-rex-palette.mjs"
+
+[tasks."capture:rex:block"]
+description = "Record desktop and simulated iPhone launcher blocks against disposable Rex"
+run = "node scripts/smoke-rex.mjs --capture-block"
+
+[tasks."capture:rex:native"]
+description = "Record the launcher in a disposable Rex.app window on macOS"
+run = "mise -E capture exec -- node scripts/capture-rex-palette.mjs --block --foreground --record"

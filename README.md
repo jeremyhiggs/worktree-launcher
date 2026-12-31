@@ -47,6 +47,8 @@ Choose **Worktree Launcher…** in Rex to search repos and resume worktrees. See
 - [macOS demo of repo search and pane resume](docs/demos/rex-macos-workspaces.mp4)
 - [macOS demo of fetching a branch and creating a worktree](docs/demos/rex-macos-create-worktree.mp4)
 
+To record launcher demos from a checkout, see the [Rex Block Capture skill](skills/rex-block-capture/SKILL.md).
+
 ## Terminal CLI
 
 `new` and `open` detect Herdr from `HC_SOCKET`/`HC_SESSION` and Rex from `REX_BLOCK`. Use `--target` to override or resolve ambiguous context:

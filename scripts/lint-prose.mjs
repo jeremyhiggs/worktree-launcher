@@ -13,6 +13,7 @@ const scope = [
   'apps',
   'packages',
   'scripts',
+  'skills',
   '.github',
   'version.go',
   'mise.toml',

@@ -26,6 +26,8 @@ import { clearGitEnvironment, goCacheEnvironment } from './sample-cli.mjs';
 
 const execute = promisify(execFile);
 const repository = fileURLToPath(new URL('..', import.meta.url));
+const capture = process.argv.includes('--capture-block') ? await import('./capture-rex-block.mjs') : null;
+const captureTools = capture?.checkCaptureTools();
 const amber = process.env.WLR_AMBER_LUA;
 if (amber && !isAbsolute(amber)) throw new Error('Set WLR_AMBER_LUA to the absolute path of amber.lua.');
 let binary = 'rex';
@@ -53,7 +55,8 @@ const remoteProjects = join(root, 'remote-projects');
 const remoteProject = join(remoteProjects, 'remote-demo');
 const remoteWorktrees = join(root, 'remote-worktrees');
 const remoteBranch = 'smoke/remote-launcher';
-const origin = join(root, basename(repository));
+const blockBranch = 'smoke/block-created';
+const origin = join(root, 'origin', basename(repository));
 const project = join(root, 'demo');
 const worktrees = join(root, 'worktrees');
 const helper = join(root, 'worktree-launcher');
@@ -73,6 +76,7 @@ const remoteRexCall = (...args) => run(binary, ['--autostart=false', '--server',
 const git = (folder, ...args) => run('git', ['-C', folder, ...args]);
 const servers = [];
 const unsupportedRex = Symbol('Verified unsupported Rex');
+const finishedCapture = Symbol('Finished Rex block capture');
 async function startServer(config, endpoint, socket, state, serverEnv) {
   const server = spawn(
     binary,
@@ -196,7 +200,7 @@ try {
   await mkdir(remoteBin);
   await writeFile(
     join(remoteBin, 'wt'),
-    `#!/bin/sh\nfor arg in "$@"; do\n  if [ "$arg" = '${remoteBranch}' ]; then sleep 11; break; fi\ndone\nexec ${JSON.stringify(realWt)} "$@"\n`,
+    `#!/bin/sh\nfor arg in "$@"; do\n  case "$arg" in\n    '${remoteBranch}') sleep 11; break ;;\n    '${blockBranch}') sleep 2; break ;;\n  esac\ndone\nexec ${JSON.stringify(realWt)} "$@"\n`,
     { mode: 0o700 },
   );
   await writeFile(join(remoteBin, 'fzf'), '#!/bin/sh\nexit 99\n', { mode: 0o700 });
@@ -235,7 +239,16 @@ func main() {
   const realRex = isAbsolute(binary) ? binary : (await run('sh', ['-c', 'command -v rex'])).trim();
   await writeFile(
     remoteRex,
-    `#!/bin/sh\nexec ${JSON.stringify(realRex)} --server ${JSON.stringify(remoteEndpoint)} "$@"\n`,
+    `#!/bin/sh
+case "$*" in
+  *'"operation":"registration"'*)
+    case "$WLR_SMOKE_IDENTITY" in
+      missing) exit 1 ;;
+      other-config) printf '%s\\n' '${JSON.stringify({ result: { config: remoteConfig } })}'; exit 0 ;;
+    esac ;;
+esac
+exec ${JSON.stringify(realRex)} --server ${JSON.stringify(remoteEndpoint)} "$@"
+`,
     { mode: 0o700 },
   );
   const remoteConfigCheck = await execute(remoteRex, ['config', 'check', '--json'], { env: remoteEnv, cwd: root });
@@ -274,7 +287,10 @@ func main() {
   await mkdir(wrongDir, { recursive: true });
   await writeFile(wrongConfig, '-- unused Rex configuration\n');
   const beforeMismatch = await configStatus();
-  await assert.rejects(registerWithEnv({ XDG_CONFIG_HOME: 'relative-config' }), /did not load this Worktree Launcher/);
+  await assert.rejects(
+    registerWithEnv({ XDG_CONFIG_HOME: 'relative-config', WLR_SMOKE_IDENTITY: 'other-config' }),
+    /did not load this Worktree Launcher/,
+  );
   assert.equal((await configStatus()).generation, beforeMismatch.generation + 1);
   assert.equal(await readFile(wrongConfig, 'utf8'), '-- unused Rex configuration\n');
   assert.deepEqual(await readdir(wrongDir), ['init.lua']);
@@ -304,6 +320,16 @@ func main() {
   assert.ok(!registration.includes(remoteRex));
   assert.equal(await readlink(remoteConfig), remoteDotfile);
   assert.equal((await stat(remoteDotfile)).mode & 0o777, 0o640);
+  const beforeFailedIdentity = await configStatus();
+  await assert.rejects(
+    registerWithEnv({ WLR_SMOKE_IDENTITY: 'missing' }, '--project-root', root),
+    /Previous Rex files restored/,
+  );
+  const afterFailedIdentity = await configStatus();
+  assert.equal(afterFailedIdentity.generation, beforeFailedIdentity.generation + 2);
+  assert.equal(afterFailedIdentity.hash, beforeFailedIdentity.hash);
+  assert.equal(await readFile(remoteConfig, 'utf8'), registration);
+  assert.equal(await readFile(actionFile, 'utf8'), actionSource);
   const legacySettings = JSON.stringify({
     project_root: remoteProjects,
     worktree_root: remoteWorktrees,
@@ -348,7 +374,7 @@ func main() {
     main = "worktree_launcher", subdir = "apps/rex",
     opts = {
       helper = ${luaPath(helperPath)}, rex = ${luaPath(rexPath)},
-      endpoint = ${JSON.stringify(remoteEndpoint)}, project_root = ${JSON.stringify(remoteProjects)},
+      project_root = ${JSON.stringify(remoteProjects)},
       worktree_root = ${JSON.stringify(remoteWorktrees)},
     },
   } },
@@ -404,8 +430,29 @@ printf '%s\\n' '${JSON.stringify({ version: '0.0.0', helper: mismatchedHelper, p
       'Amber passed: missing and mismatched helpers, restricted PATH, and migration without duplicate registration.',
     );
   }
+  if (capture) {
+    const checkout = join(remoteWorktrees, 'review');
+    await git(remoteProject, 'worktree', 'add', '--quiet', '-b', 'review/health-check', checkout);
+    await capture.captureRexBlock(remoteRexCall, remoteSocket, checkout, captureTools);
+    throw finishedCapture;
+  }
   await startServer(config, endpoint, socket, join(root, 'state'), env);
   assert.equal(JSON.parse(await rex('whoami', '--json')).endpoint, endpoint);
+  const matches = await rex(
+    'do',
+    '-e',
+    `local candidates = {}
+for i = 1, 4096 do candidates[i] = string.rep("a", 256) end
+candidates[4097] = "unique repository"
+local result = assert(rex.exec({ ${JSON.stringify(helper)}, "rex-match-repositories", "--request", "-" }, {
+  stdin = rex.json.encode({ query = "unique", candidates = candidates }),
+  timeout = 2,
+}))
+assert(result.ok, result.stderr)
+return rex.json.decode(result.stdout)`,
+    '--json',
+  );
+  assert.deepEqual(JSON.parse(matches), [4097]);
   const { actions } = JSON.parse(await rex('actions', '--json'));
   assert.deepEqual(
     actions
@@ -837,7 +884,6 @@ printf '%s\\n' '${JSON.stringify({ version: '0.0.0', helper: mismatchedHelper, p
         beforeResume,
       );
 
-      const blockBranch = 'smoke/block-created';
       await send('esc', 'enter');
       const bases = await screenWith('Choose a base branch');
       assert.ok(bases.includes('› main   Current branch'));
@@ -862,9 +908,15 @@ printf '%s\\n' '${JSON.stringify({ version: '0.0.0', helper: mismatchedHelper, p
       await screenWith(`Create worktree for ${blockBranch}`);
       await screenWith(join(remoteWorktrees, projects[0].basename, 'smoke-block-created'));
       assert.equal(await git(remoteProject, 'branch', '--list', blockBranch), '');
-      const [createdTab] = await selectAfter(() => send('enter'), {
-        error: { code: 'conflict', message: 'Smoke test declined tab selection.' },
-      });
+      const [createdTab] = await selectAfter(
+        async () => {
+          await send('enter', 'enter');
+          await screenWith('Opening checkout…');
+        },
+        {
+          error: { code: 'conflict', message: 'Smoke test declined tab selection.' },
+        },
+      );
       assert.equal(
         (await sessions()).find((s) => s.session_id === createdTab.session_id)?.label,
         `${label} · ${blockBranch}`,
@@ -1104,7 +1156,8 @@ printf '%s\\n' '${JSON.stringify({ version: '0.0.0', helper: mismatchedHelper, p
     'Rex smoke passed: local CLI preview and creation, session reuse, explicit session target, and remote registration, discovery, identity check, creation and new tab.',
   );
 } catch (error) {
-  if (error !== unsupportedRex) throw error;
+  if (error === unsupportedRex && capture) throw new Error('Block capture requires Rex Server 1.1 with block support.');
+  if (error !== unsupportedRex && error !== finishedCapture) throw error;
 } finally {
   for (const server of servers.reverse()) {
     if (!server.pid || server.exitCode !== null || server.signalCode !== null) continue;
