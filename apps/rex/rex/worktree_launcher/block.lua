@@ -1,6 +1,12 @@
-local heading = rex.tui.style({ bold = true })
-local muted = rex.tui.style({ dim = true })
-local highlight = rex.tui.style({ fg = "#ffffff", bg = "#294573", bold = true })
+local ink = { light = "#192437", dark = "#e6edf7" }
+local soft = { light = "#526685", dark = "#92acd7" }
+local tint = { light = "#e1ebfb", dark = "#243554" }
+local heading = rex.tui.style({ fg = ink, bold = true })
+local muted = rex.tui.style({ fg = soft })
+local highlight = rex.tui.style({ fg = ink, bg = tint, bold = true })
+local selected_detail = rex.tui.style({ fg = { light = "#355684", dark = "#abc9f5" }, bg = tint })
+local accent = rex.tui.style({ fg = { light = "#215da9", dark = "#89bbff" } })
+local dirty = rex.tui.style({ fg = { light = "#965400", dark = "#f3be72" } })
 local warning = rex.tui.style({ fg = "#ffe2a1", bg = "#493413", bold = true })
 
 local function backend(cache, operation, input)
@@ -88,7 +94,6 @@ local function show_worktrees(cache, repo)
     cache.message = err
     return false
   end
-  cache.remotes = inventory.remotes
   cache.page, cache.repo, cache.inventory = "worktrees", repo, inventory
   cache.rows, cache.index =
     {
@@ -169,7 +174,7 @@ local function show_branches(cache, intent)
     cache.message = err
     return
   end
-  cache.intent = intent
+  cache.intent, cache.remotes = intent, inventory.remotes
   cache.ref_field, cache.branch_field = rex.tui.field({}), rex.tui.field({})
   set_refs(cache, inventory.refs)
 end
@@ -359,9 +364,17 @@ local function keys(cache, ev)
     end
   elseif key == "ctrl+r" and cache.page == "repositories" then
     show_repositories(cache, true)
-  elseif key == "ctrl+r" and (cache.page == "worktrees" or cache.page == "branches") and #cache.remotes > 0 then
-    if cache.page == "worktrees" then show_branches(cache, "existing") end
-    if cache.page == "branches" then choose_remote(cache) end
+  elseif key == "ctrl+r" and cache.page == "worktrees" then
+    local selected = cache.rows[cache.index]
+    if not show_worktrees(cache, cache.repo) then return end
+    for i, row in ipairs(cache.rows) do
+      if row.action == selected.action and row.path == selected.path and row.fresh_tab == selected.fresh_tab then
+        cache.index = i
+        break
+      end
+    end
+  elseif key == "ctrl+r" and cache.page == "branches" and #cache.remotes > 0 then
+    choose_remote(cache)
   elseif cache.page == "confirm" then
     return
   elseif cache.page == "branch" then
@@ -385,6 +398,62 @@ local function line(frame, row, text, style)
   frame:print(1, row, style and style(printable) or printable)
 end
 
+local function draw_footer(cache, frame)
+  local x = 1
+  local compact = frame.width < 64
+  local function hint(key, action)
+    local size = rex.text.width(key) + 1 + rex.text.width(action)
+    if x + size - 1 > frame.width then return end
+    frame:print(x, frame.height, heading(key), muted(" " .. action))
+    x = x + size + (compact and 1 or 2)
+  end
+  if cache.launch_id then return hint("Enter", "Check status") end
+  local enter = "Select"
+  local selected = cache.rows[cache.index]
+  if cache.page == "branch" then
+    enter = "Continue"
+  elseif cache.page == "confirm" then
+    enter = "Launch"
+  elseif cache.page == "prompt" or cache.page == "programs" then
+    enter = "Continue"
+  elseif cache.page == "panes" then
+    enter = selected and selected.minimized and "Pane minimized" or "Resume pane"
+  elseif cache.page == "worktrees" and selected and selected.panes then
+    local count = #selected.panes
+    if count == 0 then
+      enter = "Choose program"
+    elseif count == 1 then
+      enter = selected.panes[1].minimized and "Pane minimized" or "Resume pane"
+    else
+      enter = "Choose pane"
+    end
+  end
+  if enter == "Pane minimized" then
+    hint("", enter)
+  else
+    hint(compact and "↵" or "Enter", enter)
+  end
+  local list = cache.page ~= "branch" and cache.page ~= "prompt" and cache.page ~= "confirm"
+  local fetch = cache.page == "branches" and #cache.remotes > 0
+  local refresh = cache.page == "worktrees" or (cache.page == "repositories" and cache.browse)
+  if list and (not compact or not (fetch or refresh)) then hint("↑↓", "Move") end
+  if refresh then
+    hint("Ctrl+R", "Refresh")
+  elseif fetch then
+    local target = #cache.remotes == 1 and cache.remotes[1].name or "remote…"
+    local action = "Fetch from " .. target:gsub("%c", " ")
+    local suffix = cache.dismissible and "  Esc Back  Ctrl+Q Dismiss" or "  Esc Back"
+    local fits = x - 1 + rex.text.width("Ctrl+R " .. action .. suffix) <= frame.width
+    hint("Ctrl+R", fits and action or "Fetch")
+  end
+  if cache.page == "repositories" then
+    if cache.dismissible then hint("Esc", "Close") end
+  else
+    hint("Esc", cache.page == "worktrees" and "Repos" or "Back")
+  end
+  if cache.dismissible then hint("Ctrl+Q", "Dismiss") end
+end
+
 local function draw(ctx, frame)
   local cache = ctx.cache
   local field
@@ -405,7 +474,7 @@ local function draw(ctx, frame)
     local action = launch.input.checkout and "Open" or "Create worktree for"
     line(frame, 1, action .. " " .. launch.input.reviewed.name, heading)
     line(frame, 2, cache.inventory.host .. "  ·  " .. launch.program, muted)
-    line(frame, 4, launch.input.reviewed.path)
+    line(frame, 4, launch.input.reviewed.path, accent)
   elseif cache.page == "branches" then
     line(frame, 1, cache.intent == "new" and "Choose a base branch" or "Choose an existing branch", heading)
     line(frame, 2, "Filter local and fetched remote branches", muted)
@@ -450,12 +519,23 @@ local function draw(ctx, frame)
       end
       local row = 4 + i - offset
       if selected then line(frame, row, string.rep(" ", frame.width), highlight) end
-      line(frame, row, prefix .. title .. (detail and "   " .. detail or ""), selected and highlight or nil)
+      local label = (prefix .. title):gsub("%c", " ")
+      local style = item.status == "Dirty" and dirty or muted
+      if detail then
+        frame:print(
+          1,
+          row,
+          selected and highlight(label) or label,
+          (selected and selected_detail or style)("   " .. detail:gsub("%c", " "))
+        )
+      else
+        line(frame, row, label, selected and highlight or nil)
+      end
     end
     local row = cache.rows[cache.index]
     if row then
       local detail = cache.page == "panes" and row.block_id or row.path
-      if detail then line(frame, frame.height - 2, detail, muted) end
+      if detail then line(frame, frame.height - 2, detail, accent) end
     elseif cache.page == "repositories" then
       line(frame, 5, cache.loading and "Loading repositories…" or "No repositories match.", muted)
     elseif cache.page == "branches" then
@@ -463,45 +543,7 @@ local function draw(ctx, frame)
     end
   end
   if cache.message then line(frame, frame.height - 1, cache.message, warning) end
-  if cache.launch_id then
-    line(frame, frame.height, "Enter Check status", muted)
-    return
-  end
-  local enter = "Enter Select"
-  local selected = cache.rows[cache.index]
-  if cache.page == "branch" then
-    enter = "Enter Continue"
-  elseif cache.page == "confirm" then
-    enter = "Enter Launch"
-  elseif cache.page == "prompt" or cache.page == "programs" then
-    enter = "Enter Continue"
-  elseif cache.page == "panes" then
-    enter = selected and selected.minimized and "Pane minimized" or "Enter Resume pane"
-  elseif cache.page == "worktrees" and selected and selected.panes then
-    local count = #selected.panes
-    if count == 0 then
-      enter = "Enter Choose program"
-    elseif count == 1 then
-      enter = selected.panes[1].minimized and "Pane minimized" or "Enter Resume pane"
-    else
-      enter = "Enter Choose pane"
-    end
-  end
-  if cache.page ~= "branch" and cache.page ~= "prompt" and cache.page ~= "confirm" then
-    enter = enter .. "  ↑↓ Move"
-  end
-  local back = "  Esc Back"
-  if cache.page == "repositories" then
-    back = cache.dismissible and "  Esc Close" or ""
-    if cache.browse and not cache.message then line(frame, frame.height - 1, "Ctrl+R Refresh", heading) end
-  end
-  if (cache.page == "worktrees" or cache.page == "branches") and #cache.remotes > 0 and not cache.message then
-    local target = #cache.remotes == 1 and cache.remotes[1].name or "remote…"
-    line(frame, frame.height - 1, "Ctrl+R Fetch from " .. target, heading)
-  end
-  if cache.page == "worktrees" then back = "  Esc Repos" end
-  if cache.dismissible then back = back .. "  Ctrl+Q Dismiss" end
-  line(frame, frame.height, enter .. back, muted)
+  draw_footer(cache, frame)
 end
 
 rex.block_type({

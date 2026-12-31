@@ -131,11 +131,20 @@ export async function captureRexBlock(rex, socket, checkout, tools, publishBranc
             await pause();
 
             await key(block, 'enter');
-            await shown(block, 'Ctrl+R Fetch from origin');
+            await shown(block, 'Choose a worktree');
+            await shown(block, 'Ctrl+R Refresh');
             await render(await screen(block, 'html'), true);
             await captureStill(join(output, `worktrees-${name}.png`));
             await pause();
             const branch = await publishBranch();
+            await key(block, 'down', 'ctrl+r');
+            await shown(block, '› Open Existing Branch…');
+            await render(await screen(block, 'html'), true);
+            await pause();
+            await key(block, 'enter');
+            await shown(block, 'Ctrl+R Fetch');
+            await render(await screen(block, 'html'), true);
+            await pause();
             await key(block, 'ctrl+r');
             await shown(block, `origin/${branch}`);
             await render(await screen(block, 'html'), true);

@@ -694,10 +694,19 @@ return rex.json.decode(result.stdout)`,
       await remoteRexCall('block', 'call', '-b', overlayBlock, 'resize', '{"columns":170,"rows":24}');
       await remoteRexCall('block', 'send-key', '-b', overlayBlock, 'up');
       await capture(overlayBlock, '› New Worktree…');
+      await remoteRexCall('block', 'send-key', '-b', overlayBlock, '--action=press', 'down', 'ctrl+r');
+      const refreshedList = await capture(overlayBlock, '› Open Existing Branch…');
+      assert.match(refreshedList, /Enter Select .*Ctrl\+R Refresh .*Esc Repos/);
       await remoteRexCall('block', 'send-key', '-b', overlayBlock, '--action=press', 'esc');
       await capture(overlayBlock, 'Esc Close');
       const styled = await remoteRexCall('block', 'capture', '-b', overlayBlock, '--format', 'vt', '--trim');
-      assert.ok(styled.split('\x1b[').some((span) => /^[\d;:]*1mFind a repository/.test(span)));
+      const bold = styled
+        .split('\x1b[1m')
+        .slice(1)
+        .map((span) => span.split('\x1b[0m')[0]);
+      assert.ok(bold.some((span) => span.endsWith('Find a repository')));
+      assert.ok(bold.some((span) => span.endsWith('Ctrl+R')));
+      assert.ok(!bold.some((span) => span.includes('Refresh')));
       assert.match(styled, /48[;:]2[;:]/);
       await remoteRexCall('block', 'send-key', '-b', overlayBlock, '--action=press', 'esc');
       await waitFor(

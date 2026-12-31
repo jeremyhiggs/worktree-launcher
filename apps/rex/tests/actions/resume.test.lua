@@ -128,7 +128,6 @@ local mock_rex = {
     local values = {
       selection = { project = project, checkout = args.path, ref = "refs/heads/main" },
       workspaces = workspaces,
-      remotes = {},
       identities = {},
     }
     for _, path in ipairs(args.paths or {}) do

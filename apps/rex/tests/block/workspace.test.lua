@@ -38,6 +38,7 @@ local rex_mock = {
     if operation == "block_branches" then
       return {
         result = {
+          remotes = { { name = "origin", label = "origin" } },
           refs = {
             { ref = "refs/remotes/origin/release", kind = "remote", reason = "" },
             { ref = "refs/heads/main", checkout = path, reason = "" },
@@ -76,7 +77,6 @@ local rex_mock = {
     return {
       result = {
         project = "repo",
-        remotes = { { name = "origin", label = "origin" } },
         host = "fixture",
         ref = "refs/heads/main",
         checkouts = {
@@ -93,6 +93,7 @@ local rex_mock = {
       },
     }
   end,
+  text = { width = function(text) return #text end },
   tui = {
     style = function()
       return function(text) return text end
@@ -120,12 +121,12 @@ local function keys(...)
     block.key(ctx, { key = key })
   end
 end
-local function draw()
+local function draw(width)
   local rows = {}
   block.draw(ctx, {
     height = 20,
-    width = 90,
-    print = function(_, _, row, text) rows[row] = text end,
+    width = width or 90,
+    print = function(_, x, row, ...) rows[row] = (x == 1 and "" or rows[row] .. "  ") .. table.concat({ ... }) end,
     cut_top = function()
       return nil, { field = function() end }
     end,
@@ -187,31 +188,39 @@ ctx = { cache = {}, options = { browse = true, current = path } }
 block.create(ctx)
 assert(ctx.cache.page == "worktrees" and selection.path == path and not selection.explicit)
 assert(ctx.cache.rows[ctx.cache.index].label == "New Worktree…")
-assert(draw()[19] == "Ctrl+R Fetch from origin")
-keys("tab")
-assert(ctx.cache.page == "worktrees")
+assert(not draw()[19] and draw()[20]:find("Ctrl+R Refresh", 1, true))
+keys("down", "down")
+local previous = ctx.cache.inventory
 keys("ctrl+r")
-assert(ctx.cache.page == "branches" and draw()[19] == "Ctrl+R Fetch from origin")
+assert(ctx.cache.page == "worktrees" and ctx.cache.inventory ~= previous)
+assert(ctx.cache.rows[ctx.cache.index].path == path)
+unavailable = true
+keys("ctrl+r")
+assert(ctx.cache.page == "worktrees" and draw()[19] == "Checkout is unavailable.")
+unavailable = false
+keys("up", "enter")
+assert(draw()[20]:find("Ctrl+R Fetch from origin", 1, true) and not draw()[19])
+assert(draw(50)[20]:find("Ctrl+R Fetch", 1, true))
+keys("l", "a", "t", "ctrl+r")
+assert(ctx.cache.page == "branches" and ctx.cache.ref_field.text == "lat")
 keys("enter")
 assert(draw()[2] == "refs/remotes/origin/latest")
-keys("esc", "esc")
+keys("esc")
 ctx.cache.remotes[2] = { name = "upstream", label = "upstream" }
 keys("ctrl+r")
 assert(ctx.cache.page == "remotes" and draw()[6]:find("upstream"))
 keys("enter")
 assert(ctx.cache.rows[1].label == "origin/latest")
-keys("esc")
 ctx.cache.remotes = {}
-assert(not draw()[19])
-keys("ctrl+r")
-assert(ctx.cache.page == "worktrees")
+assert(not draw()[20]:find("Ctrl+R", 1, true))
+keys("esc")
 keys("down", "enter", "enter")
 assert(ctx.cache.page == "programs")
 assert(draw()[2] == "refs/remotes/origin/release")
 keys("esc", "esc")
 keys("esc")
 assert(ctx.cache.page == "repositories" and ctx.cache.rows[2].path == path)
-assert(draw()[19] == "Ctrl+R Refresh")
+assert(draw()[20]:find("Ctrl+R Refresh", 1, true))
 assert(not draw()[20]:find("Ctrl+Q", 1, true))
 keys("ctrl+q")
 assert(not dismissed)

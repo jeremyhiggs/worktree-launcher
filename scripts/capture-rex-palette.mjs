@@ -259,9 +259,16 @@ try {
         await shown('› sample-api');
         await still('launcher');
         await key('enter');
-        await shown('Ctrl+R Fetch from origin');
+        await shown('Choose a worktree');
+        await shown('Ctrl+R Refresh');
         await delay(750);
         await still('worktrees');
+        await key('down', 'ctrl+r');
+        await shown('› Open Existing Branch…');
+        await delay(500);
+        await key('enter');
+        await shown('Ctrl+R Fetch from origin');
+        await delay(750);
         await key('ctrl+r');
         await shown('› origin/pagination');
         await delay(750);
