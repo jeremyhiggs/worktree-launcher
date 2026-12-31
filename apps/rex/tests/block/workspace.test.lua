@@ -121,10 +121,10 @@ local function keys(...)
     block.key(ctx, { key = key })
   end
 end
-local function draw(width)
+local function draw(width, height)
   local rows = {}
   block.draw(ctx, {
-    height = 20,
+    height = height or 20,
     width = width or 90,
     print = function(_, x, row, ...) rows[row] = (x == 1 and "" or rows[row] .. "  ") .. table.concat({ ... }) end,
     cut_top = function()
@@ -198,6 +198,10 @@ unavailable = true
 keys("ctrl+r")
 assert(ctx.cache.page == "worktrees" and draw()[18] == "Checkout is unavailable.")
 assert(draw()[19] == string.rep("─", 90))
+local short = draw(50, 8)
+assert(short[5]:find(ctx.cache.rows[ctx.cache.index].label, 1, true))
+assert(short[6] == "Checkout is unavailable." and short[7] == string.rep("─", 50))
+assert(short[8]:find("Ctrl+R Refresh", 1, true))
 unavailable = false
 keys("up", "enter")
 assert(draw()[20]:find("Ctrl+R Fetch from origin", 1, true))

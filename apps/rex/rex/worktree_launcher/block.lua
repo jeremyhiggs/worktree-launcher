@@ -506,7 +506,7 @@ local function draw(ctx, frame)
   end
   if cache.page ~= "branch" and cache.page ~= "prompt" and cache.page ~= "confirm" then
     local detail_row = frame.height - (cache.message and 3 or 2)
-    local height = math.max(0, detail_row - 5)
+    local height = detail_row == 5 and 1 or math.max(0, detail_row - 5)
     local offset = math.max(0, cache.index - height)
     for i = offset + 1, math.min(offset + height, #cache.rows) do
       local item = cache.rows[i]
@@ -538,7 +538,7 @@ local function draw(ctx, frame)
     local row = cache.rows[cache.index]
     if row then
       local detail = cache.page == "panes" and row.block_id or row.path
-      if detail then line(frame, detail_row, detail, accent) end
+      if detail and detail_row > 5 then line(frame, detail_row, detail, accent) end
     elseif cache.page == "repositories" then
       line(frame, 5, cache.loading and "Loading repositories…" or "No repositories match.", muted)
     elseif cache.page == "branches" then
