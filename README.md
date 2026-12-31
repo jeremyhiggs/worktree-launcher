@@ -8,6 +8,8 @@ Open a Git branch in its own directory and start a shell or coding agent there. 
 
 On each Mac or Linux host that holds your repositories, install Git and [mise](https://mise.jdx.dev/). You need [Worktrunk](https://worktrunk.dev/) (`wt`) to create worktrees. Skip its install command if you have it.
 
+Run setup outside projects that pin a different version in mise. Use the same folder for both install and registration.
+
 ```sh
 mise use -g worktrunk@latest
 mise use -g github:jeremyhiggs/worktree-launcher@latest

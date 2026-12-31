@@ -4,7 +4,7 @@ A native Herdr overlay for Git worktrees on local and connected Linux or macOS m
 
 ## Install or update
 
-Install the shared CLI on macOS or Linux, then register the Herdr UI:
+Install the shared CLI on macOS or Linux, then register the Herdr UI. Run both commands outside projects that pin a different version in mise.
 
 ```sh
 mise use -g github:jeremyhiggs/worktree-launcher@latest
