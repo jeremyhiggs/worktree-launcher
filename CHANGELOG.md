@@ -9,6 +9,7 @@ We use [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) for this file. W
 - Open the new Rex block with **Worktree Launcher…** or **Ctrl+Shift+G**. It starts in the focused repo.
 - Jump to the branch picker or base branch picker with **Open Branch in New Worktree…** and **New Worktree…** in the Rex palette.
 - Press Escape to search other repos by name or path with fzf's matcher built into the CLI. Use **Change Host…** to browse a connected Rex server.
+- Press **Ctrl+R** in the Rex worktree list to fetch from a remote and choose a branch to open.
 - See each worktree's branch, uncommitted changes, and linked panes. Select a linked worktree to focus its existing pane.
 - Read bundled third-party notices with `worktree-launcher --licenses`.
 - Manage the Rex Lua integration with Amber while installing the matching Worktree Launcher executable from the release.

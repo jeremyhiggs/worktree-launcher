@@ -2,6 +2,7 @@ local block, ctx
 local path = "/projects/repo"
 local unavailable, selection, creation, status_error, timer, cancelled, timer_refused
 local poll_count = 0
+local dismissed, left_hosts
 local rex_mock = {
   block_type = function(spec) block = spec end,
   every = function(_, fn)
@@ -22,8 +23,18 @@ local rex_mock = {
     assert(method == "client.action" and request.action == "worktrees_menu")
     local operation = request.args.operation
     if operation == "capabilities" then return { result = { git = true, worktrunk = true } } end
-    if operation == "block_repositories" then return { result = { { label = "repo", path = path } } } end
-    if operation == "block_host_mode" then return { result = {} } end
+    if operation == "block_repositories" then
+      if request.args.input.refresh then return { result = { { label = "updated", path = path } } } end
+      return { result = { { label = "repo", path = path } } }
+    end
+    if operation == "block_host_mode" then
+      left_hosts = request.args.input.leave
+      return { result = {} }
+    end
+    if operation == "block_dismiss" then
+      dismissed = request.args.input
+      return { result = {} }
+    end
     if operation == "block_branches" then
       return {
         result = {
@@ -31,9 +42,12 @@ local rex_mock = {
             { ref = "refs/remotes/origin/release", kind = "remote", reason = "" },
             { ref = "refs/heads/main", checkout = path, reason = "" },
           },
-          remotes = { { name = "origin" } },
         },
       }
+    end
+    if operation == "block_fetch" then
+      assert(request.args.input.remote == "origin" and request.args.input.path == path)
+      return { result = { { ref = "refs/remotes/origin/latest", kind = "remote", reason = "" } } }
     end
     if operation == "block_plan" then return { result = { path = "/worktrees/fix", name = "fix" } } end
     if operation == "block_launch" then
@@ -62,6 +76,7 @@ local rex_mock = {
     return {
       result = {
         project = "repo",
+        remotes = { { name = "origin", label = "origin" } },
         host = "fixture",
         ref = "refs/heads/main",
         checkouts = {
@@ -172,12 +187,37 @@ ctx = { cache = {}, options = { browse = true, current = path } }
 block.create(ctx)
 assert(ctx.cache.page == "worktrees" and selection.path == path and not selection.explicit)
 assert(ctx.cache.rows[ctx.cache.index].label == "New Worktree…")
+assert(draw()[19] == "Ctrl+R Fetch from origin")
+keys("tab")
+assert(ctx.cache.page == "worktrees")
+keys("ctrl+r")
+assert(ctx.cache.page == "branches" and draw()[19] == "Ctrl+R Fetch from origin")
+keys("enter")
+assert(draw()[2] == "refs/remotes/origin/latest")
+keys("esc", "esc")
+ctx.cache.remotes[2] = { name = "upstream", label = "upstream" }
+keys("ctrl+r")
+assert(ctx.cache.page == "remotes" and draw()[6]:find("upstream"))
+keys("enter")
+assert(ctx.cache.rows[1].label == "origin/latest")
+keys("esc")
+ctx.cache.remotes = {}
+assert(not draw()[19])
+keys("ctrl+r")
+assert(ctx.cache.page == "worktrees")
 keys("down", "enter", "enter")
 assert(ctx.cache.page == "programs")
 assert(draw()[2] == "refs/remotes/origin/release")
 keys("esc", "esc")
 keys("esc")
 assert(ctx.cache.page == "repositories" and ctx.cache.rows[2].path == path)
+assert(draw()[19] == "Ctrl+R Refresh")
+assert(not draw()[20]:find("Ctrl+Q", 1, true))
+keys("ctrl+q")
+assert(not dismissed)
+assert(ctx.cache.rows[2].label == "repo")
+keys("ctrl+r")
+assert(ctx.cache.rows[2].label == "updated")
 
 unavailable = true
 ctx = { cache = {}, options = { browse = true, current = path } }
@@ -196,7 +236,7 @@ assert(draw()[2] == "Choose a worktree")
 ctx = { cache = {}, options = { browse = true, initial_intent = "existing", hosts = { { label = "Another host" } } } }
 block.create(ctx)
 assert(draw()[1] == "Find a repository")
-keys("ctrl+h")
+keys("down", "enter")
 assert(block.methods.host_picker.run(ctx, {}).initial_intent == "existing")
 keys("esc", "enter")
 local branches = draw()
@@ -205,6 +245,27 @@ assert(branches[5]:find("› origin/release", 1, true) and #ctx.cache.rows == 2)
 assert(branches[6]:find("Fetch Branches…", 1, true))
 keys("enter")
 assert(draw()[1] == "Choose what to launch")
+
+ctx = { cache = {}, options = { current = path, source_block = "pane-first001" } }
+block.create(ctx)
+keys("down", "down")
+assert(draw()[20]:find("Enter Choose pane", 1, true))
+keys("down")
+assert(draw()[8]:find("› New Tab…", 1, true))
+keys("enter")
+assert(ctx.cache.page == "programs" and ctx.cache.launch.input.fresh_tab and ctx.cache.launch.input.checkout == path)
+
+ctx = { id = "overlay", cache = {}, options = { current = path, dismissible = true, hosts = { { label = "host" } } } }
+block.create(ctx)
+keys("enter", "enter")
+assert(ctx.cache.page == "branch" and draw()[20]:find("Ctrl+Q Dismiss", 1, true))
+keys("ctrl+q")
+assert(dismissed.launcher_id == "overlay" and dismissed.restore and ctx.cache.branch_field.text == "")
+dismissed = nil
+keys("esc", "esc", "esc", "down", "enter")
+assert(ctx.cache.page == "hosts")
+keys("ctrl+q")
+assert(left_hosts and dismissed)
 
 status_error = "Rex server status is unavailable."
 ctx = { cache = {}, options = { browse = true } }

@@ -523,6 +523,7 @@ return function(config)
     local inventory = checked(request("workspaces", { path = current.checkout }))
     inventory.project = current.project.label
     inventory.ref = current.ref
+    inventory.remotes = checked(request("remotes", { project = current.project }))
     local linked = checked(checkout_panes(host_id))
     for _, checkout in ipairs(inventory.checkouts) do
       local match = linked[checkout.path]
@@ -632,7 +633,6 @@ return function(config)
     if operation == "block_branches" then
       return {
         refs = checked(request("choices", { project = current.project })),
-        remotes = checked(request("remotes", { project = current.project })),
       }
     end
     if operation == "block_fetch" then

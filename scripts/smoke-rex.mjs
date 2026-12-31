@@ -433,7 +433,12 @@ printf '%s\\n' '${JSON.stringify({ version: '0.0.0', helper: mismatchedHelper, p
   if (capture) {
     const checkout = join(remoteWorktrees, 'review');
     await git(remoteProject, 'worktree', 'add', '--quiet', '-b', 'review/health-check', checkout);
-    await capture.captureRexBlock(remoteRexCall, remoteSocket, checkout, captureTools);
+    const branches = ['pagination', 'metrics', 'health'];
+    await capture.captureRexBlock(remoteRexCall, remoteSocket, checkout, captureTools, async () => {
+      const branch = branches.shift();
+      await git(origin, 'branch', branch, 'release');
+      return branch;
+    });
     throw finishedCapture;
   }
   await startServer(config, endpoint, socket, join(root, 'state'), env);
@@ -624,6 +629,11 @@ return rex.json.decode(result.stdout)`,
     await waitForCheckout(remoteRexCall, remoteTab);
     await writeFile(join(remoteOpened.path, 'smoke-dirty.txt'), 'dirty\n');
     const source = JSON.parse(await remoteRexCall('new', 'source', '--cwd', remoteOpened.path, '--json'));
+    await waitForCheckout(remoteRexCall, {
+      session_id: source.session_id,
+      block_id: source.initial_windows[0].block_ids[0],
+      path: remoteOpened.path,
+    });
     const sessions = async () => JSON.parse(await remoteRexCall('ls', '--json')).sessions;
     await withRexTestClient(remoteSocket, async (call, nextSelection) => {
       await call('session.bootstrap', { event_scope: 'session', attach_session_ids: [source.session_id] });
@@ -713,16 +723,13 @@ return rex.json.decode(result.stdout)`,
       await capture(branchBlock, '› remote-demo');
       await branchKeys('enter');
       await capture(branchBlock, 'Choose an existing branch');
-      await branchKeys('--action=press', 'esc');
-      await capture(branchBlock, 'Choose a worktree');
-      await branchKeys('--action=press', 'esc');
-      await capture(branchBlock, 'Find a repository');
-      await branchKeys('--action=press', 'esc');
+      await capture(branchBlock, 'Ctrl+Q Dismiss');
+      await branchKeys('--action=press', 'ctrl+q');
       await waitFor(
         view,
         (current) =>
           current.windows.every((window) => window.layers.every((layer) => layer.layer_id !== branchOverlay.layer_id)),
-        'Expected Escape to close the branch shortcut overlay',
+        'Expected Ctrl+Q to close the branch shortcut overlay',
       );
       const ownerView = () => remoteRexCall('session', 'inspect', source.session_id, '--json').then(JSON.parse);
       async function assertMobileSelection(event, window, block) {
@@ -834,7 +841,12 @@ return rex.json.decode(result.stdout)`,
       ]);
       const placement = JSON.parse(await remoteRexCall('block', 'inspect', block, '--json'));
       assert.equal(placement.block.flavor, flavor);
-      await remoteRexCall('block', 'call', '-b', block, 'resize', '{"columns":170,"rows":24}');
+      await call('block.method', {
+        session_id: source.session_id,
+        block_id: block,
+        method: 'resize',
+        args: { columns: 170, rows: 24 },
+      });
       const send = (...keys) => remoteRexCall('block', 'send-key', '-b', block, ...keys);
       const screenWith = (text) => capture(block, text);
       function selectAfter(trigger, reply = { result: {} }) {
@@ -961,7 +973,7 @@ return rex.json.decode(result.stdout)`,
       await send('down', 'enter');
       const beforeFetch = await screenWith('Choose an existing branch');
       assert.doesNotMatch(beforeFetch, /ready-to-open/);
-      await send('tab', ...'ready');
+      await send('ctrl+r', ...'ready');
       await screenWith('› origin/ready-to-open');
       await send('enter');
       await screenWith('Choose what to launch');
@@ -976,11 +988,11 @@ return rex.json.decode(result.stdout)`,
       assert.equal(await git(existingPath, 'rev-parse', 'HEAD'), await git(origin, 'rev-parse', 'release'));
 
       for (let i = 0; i < 8; i++) {
-        if ((await screenWith('Choose a worktree')).includes(`› ${remoteBranch}`)) break;
+        if ((await screenWith('Choose a worktree')).includes('› New Tab…')) break;
         await send('down');
       }
-      await screenWith(`› ${remoteBranch}`);
-      await send('ctrl+n');
+      await screenWith(`› New Tab…   ${remoteBranch}`);
+      await send('enter');
       await screenWith('Choose what to launch');
       await send('enter');
       await screenWith(`Open ${remoteBranch}`);
@@ -991,6 +1003,8 @@ return rex.json.decode(result.stdout)`,
       await send('esc', 'esc', ...'/tmp/wlr-');
       await screenWith('› Use entered path');
       await screenWith('  remote-demo');
+      await send('esc');
+      await screenWith('Change Host…');
 
       await withRexTestClient(
         socket,
@@ -1013,8 +1027,10 @@ return rex.json.decode(result.stdout)`,
             ]);
             return request;
           };
-          const enterMode = async (keys, client, next) =>
-            (await modeAfter(() => keys('ctrl+h'), client, next, 'client.mode.enter')).args.name;
+          const enterMode = async (keys, client, next) => {
+            await keys(...Array(8).fill('down'));
+            return (await modeAfter(() => keys('enter'), client, next, 'client.mode.enter')).args.name;
+          };
           const mode = await enterMode(send, call, nextSelection);
           await screenWith('› remote   Current host');
           const keymap = await callLocal('client.keymap', {

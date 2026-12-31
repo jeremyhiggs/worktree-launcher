@@ -75,19 +75,29 @@ local function show_hosts(cache)
   end
 end
 
+local function has_source_pane(cache, row)
+  for _, pane in ipairs(row and row.panes or {}) do
+    if pane.block_id == cache.source_block then return true end
+  end
+  return false
+end
+
 local function show_worktrees(cache, repo)
   local inventory, err = backend(cache, "block_worktrees", { path = repo.path, explicit = repo.explicit == true })
   if not inventory then
     cache.message = err
     return false
   end
+  cache.remotes = inventory.remotes
   cache.page, cache.repo, cache.inventory = "worktrees", repo, inventory
   cache.rows, cache.index =
     {
       { label = "New Worktree…", action = "new" },
       { label = "Open Existing Branch…", action = "existing" },
     }, 1
+  local source
   for _, checkout in ipairs(inventory.checkouts) do
+    if has_source_pane(cache, checkout) then source = checkout end
     checkout.label = checkout.branch
     local count = #checkout.panes
     checkout.detail = count == 0 and "No linked pane" or count .. (count == 1 and " pane" or " panes")
@@ -97,6 +107,9 @@ local function show_worktrees(cache, repo)
       checkout.detail = checkout.status .. " · " .. checkout.detail
     end
     cache.rows[#cache.rows + 1] = checkout
+  end
+  if source then
+    cache.rows[#cache.rows + 1] = { label = "New Tab…", detail = source.branch, path = source.path, fresh_tab = true }
   end
   return true
 end
@@ -156,7 +169,7 @@ local function show_branches(cache, intent)
     cache.message = err
     return
   end
-  cache.intent, cache.remotes = intent, inventory.remotes
+  cache.intent = intent
   cache.ref_field, cache.branch_field = rex.tui.field({}), rex.tui.field({})
   set_refs(cache, inventory.refs)
 end
@@ -256,13 +269,6 @@ local function review_launch(cache, program)
   cache.launch.review_from, cache.page = cache.page, "confirm"
 end
 
-local function has_source_pane(cache, row)
-  for _, pane in ipairs(row and row.panes or {}) do
-    if pane.block_id == cache.source_block then return true end
-  end
-  return false
-end
-
 local function submit(cache)
   local row = cache.rows[cache.index]
   if cache.page == "repositories" then
@@ -300,6 +306,8 @@ local function submit(cache)
   elseif cache.page == "worktrees" and row then
     if row.action then
       show_branches(cache, row.action)
+    elseif row.fresh_tab then
+      show_programs(cache, { checkout = row.path, fresh_tab = true })
     elseif #row.panes == 0 then
       show_programs(cache, { checkout = row.path })
     elseif #row.panes == 1 then
@@ -312,16 +320,20 @@ end
 
 local function keys(cache, ev)
   local key = ev.key
+  local dismiss = key == "ctrl+q"
+  if dismiss and not cache.dismissible then return end
   if cache.page == "hosts" then
-    if key == "esc" or key == "escape" then
+    if dismiss or key == "esc" or key == "escape" then
       leave_hosts(cache)
       backend(cache, "block_host_mode", { launcher_id = cache.id, leave = true })
-      return
+      if not dismiss then return end
     elseif key == "enter" then
       return
     end
   end
-  if key == "enter" then
+  if dismiss then
+    dismiss_launcher(cache, true)
+  elseif key == "enter" then
     submit(cache)
   elseif key == "esc" or key == "escape" then
     if cache.page == "branch" then
@@ -345,15 +357,11 @@ local function keys(cache, ev)
       cache.repo_field = rex.tui.field({})
       filter_repositories(cache)
     end
-  elseif key == "ctrl+h" and cache.page == "repositories" and cache.hosts then
-    show_hosts(cache)
-  elseif key == "tab" and cache.page == "repositories" then
+  elseif key == "ctrl+r" and cache.page == "repositories" then
     show_repositories(cache, true)
-  elseif key == "tab" and cache.page == "branches" and #cache.remotes > 0 then
-    choose_remote(cache)
-  elseif key == "ctrl+n" and cache.page == "worktrees" then
-    local row = cache.rows[cache.index]
-    if has_source_pane(cache, row) then show_programs(cache, { checkout = row.path, fresh_tab = true }) end
+  elseif key == "ctrl+r" and (cache.page == "worktrees" or cache.page == "branches") and #cache.remotes > 0 then
+    if cache.page == "worktrees" then show_branches(cache, "existing") end
+    if cache.page == "branches" then choose_remote(cache) end
   elseif cache.page == "confirm" then
     return
   elseif cache.page == "branch" then
@@ -484,15 +492,15 @@ local function draw(ctx, frame)
   end
   local back = "  Esc Back"
   if cache.page == "repositories" then
-    back = cache.browse and "  Tab Refresh" or ""
-    if cache.dismissible then back = back .. "  Esc Close" end
-    if cache.hosts then back = back .. "  Ctrl+H Change host" end
+    back = cache.dismissible and "  Esc Close" or ""
+    if cache.browse and not cache.message then line(frame, frame.height - 1, "Ctrl+R Refresh", heading) end
   end
-  if cache.page == "branches" and #cache.remotes > 0 then back = back .. "  Tab Fetch" end
-  if cache.page == "worktrees" then
-    back = "  Esc Repos"
-    if has_source_pane(cache, selected) then back = back .. "  Ctrl+N New tab" end
+  if (cache.page == "worktrees" or cache.page == "branches") and #cache.remotes > 0 and not cache.message then
+    local target = #cache.remotes == 1 and cache.remotes[1].name or "remote…"
+    line(frame, frame.height - 1, "Ctrl+R Fetch from " .. target, heading)
   end
+  if cache.page == "worktrees" then back = "  Esc Repos" end
+  if cache.dismissible then back = back .. "  Ctrl+Q Dismiss" end
   line(frame, frame.height, enter .. back, muted)
 end
 

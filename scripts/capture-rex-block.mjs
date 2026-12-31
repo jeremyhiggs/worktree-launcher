@@ -21,7 +21,7 @@ export function checkCaptureTools() {
   return { chrome: findBrowser(), ffmpeg: findFFmpeg() };
 }
 
-export async function captureRexBlock(rex, socket, checkout, tools) {
+export async function captureRexBlock(rex, socket, checkout, tools, publishBranch) {
   const abort = new AbortController();
   const { signal } = abort;
   const interrupt = () => abort.abort();
@@ -54,7 +54,7 @@ export async function captureRexBlock(rex, socket, checkout, tools) {
       rex('block', 'call', ...scope(block), 'resize', JSON.stringify({ columns, rows }));
     const key = (block, ...keys) => rex('block', 'send-key', ...scope(block), '--action=press', ...keys);
     const pause = () => delay(750, undefined, { signal });
-    const shown = (block, text) => waitFor(async () => (await screen(block)).match(text)?.[0], text, signal);
+    const shown = (block, text) => waitFor(async () => (await screen(block)).includes(text), text, signal);
     const view = () => rex('session', 'inspect', session, '--json').then(JSON.parse);
 
     await shown(origin, 'Sample workspace');
@@ -102,7 +102,7 @@ export async function captureRexBlock(rex, socket, checkout, tools) {
               assert.ok(result.layer_id);
             }
             await key(block, 'up');
-            const ready = await shown(block, /Choose a worktree|Find a repository/);
+            await shown(block, 'Choose a worktree');
             // A short-lived CLI connection can lose the negotiated grid when it detaches.
             await call('block.method', {
               session_id: session,
@@ -118,8 +118,8 @@ export async function captureRexBlock(rex, socket, checkout, tools) {
             await render(await screen(block, 'html'), true);
             await pause();
 
-            if (ready === 'Choose a worktree') await key(block, 'esc');
-            await shown(block, /Find a repository/);
+            await key(block, 'esc');
+            await shown(block, 'Find a repository');
             for (const char of 'rmtdm') {
               await key(block, char);
               await render(await screen(block, 'html'), true);
@@ -131,15 +131,28 @@ export async function captureRexBlock(rex, socket, checkout, tools) {
             await pause();
 
             await key(block, 'enter');
-            await shown(block, 'Choose a worktree');
+            await shown(block, 'Ctrl+R Fetch from origin');
+            await render(await screen(block, 'html'), true);
+            await captureStill(join(output, `worktrees-${name}.png`));
+            await pause();
+            const branch = await publishBranch();
+            await key(block, 'ctrl+r');
+            await shown(block, `origin/${branch}`);
             await render(await screen(block, 'html'), true);
             await pause();
-            await key(block, 'esc');
-            await shown(block, 'Find a repository');
-
+            await key(block, ...branch);
+            await shown(block, `› origin/${branch}`);
+            await render(await screen(block, 'html'), true);
+            await captureStill(join(output, `fetch-${name}.png`));
+            await pause();
+            await key(block, 'enter');
+            await shown(block, `refs/remotes/origin/${branch}`);
+            await render(await screen(block, 'html'), true);
+            await pause();
+            await shown(block, 'Ctrl+Q Dismiss');
             if (viewport.mobile) {
               await Promise.all([
-                key(block, 'esc'),
+                key(block, 'ctrl+q'),
                 nextSelection().then(async (event) => {
                   assert.equal(event.block_id, origin);
                   assert.deepEqual(event.args, { session_id: session, window_id: originWindow });
@@ -147,7 +160,7 @@ export async function captureRexBlock(rex, socket, checkout, tools) {
                 }),
               ]);
             } else {
-              await key(block, 'esc');
+              await key(block, 'ctrl+q');
             }
             const restored = await view();
             assert.equal(restored.active_window_id, originWindow);
