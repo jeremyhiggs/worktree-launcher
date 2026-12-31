@@ -9,7 +9,7 @@ if [ "$#" -eq 1 ] && [ "$1" = "--private-tmp" ]; then
   umask 027
   export NO_COLOR=1
   exec bwrap --die-with-parent --bind / / --tmpfs /tmp --bind "$root" "$root" --bind "$git_dir" "$git_dir" \
-    --dev-bind /dev /dev --proc /proc "$root/scripts/verify-release-local.sh"
+    --dev-bind /dev /dev --proc /proc --setenv TMPDIR /tmp "$root/scripts/verify-release-local.sh"
 fi
 if [ "$#" -ne 0 ]; then
   echo "Usage: scripts/verify-release-local.sh [--private-tmp]" >&2

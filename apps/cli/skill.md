@@ -30,7 +30,7 @@ rex --autostart=false -S HOST actions --json
 ```
 
 Use `worktrees_menu` on Rex Server 1.1 or later with API revision 65 or later.
-If the host has the binary but no launcher actions, register that binary.
+If the host has the binary but no `worktrees_menu` action, register that binary.
 Get approval before you install, upgrade, or
 register on the target. Pick a published release (`VERSION`), and match the
 local `worktree-launcher --version` when you can. Check that the release exists

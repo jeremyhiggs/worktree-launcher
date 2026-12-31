@@ -21,7 +21,7 @@ Start the app or server, then choose one registration command:
 
 The `register` command uses the installed binary. It leaves other settings alone, and you can run it again safely. Open **Worktree Launcher** from the app's command palette. Run `register` again after you upgrade, before you remove the old one. If a project overrides mise, pick the release you want with `mise x github:jeremyhiggs/worktree-launcher@VERSION -- worktree-launcher register TARGET`.
 
-If you use [Amber](rex-worktree-launcher.md#install-with-amber) for Rex, install the CLI as usual. Then add the plugin in Amber.
+If you use [Amber](https://github.com/jeremyhiggs/worktree-launcher/blob/main/docs/rex-worktree-launcher.md#install-with-amber) for Rex, install the CLI as usual. Then add the plugin in Amber.
 
 ### Requirements
 
