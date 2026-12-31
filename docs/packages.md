@@ -8,7 +8,7 @@ Run setup on the host from its home directory:
 
 ```sh
 cd "$HOME"
-mise use -g github:jeremyhiggs/worktree-launcher@0.5.0
+mise use -g github:jeremyhiggs/worktree-launcher@latest
 ```
 
 Start the app or server, then choose one registration command:

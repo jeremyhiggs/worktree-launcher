@@ -1,5 +1,7 @@
 # Worktree Launcher for Rex
 
+To get started, see [the usage guide](usage.md) and [Rex shortcuts](usage.md#rex).
+
 Worktree Launcher for Rex requires **Rex Server 1.1 or later** with API revision 65 or later and block plugin support. Registration and CLI automation check the server version before they run.
 
 Rex Server 1.1 is currently available on the [Preview channel](https://www.superlogical.com/rex/changelog?platform=server).
@@ -10,7 +12,7 @@ Install on the Rex server host. Start Rex first. See the [package guide](package
 
 ```sh
 cd "$HOME"
-mise use -g github:jeremyhiggs/worktree-launcher@0.5.0
+mise use -g github:jeremyhiggs/worktree-launcher@latest
 mise x -- worktree-launcher register rex
 ```
 
@@ -118,30 +120,15 @@ Both use the focused repo when Rex can find it. Otherwise, choose a repo first. 
 
 To keep the launcher in its own tab, bind `worktrees_menu` with `{ overlay = false }`.
 
-Set `--project-root` to browse repos on the server. Type to search by name or path, or enter an absolute checkout path. The launcher loads the list the first time you visit it. Press Tab in the repo list to scan for changes.
-
-Pick a repo to see its worktrees, uncommitted changes, and linked panes. Select a worktree to resume its pane. If more than one pane matches, choose one. Restore a minimized pane in Rex before resuming it.
-
-![Rex worktree list with an existing pane and uncommitted changes on feature/search](screenshots/rex/workspace-resume.png)
+[Find a repository](usage.md#find-a-repository), [fetch a missing branch](usage.md#fetch-in-rex) or [return to a worktree](usage.md#return-to-a-worktree).
 
 On Linux, when Rex can’t read the working directory, the launcher can recover it from a local Codex resume thread. For the interactive `codex resume` picker, the saved path must match the shell’s Git worktree.
 
-Choose **New Worktree…**, select a base branch, then enter the new branch name. The picker preselects the current branch when available. The new worktree starts at the base branch's last commit.
-
-Choose **Open Existing Branch…** to create a worktree for a branch that has no checkout. In either branch picker, use **Fetch Branches…** or press Tab to fetch from a configured remote.
-
-Choose **Shell** or an installed agent and review the destination path and host before launching. For an agent, you can also enter an initial prompt. To open another tab in the focused checkout, highlight it in the worktree list and press **Ctrl+N**.
-
 The launcher runs Worktrunk and selected agents with automatic mise installs disabled. A current mise shim skips untrusted repo config and can use an installed global version. You can also put the installed binaries on the launcher's PATH.
-
-The launcher opens on the server that owns the focused session. Enable **Remote Control** in your Rex client to let the block switch sessions. From the repo list, choose **Change Host…** or press **Ctrl+H**. Pick a connected server or choose **This device** for the local server. Rex opens a temporary launcher there.
 
 ### Keyboard navigation
 
-- Press **Esc** to cancel the current step and go back. From the worktree list, it returns to the repo list.
-- In the repo list, **Esc** closes the overlay, the default iOS launcher tab, or a temporary host launcher. On iOS, dismissing the default launcher tab this way returns focus to the original pane when the client allows it. In a persistent launcher tab, **Esc** clears the search instead.
-- Use **Left** and **Right** to move the cursor in text fields. The footer shows the launcher keys available on the current screen.
-- To close a pane through Rex, find **Close Pane** in the command palette. The launcher leaves the client shortcut out of its footer because the block can't read the assigned key.
+See [Rex keyboard shortcuts](usage.md#rex) for navigation, fetch and dismissal. To close a persistent tab, choose **Close Pane** in the Rex command palette.
 
 ## Automate from a terminal
 
