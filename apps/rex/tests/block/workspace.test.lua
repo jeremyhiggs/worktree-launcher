@@ -188,7 +188,7 @@ ctx = { cache = {}, options = { browse = true, current = path } }
 block.create(ctx)
 assert(ctx.cache.page == "worktrees" and selection.path == path and not selection.explicit)
 assert(ctx.cache.rows[ctx.cache.index].label == "New Worktree…")
-assert(not draw()[19] and draw()[20]:find("Ctrl+R Refresh", 1, true))
+assert(draw()[19] == string.rep("─", 90) and draw()[20]:find("Ctrl+R Refresh", 1, true))
 keys("down", "down")
 local previous = ctx.cache.inventory
 keys("ctrl+r")
@@ -196,10 +196,12 @@ assert(ctx.cache.page == "worktrees" and ctx.cache.inventory ~= previous)
 assert(ctx.cache.rows[ctx.cache.index].path == path)
 unavailable = true
 keys("ctrl+r")
-assert(ctx.cache.page == "worktrees" and draw()[19] == "Checkout is unavailable.")
+assert(ctx.cache.page == "worktrees" and draw()[18] == "Checkout is unavailable.")
+assert(draw()[19] == string.rep("─", 90))
 unavailable = false
 keys("up", "enter")
-assert(draw()[20]:find("Ctrl+R Fetch from origin", 1, true) and not draw()[19])
+assert(draw()[20]:find("Ctrl+R Fetch from origin", 1, true))
+assert(draw(50)[19] == string.rep("─", 50))
 assert(draw(50)[20]:find("Ctrl+R Fetch", 1, true))
 keys("l", "a", "t", "ctrl+r")
 assert(ctx.cache.page == "branches" and ctx.cache.ref_field.text == "lat")
@@ -279,6 +281,6 @@ assert(left_hosts and dismissed)
 status_error = "Rex server status is unavailable."
 ctx = { cache = {}, options = { browse = true } }
 block.create(ctx)
-assert(draw()[19] == status_error)
+assert(draw()[18] == status_error)
 
 print("Rex workspace block tests passed")

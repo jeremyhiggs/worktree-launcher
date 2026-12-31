@@ -3,6 +3,7 @@ local soft = { light = "#526685", dark = "#92acd7" }
 local tint = { light = "#e1ebfb", dark = "#243554" }
 local heading = rex.tui.style({ fg = ink, bold = true })
 local muted = rex.tui.style({ fg = soft })
+local divider = rex.tui.style({ fg = { light = "#bcc8db", dark = "#465267" } })
 local highlight = rex.tui.style({ fg = ink, bg = tint, bold = true })
 local selected_detail = rex.tui.style({ fg = { light = "#355684", dark = "#abc9f5" }, bg = tint })
 local accent = rex.tui.style({ fg = { light = "#215da9", dark = "#89bbff" } })
@@ -399,6 +400,7 @@ local function line(frame, row, text, style)
 end
 
 local function draw_footer(cache, frame)
+  line(frame, frame.height - 1, string.rep("─", frame.width), divider)
   local x = 1
   local compact = frame.width < 64
   local function hint(key, action)
@@ -503,7 +505,8 @@ local function draw(ctx, frame)
     body:field(field)
   end
   if cache.page ~= "branch" and cache.page ~= "prompt" and cache.page ~= "confirm" then
-    local height = math.max(0, frame.height - 7)
+    local detail_row = frame.height - (cache.message and 3 or 2)
+    local height = math.max(0, detail_row - 5)
     local offset = math.max(0, cache.index - height)
     for i = offset + 1, math.min(offset + height, #cache.rows) do
       local item = cache.rows[i]
@@ -535,14 +538,14 @@ local function draw(ctx, frame)
     local row = cache.rows[cache.index]
     if row then
       local detail = cache.page == "panes" and row.block_id or row.path
-      if detail then line(frame, frame.height - 2, detail, accent) end
+      if detail then line(frame, detail_row, detail, accent) end
     elseif cache.page == "repositories" then
       line(frame, 5, cache.loading and "Loading repositories…" or "No repositories match.", muted)
     elseif cache.page == "branches" then
       line(frame, 5, #cache.refs == 0 and "No eligible branches." or "No branches match.", muted)
     end
   end
-  if cache.message then line(frame, frame.height - 1, cache.message, warning) end
+  if cache.message then line(frame, frame.height - 2, cache.message, warning) end
   draw_footer(cache, frame)
 end
 
