@@ -219,7 +219,7 @@ export async function captureNativeBlock({ app, root, output, ffmpeg, drive }) {
   const main = await waitForWindow(app, 'AXStandardWindow', true);
   const pid = String(app.pid);
   const target = ['--pid', pid, '--window-id', String(main.window_id)];
-  await peekaboo('window', 'focus', ...target, '--verify');
+  await peekaboo('app', 'focus', '--pid', pid, '--foreground');
   const currentWindow = async () => {
     const inventory = await peekaboo('window', 'list', '--pid', pid);
     const front = inventory.windows.find((window) => window.window_id === main.window_id && window.is_frontmost);
@@ -233,8 +233,8 @@ export async function captureNativeBlock({ app, root, output, ffmpeg, drive }) {
   } = await currentWindow();
   const region = [Math.ceil(x), Math.ceil(y), Math.floor(width) - 1, Math.floor(height) - 1];
   const raw = join(root, 'launcher-native.mov');
-  const probe = join(root, 'launcher-native.png');
-  const duration = 20;
+  const stills = [];
+  const duration = 26;
   const controller = new AbortController();
   const signal = controller.signal;
   const interrupt = () => controller.abort();
@@ -250,8 +250,12 @@ export async function captureNativeBlock({ app, root, output, ffmpeg, drive }) {
   );
   try {
     await delay(1500, undefined, { signal });
-    await drive(async () => {
+    await currentWindow();
+    await peekaboo('press', 'ctrl+shift+g', ...target, '--foreground');
+    await drive(async (name) => {
       await currentWindow();
+      const probe = join(root, `${name}-native.png`);
+      stills.push(probe);
       await peekabooWithSignal(signal, 'see', ...target, '--capture-engine', 'modern', '--retina', '--path', probe);
     });
     await currentWindow();
@@ -287,7 +291,7 @@ export async function captureNativeBlock({ app, root, output, ffmpeg, drive }) {
       { signal, timeout: 30000 },
     );
     await mkdir(output, { recursive: true });
-    await copyFile(probe, join(output, basename(probe)));
+    for (const probe of stills) await copyFile(probe, join(output, basename(probe)));
     await copyFile(video, join(output, basename(video)));
   } finally {
     controller.abort();

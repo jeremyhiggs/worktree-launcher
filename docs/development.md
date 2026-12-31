@@ -149,7 +149,7 @@ Install the CLI and Worktrunk on the connected machine. Pick it in the desktop l
 
 ## Project discovery cache
 
-The launcher caches each project list by hostname and resolved project root. It scans on the first request and on the next request after the cache reaches 24 hours. The Rex block keeps the list while you search. Press Tab in the repo list to scan now. In Herdr, click **Refresh**. The launcher checks worktree status and checkout identity when you use those features.
+The launcher caches each project list by hostname and resolved project root. It scans on the first request and on the next request after the cache reaches 24 hours. The Rex block keeps the list while you search. Press Ctrl+R in the repo list to scan now. In Herdr, click **Refresh**. The launcher checks worktree status and checkout identity when you use those features.
 
 Run the discovery and worktree benchmark from the checkout:
 
@@ -253,9 +253,9 @@ mise install
 mise run capture:rex:block
 ```
 
-The task records live blocks in the browser and saves PNG and silent MP4 pairs under `dist/rex-block-capture/`. It covers desktop and both simulated iPhone orientations. The skill lists the host prerequisites and tool overrides.
+The task records live blocks in the browser and saves PNG and silent MP4 pairs under `dist/rex-block-capture/`. It covers desktop and both simulated iPhone orientations. Each demo searches for a repo, fetches a new remote branch with Ctrl+R and selects it. The skill lists the host prerequisites and tool overrides.
 
-On macOS, run `mise run capture:rex:native` after [native capture setup](#command-palette-capture-onboarding). Grant Screen Recording access for `screencapture` in your terminal. The task brings a disposable Rex.app window forward and records that region. Keep the demo window in front until recording ends. The files are `launcher-native.png` and `launcher-native.mp4` in the same output folder.
+On macOS, run `mise run capture:rex:native` after [native capture setup](#command-palette-capture-onboarding). Grant Screen Recording access for `screencapture` in your terminal. The task brings a disposable Rex.app window forward and records that region. Keep the demo window in front until recording ends. The task uses Rex Server 1.1 or later from `PATH` and sends Ctrl+Shift+G through Peekaboo. It saves `launcher-native.mp4` and a `*-native.png` for each step in the same output folder.
 
 Play each exported clip and confirm that all steps are visible and the text is legible. Check that any hostnames and paths belong to the demo fixture. Report live capture as blocked if you can only save stills. Close each disposable session after capture.
 

@@ -32,7 +32,7 @@ const output = resolve(
   values.output ?? join(repository, values.block ? 'dist/rex-block-capture' : '.artifacts/screenshots/rex'),
 );
 const installed = '/Applications/Rex.app';
-const rex = join(installed, 'Contents/Helpers/Rex Server.rex/Contents/MacOS/rex');
+const rex = values.block ? 'rex' : join(installed, 'Contents/Helpers/Rex Server.rex/Contents/MacOS/rex');
 const execute = promisify(execFile);
 
 async function stop(child) {
@@ -165,7 +165,14 @@ try {
 
   // The private server is already up before the app starts and holds only this sample session.
   const checkout = values.block ? join(worktrees, 'review') : project;
-  if (values.block) await run('git', ['-C', project, 'worktree', 'add', '-b', 'review/health-check', checkout]);
+  if (values.block) {
+    const origin = join(root, 'origin.git');
+    await run('git', ['clone', '--bare', project, origin]);
+    await run('git', ['-C', origin, 'branch', 'pagination']);
+    await run('git', ['-C', project, 'remote', 'add', 'origin', origin]);
+    await run('git', ['-C', project, 'worktree', 'add', '-b', 'review/health-check', checkout]);
+    await writeFile(join(checkout, 'review.md'), 'Review the health check.');
+  }
   const source = JSON.parse(
     await rexctl(
       'new',
@@ -230,47 +237,60 @@ try {
       output,
       ffmpeg,
       drive: async (still) => {
-        const launcher = await request(
-          '-C',
-          client.client_id,
-          'do',
-          'worktrees_menu',
-          '--origin=palette',
-          '-s',
-          session,
-          '-b',
-          origin,
-        );
-        const [block] = launcher.block_ids;
-        assert.ok(launcher.layer_id);
-        assert.equal(launcher.window_id, originWindow);
-        const opened = await view();
+        const opened = await waitFor(async () => {
+          const state = await view();
+          return state.windows[0].layers.some((layer) => layer.kind === 'floating') && state;
+        }, 'the launcher overlay');
         assert.equal(opened.active_window_id, originWindow);
-        assert.equal(opened.windows[0].focused_block_id, block);
+        const block = opened.windows[0].focused_block_id;
+        assert.notEqual(block, origin);
         const scope = ['-s', session, '-b', block];
         const key = (...keys) => rexctl('send-key', ...scope, '--action=press', ...keys);
-        const shown = (text) =>
-          waitFor(async () => (await rexctl('capture', ...scope, '--trim')).match(text)?.[0], text);
+        const shown = (text) => waitFor(async () => (await rexctl('capture', ...scope, '--trim')).includes(text), text);
         await key('up');
-        if ((await shown(/Choose a worktree|Find a repository/)) === 'Choose a worktree') await key('esc');
+        await shown('Choose a worktree');
+        await delay(750);
+        await key('esc');
         await shown('Find a repository');
         for (const letter of 'smp') {
           await key(letter);
           await delay(150);
         }
         await shown('› sample-api');
-        await still();
+        await still('launcher');
         await key('enter');
-        await shown('Choose a worktree');
+        await shown('Ctrl+R Fetch from origin');
         await delay(750);
-        await key('esc');
-        await shown('Find a repository');
-        await key('esc');
-        const restored = await view();
+        await still('worktrees');
+        await key('ctrl+r');
+        await shown('› origin/pagination');
+        await delay(750);
+        await still('fetch');
+        await key('enter');
+        await shown('refs/remotes/origin/pagination');
+        await delay(750);
+        await still('programs');
+        await key('enter');
+        await shown('Create worktree for pagination');
+        await delay(750);
+        await still('preview');
+        await key('esc', 'esc', 'esc');
+        await shown('Choose a worktree');
+        await key('down', 'down', 'down');
+        await shown('› review/health-check');
+        await shown('Enter Resume pane');
+        await delay(750);
+        await shown('Ctrl+Q Dismiss');
+        await still('resume');
+        await key('ctrl+q');
+        const restored = await waitFor(async () => {
+          const state = await view();
+          return state.windows[0].focused_block_id === origin && state;
+        }, 'the original linked pane');
         assert.equal(restored.active_window_id, originWindow);
         assert.equal(restored.windows.length, 1);
         assert.equal(restored.windows[0].focused_block_id, origin);
-        assert.ok(restored.windows[0].layers.every(({ layer_id }) => layer_id !== launcher.layer_id));
+        assert.ok(restored.windows[0].layers.every((layer) => layer.kind !== 'floating'));
       },
     });
     await rexctl('kill', session);
