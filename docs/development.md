@@ -38,7 +38,7 @@ Use the commands below. GitHub workflows call the same underlying validation scr
 | `mise run audit:deps`     | Scan Go code and dependencies with govulncheck                                                                                                                                  |
 | `mise run audit`          | Redacted Gitleaks scan of committed history, then dependency checks                                                                                                             |
 | `mise run test`           | All automated tests across the workspace. Runs Go tests with the race detector, then Node tests, including CLI integration tests, and Rex Lua tests.                            |
-| `mise run test:lua`       | Run the Rex Lua tests using the pinned Lua runtime                                                                                                                              |
+| `mise run test:lua`       | Run each Rex Lua suite in its own process using the pinned Lua runtime                                                                                                          |
 | `mise run validate`       | Run `lint:check`, audit, test, and build for the current host                                                                                                                   |
 | `mise run package`        | One host-platform release archive and SHA256SUMS in `dist/packages/`                                                                                                            |
 | `mise run test:package`   | Verify archive checksums, signatures on macOS, and extracted CLI registration against disposable fixtures                                                                       |
@@ -88,7 +88,9 @@ For full local checks, run:
 mise run validate
 ```
 
-`mise run test` needs Go, Node, Git, Worktrunk, Lua, and zsh on PATH. The Node tests live in `apps/cli/tests/` and `apps/herdr/tests/`. The Rex block and automation tests live in `apps/rex/tests/`. The release planner has a test alongside it in `scripts/`. The JavaScript code uses Node built-ins and has no npm dependencies to install. StyLua formats the Rex Lua files, and Lua Language Server checks them for diagnostics with the Lua 5.1 runtime.
+`mise run test` needs Go, Node, Git, Worktrunk, Lua, and zsh on PATH. See the [test placement rules](../AGENTS.md#test-placement) for Go and Lua. The suites under [`apps/rex/tests/`](../apps/rex/tests/) cover actions, Amber registration, and the block UI. StyLua and Lua Language Server check the suites and runtime modules with Lua 5.1.
+
+The Node tests live in `apps/cli/tests/` and `apps/herdr/tests/`. The release planner has a test alongside it in `scripts/`. The JavaScript code uses Node built-ins and has no npm dependencies to install.
 
 For the tested worktree cases and CI limits, see the [scenario matrix](validation/worktree-launcher.md#automated-worktree-scenarios).
 

@@ -9,6 +9,11 @@
 
 Keep session and UI behavior in each integration. In Rex, keep auto checkout lookup distinct from an explicit pick. Both routes can point to the same checkout. Even then, that split changes project labels. See [`TestRexCheckoutSelection`](apps/rex/api_test.go).
 
+## Test placement
+
+- Keep Go tests and benchmarks in `*_test.go` files beside the package they exercise. Match the platform constraints of the code under test with filename suffixes or build tags. Use the same package for tests that access unexported symbols.
+- Keep Rex Lua suites in `apps/rex/tests/<component>/*.test.lua`, outside the runtime module tree at `apps/rex/rex/`. The standard `mise run test` task runs each suite in a fresh Lua process. Use `mise run test:lua` to run just those suites.
+
 ## Build and verify
 
 - Use `mise install` from the checkout. `mise.lock` locks tool versions. Use mise tasks for project commands.
