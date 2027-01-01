@@ -133,7 +133,14 @@ local function draw(width, height)
   })
   return rows
 end
+ctx.cache = { page = "repositories", rows = {}, index = 1, loading = true, readiness = "Search" }
+local tiny = draw(50, 6)
+assert(tiny[4] == "Loading repositories…" and tiny[5] == string.rep("─", 50))
+ctx.cache.loading = false
+assert(draw(50, 6)[4] == "No repositories match.")
+ctx.cache = {}
 block.create(ctx)
+assert(draw(50, 6)[4]:find(ctx.cache.rows[1].label, 1, true))
 keys("enter", "enter")
 assert(ctx.cache.page == "branches" and selection.path == path and not selection.explicit)
 assert(ctx.cache.rows[1].label == "main" and ctx.cache.rows[1].detail == "Current branch")

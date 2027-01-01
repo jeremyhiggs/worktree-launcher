@@ -506,7 +506,8 @@ local function draw(ctx, frame)
   end
   if cache.page ~= "branch" and cache.page ~= "prompt" and cache.page ~= "confirm" then
     local detail_row = frame.height - (cache.message and 3 or 2)
-    local height = detail_row == 5 and 1 or math.max(0, detail_row - 5)
+    local first = detail_row < 5 and 4 or 5
+    local height = detail_row == first and 1 or math.max(0, detail_row - first)
     local offset = math.max(0, cache.index - height)
     for i = offset + 1, math.min(offset + height, #cache.rows) do
       local item = cache.rows[i]
@@ -520,7 +521,7 @@ local function draw(ctx, frame)
         detail = (item.session_label or item.session_id) .. " · " .. (item.window_label or item.window_id)
         if item.minimized then detail = "Minimized · " .. detail end
       end
-      local row = 4 + i - offset
+      local row = first + i - offset - 1
       if selected then line(frame, row, string.rep(" ", frame.width), highlight) end
       local label = (prefix .. title):gsub("%c", " ")
       local style = item.status == "Dirty" and dirty or muted
@@ -540,9 +541,9 @@ local function draw(ctx, frame)
       local detail = cache.page == "panes" and row.block_id or row.path
       if detail and detail_row > 5 then line(frame, detail_row, detail, accent) end
     elseif cache.page == "repositories" then
-      line(frame, 5, cache.loading and "Loading repositories…" or "No repositories match.", muted)
+      line(frame, first, cache.loading and "Loading repositories…" or "No repositories match.", muted)
     elseif cache.page == "branches" then
-      line(frame, 5, #cache.refs == 0 and "No eligible branches." or "No branches match.", muted)
+      line(frame, first, #cache.refs == 0 and "No eligible branches." or "No branches match.", muted)
     end
   end
   if cache.message then line(frame, frame.height - 2, cache.message, warning) end
