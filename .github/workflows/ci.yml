@@ -2,6 +2,7 @@ name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
   schedule:
@@ -14,15 +15,15 @@ env:
   GOTOOLCHAIN: local
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   validate:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-26]
+        os: [ubuntu-24.04, macos-26-intel]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
@@ -30,11 +31,11 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Install shell, Lua, and Rex panel prerequisites
+      - name: Install shell and Lua prerequisites
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install --yes zsh build-essential pkg-config libreadline-dev libgl1-mesa-dev xorg-dev libwayland-dev libxkbcommon-dev
+          sudo apt-get install --yes zsh build-essential pkg-config libreadline-dev
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           version: "2026.12.5"
@@ -79,9 +80,23 @@ jobs:
           RELEASE_NOTES: ${{ steps.changelog.outputs.changes }}
         run: mise run release:check-notes
 
+  approve-verification:
+    if: github.event_name == 'pull_request'
+    needs: [validate, release-plan]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: pre-merge-verification
+    permissions: {}
+    steps:
+      - run: echo "Native verification approved"
+
   package:
-    if: github.event_name != 'schedule'
-    needs: validate
+    needs: [validate, release-plan, approve-verification]
+    if: >-
+      ${{ !cancelled() && needs.validate.result == 'success' && needs.release-plan.result == 'success' &&
+      ((github.event_name == 'pull_request' && needs.approve-verification.result == 'success') ||
+       github.event_name == 'workflow_dispatch' ||
+       (github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.release-plan.outputs.release_tag != '')) }}
     strategy:
       fail-fast: false
       matrix:
@@ -102,11 +117,6 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - name: Install Rex panel build prerequisites
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes build-essential pkg-config libgl1-mesa-dev xorg-dev libwayland-dev libxkbcommon-dev
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           version: "2026.12.5"
@@ -129,8 +139,8 @@ jobs:
   verify-release:
     env:
       MISE_TASK_RUN_AUTO_INSTALL: "false"
-    if: github.event_name != 'schedule'
-    needs: [package, release-plan]
+    needs: package
+    if: ${{ !cancelled() && needs.package.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -149,11 +159,26 @@ jobs:
       - name: Verify complete release artifact set
         run: mise run release:verify-artifacts
 
+  merge-readiness:
+    if: always() && github.event_name == 'pull_request'
+    needs:
+      [validate, release-plan, approve-verification, package, verify-release]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Require every verification job to succeed
+        env:
+          RESULTS: ${{ toJSON(needs.*.result) }}
+        run: jq -e 'length == 5 and all(. == "success")' <<< "$RESULTS"
+
   release:
     env:
       MISE_TASK_RUN_AUTO_INSTALL: "false"
     needs: [verify-release, release-plan]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.release-plan.outputs.release_tag != ''
+    if: >-
+      !cancelled() && needs.verify-release.result == 'success' && needs.release-plan.result == 'success' &&
+      github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.release-plan.outputs.release_tag != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

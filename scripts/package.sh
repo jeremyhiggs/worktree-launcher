@@ -43,16 +43,14 @@ name="worktree-launcher-$platform-$arch"
 mkdir -p "$output"
 staging=$(mktemp -d "${TMPDIR:-/tmp}/worktree-launcher-package.XXXXXX")
 trap 'rm -rf "$staging"' EXIT HUP INT TERM
-mkdir -p "$staging/$name/libexec"
+mkdir -p "$staging/$name"
 cd "$root"
 GOOS="$platform" GOARCH="$arch" ./scripts/build-cli.sh --output "$staging/$name/worktree-launcher"
-GOOS="$platform" GOARCH="$arch" node apps/rex/build.mjs --output "$staging/$name/libexec"
 if [ "$platform" = darwin ]; then
   codesign --force --sign - "$staging/$name/worktree-launcher"
-  codesign --force --sign - "$staging/$name/libexec/Worktree Launcher.app"
 fi
 cp "$root/docs/packages.md" "$staging/$name/README.md"
-cp "$root/LICENSE" "$staging/$name/"
+cp "$root/LICENSE" "$root/apps/cli/third-party-notices.txt" "$staging/$name/"
 archive="$name.tar.gz"
 tar -czf "$output/$archive" -C "$staging" "$name"
 cd "$output"

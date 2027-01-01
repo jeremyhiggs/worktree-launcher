@@ -1,6 +1,6 @@
 # Worktree Launcher for Herdr
 
-Open worktrees from Herdr's command palette or from a terminal. The panel opens the selected checkout in a Herdr space on the chosen machine.
+To get started, see [the usage guide](usage.md) and [Herdr shortcuts](usage.md#herdr).
 
 ## Install the desktop launcher
 
@@ -8,7 +8,7 @@ Install [Herdr](https://herdr.dev/download/) and start it. On the desktop:
 
 ```sh
 cd "$HOME"
-mise use -g github:jeremyhiggs/worktree-launcher@0.4.1
+mise use -g github:jeremyhiggs/worktree-launcher@latest
 mise x -- worktree-launcher register herdr
 ```
 
@@ -138,17 +138,7 @@ Add the machine in Herdr and install the matching launcher binary and dependenci
 
 ## Keyboard controls
 
-| Key                                   | Action                                                       |
-| ------------------------------------- | ------------------------------------------------------------ |
-| ⌘⇧G (default)                         | Open the launcher                                            |
-| ↑ / ↓                                 | Move through an open choice list                             |
-| Enter                                 | Select an open choice, or create/open when the form is ready |
-| Enter in Project root                 | Save the root                                                |
-| Enter in Initial prompt               | Add a new line (⌘Enter creates/opens)                        |
-| Enter on Fetch / ⌘Enter in Git remote | Fetch the selected remote                                    |
-| ⌘Enter                                | Create/open directly, or save when Project root has focus    |
-| Tab / Shift+Tab                       | Move between controls                                        |
-| Esc                                   | Close the launcher when no operation is in progress          |
+See [Herdr keyboard shortcuts](usage.md#herdr) for navigation, fetching and prompt entry.
 
 Herdr shows a success toast after creating a worktree. Reopening a worktree adds a tab without another creation toast.
 

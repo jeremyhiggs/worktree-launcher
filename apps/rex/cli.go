@@ -2,6 +2,7 @@ package rex
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -23,17 +24,37 @@ func rexExecutable() (string, error) {
 	return "", err
 }
 
+func runRex(ctx context.Context, binary string, stdin []byte, args ...string) ([]byte, error) {
+	cmd := exec.CommandContext(ctx, binary, append([]string{"--autostart=false"}, args...)...)
+	cmd.Stdin = bytes.NewReader(stdin)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil && stderr.Len() > 0 {
+		err = errors.New(strings.TrimSpace(stderr.String()))
+	}
+	return out, err
+}
+
+func invokeWorktreeAction(invoke func([]byte, ...string) ([]byte, error), operation string, payload map[string]any, target ...string) ([]byte, error) {
+	input, err := json.Marshal(map[string]any{"operation": operation, "input": payload})
+	if err != nil {
+		return nil, err
+	}
+	return invoke(input, append([]string{"do", launcherAction, "--args", "-", "--json"}, target...)...)
+}
+
 func Run(values map[string]string, flags map[string]bool, positionals []string, block, target string) (any, bool, error) {
 	jsonOutput := flags["json"]
 	if len(positionals) != 2 || positionals[1] == "" {
-		return nil, jsonOutput, errors.New("Usage: worktree-launcher new|open BRANCH [options]. For first-time setup, run worktree-launcher register --help. For prompts, use Worktree Launcher: Launch… in Rex.")
+		return nil, jsonOutput, errors.New("Usage: worktree-launcher new|open BRANCH [options]. For first-time setup, run worktree-launcher register --help.")
 	}
 	if flags["attach"] {
 		return nil, jsonOutput, errors.New("--attach is available for Herdr sessions. Switch to the new tab in Rex.")
 	}
-	action := "worktrees_create"
+	action := "create"
 	if positionals[0] == "open" {
-		action = "worktrees_open"
+		action = "open"
 		if values["base"] != "" {
 			return nil, jsonOutput, errors.New("--base applies only to new branches.")
 		}
@@ -58,48 +79,33 @@ func Run(values map[string]string, flags map[string]bool, positionals []string, 
 			payload[key] = value
 		}
 	}
-	input, err := json.Marshal(payload)
-	if err != nil {
-		return nil, jsonOutput, err
-	}
 	binary, err := rexExecutable()
 	if err != nil {
 		return nil, jsonOutput, fmt.Errorf("Rex CLI unavailable: %w", err)
 	}
-	args := []string{"--autostart=false"}
+	var args []string
 	if server != "" {
-		args = append(args, "--server", server)
+		args = []string{"--server", server}
 	}
 	invoke := func(stdin []byte, subcommand ...string) ([]byte, error) {
-		cmd := exec.Command(binary, append(args, subcommand...)...)
-		cmd.Stdin = bytes.NewReader(stdin)
-		var stderr bytes.Buffer
-		cmd.Stderr = &stderr
-		out, err := cmd.Output()
-		if err != nil && stderr.Len() > 0 {
-			err = errors.New(strings.TrimSpace(stderr.String()))
-		}
-		return out, err
+		return runRex(context.Background(), binary, stdin, append(args, subcommand...)...)
 	}
-	if server != "" {
-		out, err := invoke(nil, "whoami", "--json")
-		if err != nil {
-			return nil, jsonOutput, err
-		}
-		var identity struct {
-			Endpoint string `json:"endpoint"`
-		}
-		if err := json.Unmarshal(out, &identity); err != nil || identity.Endpoint != server {
-			return nil, jsonOutput, errors.New("Rex did not connect to the requested server endpoint.")
-		}
+	identity, err := invoke(nil, "whoami", "--json")
+	if err != nil {
+		return nil, jsonOutput, err
 	}
-	command := []string{"do", action, "--args", "-", "--json"}
+	if _, err := checkedRexServer(identity, func(connected rexServer) bool {
+		return server == "" || connected.Endpoint == server
+	}, "Rex did not connect to the requested server endpoint."); err != nil {
+		return nil, jsonOutput, err
+	}
+	var selection []string
 	if block != "" {
-		command = append(command, "-b", block)
+		selection = []string{"-b", block}
 	} else if session != "" {
-		command = append(command, "-s", session)
+		selection = []string{"-s", session}
 	}
-	out, err := invoke(input, command...)
+	out, err := invokeWorktreeAction(invoke, action, payload, selection...)
 	if err != nil {
 		return nil, jsonOutput, err
 	}

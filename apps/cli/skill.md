@@ -6,7 +6,7 @@ a core or server directly. If neither or both contexts exist, an interactive
 run asks for a target. Pass `--target` in scripts or with `--json` when the
 context is missing or unclear.
 
-For Rex, register the embedded launcher actions on the server host with `worktree-launcher register rex-server` or `worktree-launcher register rex`. From a Rex terminal,
+For Rex, register the embedded launcher actions on the server host with `worktree-launcher register rex`. From a Rex terminal,
 the launcher targets the current pane. From another terminal, get the intended
 local socket endpoint from `rex --autostart=false whoami --json`, then pass
 `--target rex:ENDPOINT`. Append `#SESSION_ID` to open the worktree as a tab in
@@ -29,9 +29,9 @@ rex --autostart=false -S HOST ls --json
 rex --autostart=false -S HOST actions --json
 ```
 
-If the host has `worktrees_launch` and `worktrees_backend` on file and the
-helper is compatible, use that setup. If the host has the binary but not those
-entries, register that binary. Get approval before you install, upgrade, or
+Use `worktrees_menu` on Rex Server 1.1 or later with API revision 65 or later.
+If the host has the binary but no `worktrees_menu` action, register that binary.
+Get approval before you install, upgrade, or
 register on the target. Pick a published release (`VERSION`), and match the
 local `worktree-launcher --version` when you can. Check that the release exists
 with `gh release view vVERSION --repo jeremyhiggs/worktree-launcher`. Do not
@@ -44,11 +44,10 @@ session. Run from the home folder so project mise settings do not take over:
 
 ```sh
 rex --autostart=false -S HOST run -s SESSION --cwd REMOTE_HOME --focus=false --wait -- mise use -g github:jeremyhiggs/worktree-launcher@VERSION
-rex --autostart=false -S HOST run -s SESSION --cwd REMOTE_HOME --focus=false --wait -- mise x github:jeremyhiggs/worktree-launcher@VERSION -- worktree-launcher register rex-server
+rex --autostart=false -S HOST run -s SESSION --cwd REMOTE_HOME --focus=false --wait -- mise x github:jeremyhiggs/worktree-launcher@VERSION -- worktree-launcher register rex
 ```
 
-Use `register rex` only when the user wants the local graphical panel on that
-host. Pass `--project-root` only after you check that the directory exists. If
+Pass `--project-root` only after you check that the directory exists. If
 Git or Worktrunk is missing, report it. Get approval before you install those
 tools. Do not forward client credentials into a remote terminal.
 
@@ -70,25 +69,23 @@ If you cannot verify the asset, check its SHA256 sum. Match the exact file
 name in `SHA256SUMS`. Stop if the sums differ or the entry is missing.
 
 Unpack the archive on this device. On the target, pick a new full path for this
-version (`REMOTE_VERSION_DIR`). Do not write over a prior install. Keep
-`libexec/` next to the binary.
+version (`REMOTE_VERSION_DIR`). Do not write over a prior install.
 
 ```sh
 rex --autostart=false -S HOST cp -s SESSION -r DOWNLOAD_DIR/worktree-launcher-linux-amd64 :REMOTE_VERSION_DIR/
 rex --autostart=false -S HOST run -s SESSION --cwd REMOTE_HOME --focus=false --wait -- REMOTE_VERSION_DIR/worktree-launcher-linux-amd64/worktree-launcher --version
-rex --autostart=false -S HOST run -s SESSION --cwd REMOTE_HOME --focus=false --wait -- REMOTE_VERSION_DIR/worktree-launcher-linux-amd64/worktree-launcher register rex-server
+rex --autostart=false -S HOST run -s SESSION --cwd REMOTE_HOME --focus=false --wait -- REMOTE_VERSION_DIR/worktree-launcher-linux-amd64/worktree-launcher register rex
 ```
 
 Replace each placeholder with a path you checked. Add the unpacked folder to
 `PATH` if you need to. Keep the old version until the check passes. You do not
 need a compiler or `sudo`.
 
-After either method, verify `--version` on that host, check `worktrees_launch`
-and `worktrees_backend` in `rex --autostart=false -S HOST actions --json`, and
-check the registered helper's Git and Worktrunk readiness:
+After either method, verify `--version` on that host. Find the launcher action
+with `rex --autostart=false -S HOST actions --json`. Then check Git and Worktrunk:
 
 ```sh
-rex --autostart=false -S HOST api call client.action '{"action":"worktrees_backend","args":{"operation":"capabilities"}}'
+rex --autostart=false -S HOST api call client.action '{"action":"worktrees_menu","args":{"operation":"capabilities"}}'
 ```
 
 Resume the original launch on the same device only after that device meets all

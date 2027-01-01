@@ -26,9 +26,22 @@ var help = registrationHelp + "\n" + launchHelp
 //go:embed skill.md
 var skill string
 
+//go:embed third-party-notices.txt
+var thirdPartyNotices string
+
 const targetExamples = "herdr:SESSION, herdr:/path/to/core.sock, or rex:unix:///path/to/rex.sock"
 
 func run(args []string) (any, bool, error) {
+	if len(args) > 0 && args[0] == "rex-plugin-info" {
+		rexPath := ""
+		if len(args) == 3 && args[1] == "--rex" && args[2] != "" {
+			rexPath = args[2]
+		} else if len(args) != 1 {
+			return nil, true, errors.New("Usage: worktree-launcher rex-plugin-info [--rex FILE]")
+		}
+		info, err := rex.PluginInfo(rexPath)
+		return info, true, err
+	}
 	if len(args) > 0 && args[0] == "register" {
 		if len(args) == 1 || args[1] == "--help" || args[1] == "-h" {
 			fmt.Print(registrationHelp)
@@ -38,11 +51,9 @@ func run(args []string) (any, bool, error) {
 		case "herdr":
 			return nil, false, herdr.Register(args[2:])
 		case "rex":
-			return nil, false, rex.Register(args[2:], true)
-		case "rex-server":
-			return nil, false, rex.Register(args[2:], false)
+			return nil, false, rex.Register(args[2:])
 		default:
-			return nil, false, errors.New("Choose herdr, rex, or rex-server. Run worktree-launcher register --help.")
+			return nil, false, errors.New("Choose herdr or rex. Run worktree-launcher register --help.")
 		}
 	}
 	values := map[string]string{}
@@ -53,7 +64,7 @@ func run(args []string) (any, bool, error) {
 		if strings.HasPrefix(arg, "--") {
 			key, value, has := strings.Cut(strings.TrimPrefix(arg, "--"), "=")
 			switch key {
-			case "help", "skill", "version", "json", "attach", "dry-run":
+			case "help", "skill", "version", "licenses", "json", "attach", "dry-run":
 				if has {
 					return nil, false, fmt.Errorf("Option --%s takes no value", key)
 				}
@@ -90,9 +101,17 @@ func run(args []string) (any, bool, error) {
 		fmt.Printf("worktree-launcher %s\n", launcher.Version())
 		return nil, false, nil
 	}
-	if len(positionals) > 0 && positionals[0] == "rex-api" {
+	if flags["licenses"] {
+		fmt.Print(thirdPartyNotices)
+		return nil, false, nil
+	}
+	if len(positionals) > 0 && (positionals[0] == "rex-api" || positionals[0] == "rex-match-repositories") {
 		if len(positionals) != 1 || len(values) != 1 || values["request"] != "-" || len(flags) != 0 {
-			return nil, true, errors.New("Usage: worktree-launcher rex-api --request -")
+			return nil, true, fmt.Errorf("Usage: worktree-launcher %s --request -", positionals[0])
+		}
+		if positionals[0] == "rex-match-repositories" {
+			result, err := rex.RepositoryMatches(os.Stdin)
+			return result, true, err
 		}
 		result, err := rex.API(os.Stdin)
 		return result, true, err

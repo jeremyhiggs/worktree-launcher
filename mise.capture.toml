@@ -1,5 +1,5 @@
-# Palette capture needs a logged-in macOS desktop and a signed Peekaboo.app Bridge.
-# Capture tasks load this env file. CI never loads it.
+# Native capture tasks load this env file. They need a logged-in macOS desktop
+# and the signed Peekaboo.app Bridge.
 [tool_config]
 locked = true
 
@@ -7,12 +7,3 @@ locked = true
 version = "4.9.10"
 os = ["macos"]
 asset_pattern = "peekaboo-macos-universal.tar.gz"
-
-[tools."github:eugeneware/ffmpeg-static"]
-version = "6.1.1"
-version_prefix = "b"
-os = ["macos"]
-format = "raw"
-bin = "ffmpeg"
-platforms.macos-arm64.asset_pattern = "ffmpeg-darwin-arm64"
-platforms.macos-x64.asset_pattern = "ffmpeg-darwin-x64"

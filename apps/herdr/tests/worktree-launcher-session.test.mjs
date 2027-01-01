@@ -10,7 +10,10 @@ import { pathToFileURL } from 'node:url';
 const execute = promisify(execFile);
 const repository = resolve(import.meta.dirname, '../../..');
 const launcher = join(repository, 'scripts/test-app.mjs');
-const goCache = (await execute('go', ['env', 'GOCACHE'])).stdout.trim();
+// Sample setup can spend up to 60 seconds building the CLI before registering it.
+const setupTimeout = 90000;
+// Resolve Go caches before replacing HOME so read-only modules stay outside the fixture.
+const goCaches = JSON.parse((await execute('go', ['env', '-json', 'GOCACHE', 'GOMODCACHE'])).stdout);
 async function fixture(t) {
   const root = await mkdtemp(join(tmpdir(), 'worktree-launcher-'));
   const bin = join(root, 'bin'),
@@ -44,7 +47,7 @@ else if (args[0]==='ls') console.log(JSON.stringify({spaces:[],terminals:[]}));
   const env = {
     ...process.env,
     HOME: userHome,
-    GOCACHE: goCache,
+    ...goCaches,
     XDG_CONFIG_HOME: join(root, 'user-config'),
     HC_SOCKET: join(root, 'live.sock'),
     PATH: `${bin}:${process.env.PATH}`,
@@ -54,7 +57,10 @@ else if (args[0]==='ls') console.log(JSON.stringify({spaces:[],terminals:[]}));
   delete env.ZDOTDIR;
   const records = async () => (await readFile(events, 'utf8')).trim().split('\n').filter(Boolean).map(JSON.parse);
   const run = (args = [], extra = {}) =>
-    execute(process.execPath, [launcher, ...args], { env: { ...env, ...extra }, timeout: 20000 });
+    execute(process.execPath, [launcher, ...args], {
+      env: { ...env, ...extra },
+      timeout: args[0] === 'stop' ? 20000 : setupTimeout,
+    });
   const remember = (output) => {
     const path = output.match(/^Test directory: (.+)$/m)?.[1];
     if (path) t.after(() => rm(path, { recursive: true, force: true }));
@@ -150,7 +156,7 @@ test('sample scripts cannot redirect Git writes to a caller repository through i
           [join(repository, 'scripts/capture-screenshots.mjs'), '--output', join(f.root, 'screenshots')],
           {
             env: { ...env, PW_TEST_FAIL_CHECK: '1' },
-            timeout: 20000,
+            timeout: setupTimeout,
           },
         ),
         (error) => {
@@ -162,7 +168,7 @@ test('sample scripts cannot redirect Git writes to a caller repository through i
       assert(sample);
       t.after(() => rm(sample, { recursive: true, force: true }));
     } else {
-      const result = await execute(process.execPath, [launcher], { env, timeout: 20000 });
+      const result = await execute(process.execPath, [launcher], { env, timeout: setupTimeout });
       const sample = f.remember(result.stdout);
       assert(sample);
       await f.run(['stop', sample]);

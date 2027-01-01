@@ -2,6 +2,33 @@
 
 We use [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) for this file. We use [Semantic Versioning](https://semver.org/) for each release.
 
+## [0.5.0]
+
+### Added
+
+- Open the new Rex block with **Worktree Launcher…** or **Ctrl+Shift+G**. It starts in the focused repo.
+- Jump to the branch picker or base branch picker with **Open Branch in New Worktree…** and **New Worktree…** in the Rex palette.
+- Press **Esc** in the worktree list to search other repos by name or path with the built-in fzf matcher. Use **Change Host…** to browse a connected Rex server.
+- Press **Ctrl+R** to refresh the Rex worktree list in place or fetch from a remote in either branch picker.
+- Press **Ctrl+Q** to dismiss the Rex overlay or temporary launcher tab. Choose **New Tab…** to start another program in the focused checkout.
+- See each worktree's branch, uncommitted changes, and linked panes. Select a linked worktree to focus its existing pane.
+- Read bundled third-party notices with `worktree-launcher --licenses`.
+- Manage the Rex Lua integration with Amber while installing the matching Worktree Launcher executable from the release.
+
+### Changed
+
+- Rex now requires Rex Server 1.1 or later with API revision 65 or later and block plugin support. Set up each Rex host with `worktree-launcher register rex` or Amber. Update scripts that call `register rex-server`.
+- The custom block replaces the standalone Rex panels. It opens over the focused tab on desktop and in its own tab on iOS. The release archive ships the CLI with the embedded integrations.
+- Fetch branches, open an existing branch in a new worktree, or create a branch from a selected base. Choose a shell or agent. Agents can receive an initial prompt.
+- Standalone Rex registration uses versioned Lua modules beside `init.lua`. Re-register to migrate the old loader and keep your saved settings.
+
+### Fixed
+
+- On Linux, recover the working directory for explicit Codex resumes and for interactive resumes with a confirmed worktree match.
+- On iOS, bring the launcher tab to the front and restore the original pane when you dismiss it.
+- Preserve the executable name when Rex starts an agent. This fixes Codex and Antigravity launches through mise shims.
+- Let the Worktrunk shim use an existing global version when mise skips untrusted project config.
+
 ## [0.4.1] - 2026-12-11
 
 ### Added
@@ -52,6 +79,7 @@ We use [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) for this file. W
 
 - First Herdr desktop launcher and standalone CLI. Use it to create and reopen worktrees and pick a shell or coding agent. It opens a fresh terminal in the matching space.
 
+[0.5.0]: https://github.com/jeremyhiggs/worktree-launcher/releases/tag/v0.5.0
 [0.4.1]: https://github.com/jeremyhiggs/worktree-launcher/releases/tag/v0.4.1
 [0.3.0]: https://github.com/jeremyhiggs/worktree-launcher/releases/tag/v0.3.0
 [0.2.0]: https://github.com/jeremyhiggs/worktree-launcher/releases/tag/v0.2.0
