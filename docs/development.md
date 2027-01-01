@@ -25,26 +25,27 @@ Use `hc` from your `PATH`. This project does not manage a second Herdr Core inst
 
 Use the commands below. GitHub workflows call the same underlying validation scripts:
 
-| Command                   | Checks or output                                                                                                                                                                |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `mise run build`          | Build the standalone CLI for the current host                                                                                                                                   |
-| `mise run build:cli`      | Standalone CLI with both adapters and the shared worktree package in `dist/worktree-launcher`                                                                                   |
-| `mise run register:herdr` | Build the local CLI and register the embedded Herdr mod                                                                                                                         |
-| `mise run register:rex`   | Build the local CLI and register the Rex block and CLI actions                                                                                                                  |
-| `mise run format`         | Format JavaScript, TypeScript, and JSON with Biome, Go with gofmt, Lua with StyLua, and shell scripts with shfmt                                                                |
-| `mise run format:check`   | Reject formatting drift without changing files                                                                                                                                  |
-| `mise run lint`           | Run `go mod tidy` to synchronize `go.mod` and `go.sum`, then run the lint checks                                                                                                |
-| `mise run lint:check`     | Check formatting, Go module consistency, Go vet, GolangCI-Lint, Biome, Lua Language Server, ShellCheck, actionlint, zizmor, Taplo, Markdown lint, Vale and Go complexity checks |
-| `mise run audit:deps`     | Scan Go code and dependencies with govulncheck                                                                                                                                  |
-| `mise run audit`          | Redacted Gitleaks scan of committed history, then dependency checks                                                                                                             |
-| `mise run test`           | All automated tests across the workspace. Runs Go tests with the race detector, then Node tests, including CLI integration tests, and Rex Lua tests.                            |
-| `mise run test:lua`       | Run each Rex Lua suite in its own process using the pinned Lua runtime                                                                                                          |
-| `mise run validate`       | Run `lint:check`, audit, test, and build for the current host                                                                                                                   |
-| `mise run package`        | One host-platform release archive and SHA256SUMS in `dist/packages/`                                                                                                            |
-| `mise run test:package`   | Verify archive checksums, signatures on macOS, and extracted CLI registration against disposable fixtures                                                                       |
-| `mise run test:release`   | Test version detection, artifact checks and release guards without publishing                                                                                                   |
-| `mise run lint:prose`     | Check docs and source comments with Vale                                                                                                                                        |
-| `mise run lint:smells`    | Report Go complexity and code duplication (advisory)                                                                                                                            |
+| Command                     | Checks or output                                                                                                                                                                |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `mise run build`            | Build the standalone CLI for the current host                                                                                                                                   |
+| `mise run build:cli`        | Standalone CLI with both adapters and the shared worktree package in `dist/worktree-launcher`                                                                                   |
+| `mise run register:herdr`   | Build the local CLI and register the embedded Herdr mod                                                                                                                         |
+| `mise run register:rex`     | Build the local CLI and register the Rex block and CLI actions                                                                                                                  |
+| `mise run format`           | Format JavaScript, TypeScript, and JSON with Biome, Go with gofmt, Lua with StyLua, and shell scripts with shfmt                                                                |
+| `mise run format:check`     | Reject formatting drift without changing files                                                                                                                                  |
+| `mise run lint`             | Run `go mod tidy` to synchronize `go.mod` and `go.sum`, then run the lint checks                                                                                                |
+| `mise run lint:check`       | Check formatting, Go module consistency, Go vet, GolangCI-Lint, Biome, Lua Language Server, ShellCheck, actionlint, zizmor, Taplo, Markdown lint, Vale and Go complexity checks |
+| `mise run audit:deps`       | Scan Go code and dependencies with govulncheck                                                                                                                                  |
+| `mise run audit:host-tools` | Check project tool versions against OSV                                                                                                                                         |
+| `mise run audit`            | Scan committed history with Gitleaks, then run the Go dependency checks                                                                                                         |
+| `mise run test`             | All automated tests across the workspace. Runs Go tests with the race detector, then Node tests, including CLI integration tests, and Rex Lua tests.                            |
+| `mise run test:lua`         | Run each Rex Lua suite in its own process using the pinned Lua runtime                                                                                                          |
+| `mise run validate`         | Run `lint:check`, audit, test, and build for the current host                                                                                                                   |
+| `mise run package`          | One host-platform release archive and SHA256SUMS in `dist/packages/`                                                                                                            |
+| `mise run test:package`     | Verify archive checksums, signatures on macOS, and extracted CLI registration against disposable fixtures                                                                       |
+| `mise run test:release`     | Test version detection, artifact checks and release guards without publishing                                                                                                   |
+| `mise run lint:prose`       | Check docs and source comments with Vale                                                                                                                                        |
+| `mise run lint:smells`      | Report Go complexity and code duplication (advisory)                                                                                                                            |
 
 You can pass `--output DIRECTORY` when you pack a build. A package holds only the files you ship. It leaves out personal config and recovery records. It skips generated API files and screenshot fixtures.
 
@@ -80,7 +81,9 @@ CI checks out full history and does not keep credentials. Keep inline CI scripts
 
 Missing tools and scanner errors fail validation. Gitleaks findings fail the scan, with matched secrets redacted. It scans committed history, including the code checked out by CI. It does not scan uncommitted files.
 
-`govulncheck` fails when this code can reach a known security flaw. Alerts at the module level can stay info only. It needs access to the Go vulnerability database. The CLI does not need either scanner when it runs.
+`govulncheck` fails when this code can reach a known security flaw. Alerts at the module level can stay info only. It needs access to the Go vulnerability database.
+
+Run `mise run audit:host-tools` to check the tools this project uses. Use mise 2026.12.5 (the CI version) or later for `--no-global`. The task skips global tools and lists those it can't check. It fails if OSV flags a known flaw. Run it apart from `mise run validate`.
 
 For full local checks, run:
 

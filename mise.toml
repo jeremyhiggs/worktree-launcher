@@ -80,8 +80,12 @@ description = "Check formatting across the workspace"
 run = "./scripts/format.sh --check"
 
 [tasks."audit:deps"]
-description = "Check Go dependencies"
+description = "Check Go code and dependencies for reachable vulnerabilities"
 run = "./scripts/audit-deps.sh"
+
+[tasks."audit:host-tools"]
+description = "Check project tool versions against OSV, excluding global tools"
+run = "mise audit --no-global"
 
 [tasks.audit]
 description = "Scan committed history and Go dependencies"
